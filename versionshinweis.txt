@@ -1,12 +1,14 @@
 <en-US>
-- Fixed the Android home-screen widget being invisible and redesigned it: deck icon, live due count, mastery progress, and a tap that reliably opens your session
-- Widgets can be pinned to different decks, as many as you like, and shrink to a compact icon-only size
-- Added a per-deck Notebook, and an optional post-session reflection with a log in Stats
-- Fixed bugs where editing/deleting a card, fast swiping, or collecting Grove dew could corrupt or double-count progress
+- The per-deck Notebook is now its own full page: the keyboard no longer hides what you type, and an unsaved note is kept if you back out mid-sentence
+- Redesigned home-screen widget: deck icon, live due count, mastery progress, and a tap that reliably opens your session
+- Widgets can be pinned to any number of decks, and shrink to an icon-only size
+- Optional post-session reflection, with a log in Stats
+- Fixed card edits, fast swiping and Grove dew double-counting progress
 </en-US>
 <de-DE>
-- Android-Widget war unsichtbar — behoben und neu gestaltet: Symbol, stets aktuelle fällige Karten, Fortschritt, und Antippen startet die Sitzung zuverlässig
-- Widgets lassen sich an verschiedene Decks anheften, beliebig viele, und bis auf Symbolgröße verkleinern
-- Neues Notizbuch pro Deck, plus optionale Reflexion nach der Lernsitzung mit Verlauf in den Statistiken
-- Fehler behoben: Karten bearbeiten/löschen, schnelles Wischen und Tau sammeln konnten den Fortschritt verfälschen
+- Das Notizbuch ist jetzt eine eigene Seite: Die Tastatur verdeckt nicht mehr, was du schreibst, und ungespeicherte Notizen bleiben erhalten
+- Neu gestaltetes Widget: Symbol, aktuelle fällige Karten, Fortschritt, Antippen startet die Sitzung zuverlässig
+- Widgets für beliebig viele Decks, bis auf Symbolgröße verkleinerbar
+- Optionale Reflexion nach der Lernsitzung mit Verlauf in den Statistiken
+- Fehler behoben: Karten bearbeiten, schnelles Wischen, Tau sammeln
 </de-DE>
