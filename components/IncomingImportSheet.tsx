@@ -40,11 +40,20 @@ export function IncomingImportSheet({ detected, onCancel, onConfirm }: Props) {
     const [folderId, setFolderId] = useState<string | null>(null);
     const [folders, setFolders] = useState<Folder[]>([]);
 
+    // Reset the form for each new file (adjusting state while rendering, not
+    // in the effect); the effect below only loads the folder list
+    const [prevDetected, setPrevDetected] = useState<typeof detected>(null);
+    if (detected !== prevDetected) {
+        setPrevDetected(detected);
+        if (detected) {
+            setName(detected.suggestedName);
+            setFolderId(null);
+        }
+    }
+
     useEffect(() => {
         if (!detected) return;
         let cancelled = false;
-        setName(detected.suggestedName);
-        setFolderId(null);
         getFolders(folderKindFor(detected.kind))
             .then(list => { if (!cancelled) setFolders(list); })
             .catch(() => { if (!cancelled) setFolders([]); });

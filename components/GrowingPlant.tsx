@@ -1,6 +1,6 @@
 import { TranslationKey } from '@/constants/translations';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 
@@ -360,7 +360,7 @@ export interface GrowingPlantProps {
 }
 
 export function GrowingPlant({ progress, size, color, soilColor, wilted = false, sway = false, species = 0, potStyle = 'classic' }: GrowingPlantProps) {
-    const swayAnim = useRef(new Animated.Value(0)).current;
+    const [swayAnim] = useState(() => new Animated.Value(0));
     const reducedMotion = useReducedMotion();
 
     useEffect(() => {

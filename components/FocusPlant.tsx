@@ -4,7 +4,7 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import * as Haptics from '@/utils/AppHaptics';
 import { RotateCcw } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { cancelNotification, ensureNotificationPermissions, scheduleFocusWarning } from '../utils/Notifications';
 import { GrowingPlant } from './GrowingPlant';
@@ -62,13 +62,15 @@ export function FocusPlant({ active }: FocusPlantProps) {
     // Mirror state into refs so the AppState listener (subscribed once) always
     // reads the latest values without re-subscribing.
     const deadRef = useRef(dead);
-    deadRef.current = dead;
     const activeRef = useRef(active);
-    activeRef.current = active;
+    useLayoutEffect(() => {
+        deadRef.current = dead;
+        activeRef.current = active;
+    }, [dead, active]);
 
-    const popAnim = useRef(new Animated.Value(1)).current;
+    const [popAnim] = useState(() => new Animated.Value(1));
     const reducedMotion = useReducedMotion();
-    const swayAnim = useRef(new Animated.Value(0)).current;
+    const [swayAnim] = useState(() => new Animated.Value(0));
 
     const textColor = useThemeColor({}, 'text');
     const mutedForeground = useThemeColor({}, 'mutedForeground');

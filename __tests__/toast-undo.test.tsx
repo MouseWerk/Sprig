@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
 import { LanguageProvider } from '@/contexts/LanguageContext';
@@ -10,7 +10,8 @@ jest.mock('react-native-safe-area-context', () => ({
 
 let show: ReturnType<typeof useToast>['showToast'] = () => { };
 function Grab() {
-    show = useToast().showToast;
+    const { showToast } = useToast();
+    useEffect(() => { show = showToast; });
     return null;
 }
 

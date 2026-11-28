@@ -1,5 +1,5 @@
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, StyleProp, StyleSheet, TouchableOpacity, ViewStyle } from 'react-native';
 
 // Shared bottom-sheet with the SoundMixer's animation: the backdrop fades in
@@ -24,20 +24,23 @@ interface BottomSheetProps {
 
 export function BottomSheet({ visible, onClose, sheetStyle, children }: BottomSheetProps) {
     const [mounted, setMounted] = useState(visible);
-    const overlayOpacity = useRef(new Animated.Value(0)).current;
-    const sheetTranslateY = useRef(new Animated.Value(CLOSED_TRANSLATE_Y)).current;
+    const [overlayOpacity] = useState(() => new Animated.Value(0));
+    const [sheetTranslateY] = useState(() => new Animated.Value(CLOSED_TRANSLATE_Y));
     const reducedMotion = useReducedMotion();
+
+    // Mount as soon as the sheet opens, and with reduced motion unmount as
+    // soon as it closes (adjusting state while rendering, not in the effect)
+    if (visible && !mounted) setMounted(true);
+    if (reducedMotion && !visible && mounted) setMounted(false);
 
     useEffect(() => {
         if (reducedMotion) {
             // Reduced motion: appear and disappear in place
             overlayOpacity.setValue(visible ? 1 : 0);
             sheetTranslateY.setValue(visible ? 0 : CLOSED_TRANSLATE_Y);
-            setMounted(visible);
             return;
         }
         if (visible) {
-            setMounted(true);
             Animated.parallel([
                 Animated.timing(overlayOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
                 Animated.spring(sheetTranslateY, { toValue: 0, damping: 22, stiffness: 220, mass: 0.9, useNativeDriver: true }),

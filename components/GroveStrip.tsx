@@ -168,10 +168,15 @@ export function GroveStrip({ plants, onPressPlant, large = false, decorations = 
                 {(() => {
                     const groundBottom = large ? 36 : 32;
                     const gap = 4;
+                    // Stack the decorations upwards from the ground
+                    const bottoms: number[] = [];
                     let cumulative = 0;
-                    return decorations.map(id => {
-                        const bottom = groundBottom + cumulative;
+                    for (const id of decorations) {
+                        bottoms.push(groundBottom + cumulative);
                         cumulative += (DECORATION_HEIGHT[id] || 16) + gap;
+                    }
+                    return decorations.map((id, i) => {
+                        const bottom = bottoms[i];
                         return (
                             <View key={id} pointerEvents="none" style={[styles.decorationWrap, { bottom }]}>
                                 <GroundDecoration id={id} color={borderColor} width={stripWidth - 20} />
