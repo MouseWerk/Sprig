@@ -4,7 +4,7 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { Deck, getDecks, updateDeckNotes } from '@/utils/Storage';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, NotebookPen } from 'lucide-react-native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MarkdownRenderer from '../components/MarkdownRenderer';
@@ -80,7 +80,9 @@ export default function NotebookScreen() {
     // gesture, so an unsaved draft is flushed on the way out. The ref mirrors
     // the latest values because the unmount cleanup is registered once.
     const flushRef = useRef({ notes: '', saved: '' });
-    flushRef.current = { notes, saved: deck?.notes || '' };
+    useLayoutEffect(() => {
+        flushRef.current = { notes, saved: deck?.notes || '' };
+    });
     useEffect(() => {
         return () => {
             const { notes: draft, saved } = flushRef.current;

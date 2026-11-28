@@ -27,7 +27,7 @@ import {
     Trash2,
     X
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     FlatList,
     ScrollView,
@@ -61,6 +61,12 @@ export default function AudioPlayerScreen() {
     const [folders, setFolders] = useState<Folder[]>([]);
     const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
+    const [editAudio, setEditAudio] = useState<AudioFile | null>(null);
+    const [editAudioName, setEditAudioName] = useState('');
+    const [editAudioFolderId, setEditAudioFolderId] = useState<string | null>(null);
+    const [selectMode, setSelectMode] = useState(false);
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
     // Tapping the tab in the navbar pops folder navigation back to the root
     // and leaves multi-select
     useTabPressReset(() => {
@@ -68,11 +74,7 @@ export default function AudioPlayerScreen() {
         setSelectMode(false);
         setSelectedIds(new Set());
     });
-    const [editAudio, setEditAudio] = useState<AudioFile | null>(null);
-    const [editAudioName, setEditAudioName] = useState('');
-    const [editAudioFolderId, setEditAudioFolderId] = useState<string | null>(null);
-    const [selectMode, setSelectMode] = useState(false);
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
     const [moveSheetVisible, setMoveSheetVisible] = useState(false);
     const [newFolderSheetVisible, setNewFolderSheetVisible] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
@@ -85,7 +87,9 @@ export default function AudioPlayerScreen() {
     const switchSeqRef = useRef(0);
     const playerRef = useRef<AudioPlayer | null>(null);
     const currentAudioRef = useRef<AudioFile | null>(null);
-    currentAudioRef.current = currentAudio;
+    useLayoutEffect(() => {
+        currentAudioRef.current = currentAudio;
+    }, [currentAudio]);
 
     const backgroundColor = useThemeColor({}, 'background');
     const cardColor = useThemeColor({}, 'card');
@@ -95,6 +99,12 @@ export default function AudioPlayerScreen() {
     const accentForeground = useThemeColor({}, 'primaryForeground');
     const secondaryBg = useThemeColor({}, 'secondary');
     const dangerColor = useThemeColor({}, 'danger');
+
+    const loadAudios = () =>
+        Promise.all([getAudioFiles(), getFolders('audio')]).then(([files, savedFolders]) => {
+            setAudios(files);
+            setFolders(savedFolders);
+        });
 
     useEffect(() => {
         loadAudios();
@@ -120,7 +130,9 @@ export default function AudioPlayerScreen() {
         try { player.remove(); } catch { /* already released */ }
     };
     const releasePlayerRef = useRef(releasePlayer);
-    releasePlayerRef.current = releasePlayer;
+    useLayoutEffect(() => {
+        releasePlayerRef.current = releasePlayer;
+    });
 
     // Audio session: keep playing in silent mode and while backgrounded,
     // and release the player when the screen unmounts.
@@ -176,12 +188,6 @@ export default function AudioPlayerScreen() {
         setIsPlaying(false);
         setPosition(0);
         setDuration(0);
-    };
-
-    const loadAudios = async () => {
-        const [files, savedFolders] = await Promise.all([getAudioFiles(), getFolders('audio')]);
-        setAudios(files);
-        setFolders(savedFolders);
     };
 
     const handlePickAudio = async () => {

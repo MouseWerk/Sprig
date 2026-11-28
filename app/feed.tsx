@@ -31,6 +31,8 @@ function shuffleCards(arr: FeedCard[]): FeedCard[] {
     return a;
 }
 
+const viewabilityConfig = { itemVisiblePercentThreshold: 80 };
+
 export default function FeedScreen() {
     const { id, uri, name } = useLocalSearchParams<{ id: string; uri: string; name?: string }>();
     const insets = useSafeAreaInsets();
@@ -49,7 +51,9 @@ export default function FeedScreen() {
     const [isHighlightMode, setIsHighlightMode] = useState(false);
     const [revealed, setRevealed] = useState<Set<number>>(new Set());
     const seenRef = useRef<Set<number>>(new Set());
-    const lastTickRef = useRef(Date.now());
+    // Set on mount: Date.now() can't be read during render
+    const lastTickRef = useRef(0);
+    useEffect(() => { lastTickRef.current = Date.now(); }, []);
     const currentIndexRef = useRef(0);
     const pageHeightRef = useRef(0);
 
@@ -103,8 +107,6 @@ export default function FeedScreen() {
             updateUserStats(1, delta, undefined, 2).catch(() => { });
         }
     }, []);
-
-    const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 80 }).current;
 
     const handleShuffle = () => {
         if (!cards || cards.length < 2) return;

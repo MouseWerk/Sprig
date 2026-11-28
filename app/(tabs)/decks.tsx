@@ -46,9 +46,15 @@ export default function DecksScreen() {
   const [importModalVisible, setImportModalVisible] = useState(false);
   // Home's "Create New Deck" lands here with ?create=1: open the sheet straight away.
   const { create } = useLocalSearchParams<{ create?: string }>();
+  // Open while rendering (React's "adjust state when a prop changes"
+  // pattern); the effect below only clears the param on the router.
+  const [prevCreate, setPrevCreate] = useState<string | undefined>(undefined);
+  if (create !== prevCreate) {
+    setPrevCreate(create);
+    if (create === '1') setImportModalVisible(true);
+  }
   useEffect(() => {
     if (create === '1') {
-      setImportModalVisible(true);
       router.setParams({ create: undefined });
     }
   }, [create]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -89,7 +89,8 @@ export default function QuizScreen() {
     const [selected, setSelected] = useState<string | null>(null);
     const [score, setScore] = useState(0);
     const [done, setDone] = useState(false);
-    const lastTickRef = useRef(Date.now());
+    const [openedAt] = useState(() => Date.now());
+    const lastTickRef = useRef(openedAt);
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');
@@ -148,6 +149,7 @@ export default function QuizScreen() {
             if (id) recordConfusion(id, current.cardIndex, option.cardIndex).catch(() => { });
         }
         // Feed the gamification: quiz answers grant XP + keep the streak alive
+        // eslint-disable-next-line react-hooks/purity -- false positive: handleSelect only runs from an option's onPress (created inside .map), never during render
         const now = Date.now();
         const delta = Math.min(Math.round((now - lastTickRef.current) / 1000), 60);
         lastTickRef.current = now;

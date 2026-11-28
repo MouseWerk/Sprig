@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { TranslationKey } from '../constants/translations';
 import { getAppLanguage, translate } from './AppLanguage';
@@ -58,7 +59,7 @@ export async function ensureNotificationPermissions(): Promise<boolean> {
         if (Platform.OS === 'android') {
             await Notifications.setNotificationChannelAsync('default', {
                 name: await tNotif('notifChannelName'),
-                importance: Notifications.AndroidImportance.DEFAULT,
+                importance: AndroidImportance.DEFAULT,
             });
         }
         permissionGranted = status === 'granted';

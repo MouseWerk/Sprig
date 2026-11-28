@@ -11,7 +11,7 @@ import { commitIncomingImport, DetectedIncomingFile, detectIncomingFile, discard
 import { plural } from '@/utils/AppLanguage';
 import { rearmStreakReminderOnLaunch } from '@/utils/Notifications';
 import { Stack, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -44,7 +44,9 @@ function useIncomingFiles() {
   // The url listener is registered once; read the current language through
   // a ref so a later language switch still names imports correctly.
   const languageRef = useRef(language);
-  languageRef.current = language;
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
   const router = useRouter();
   const [pending, setPending] = useState<DetectedIncomingFile | null>(null);
 

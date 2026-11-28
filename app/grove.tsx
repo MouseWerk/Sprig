@@ -80,8 +80,10 @@ export default function GroveScreen() {
     const pending = econ ? pendingDew(plants, econ, streak) : 0;
     const rate = dewRatePerHour(plants, streak);
     const multiplier = streakMultiplier(streak);
-    const boostActive = econ ? Date.now() < econ.boostUntil : false;
-    const boostMinutesLeft = econ && boostActive ? Math.max(1, Math.ceil((econ.boostUntil - Date.now()) / 60000)) : 0;
+    // eslint-disable-next-line react-hooks/purity -- the sunshine boost countdown is meant to show the wall clock as of each render (focus, purchase, sheet changes)
+    const now = Date.now();
+    const boostActive = econ ? now < econ.boostUntil : false;
+    const boostMinutesLeft = econ && boostActive ? Math.max(1, Math.ceil((econ.boostUntil - now) / 60000)) : 0;
 
     const collectingRef = useRef(false);
     const handleCollect = async () => {

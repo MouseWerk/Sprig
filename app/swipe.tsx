@@ -6,7 +6,7 @@ import * as Haptics from '@/utils/AppHaptics';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { CheckCircle2, Droplet, Edit3, FileWarning, HelpCircle, Sprout, Sun, Trophy, Undo2, Volume2, XCircle, Zap } from 'lucide-react-native';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashcardSwipe } from '../components/FlashcardSwipe';
@@ -36,6 +36,16 @@ interface UndoEntry {
 interface FlashcardWithIndex extends FlashcardData {
     originalIndex: number;
     reversed?: boolean; // show the answer side first (per-deck study direction)
+}
+
+// Shuffle function
+function shuffleArray<T>(array: T[]): T[] {
+    const shuffled = [...array];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
 }
 
 export default function SwipeScreen() {
@@ -113,8 +123,16 @@ export default function SwipeScreen() {
     // Live SRS mirror (ref, not state) so undo and repeat passes stay
     // accurate without re-filtering the session queue mid-session.
     const liveSrsRef = useRef<Record<number, SRSCardData>>({});
-    const sessionStartRef = useRef(new Date());
-    const lastActionRef = useRef(Date.now());
+    // Render-side copy of the mirror for the interval hints (refs can't be
+    // read while rendering); written together with liveSrsRef.
+    const [liveSrs, setLiveSrs] = useState<Record<number, SRSCardData>>({});
+    const setLiveSrsMirror = (next: Record<number, SRSCardData>) => {
+        liveSrsRef.current = next;
+        setLiveSrs(next);
+    };
+    const [sessionStart] = useState(() => new Date());
+    const [openedAt] = useState(() => Date.now());
+    const lastActionRef = useRef(openedAt);
     // Ensures we (re)schedule the streak reminder only once per study session
     const reminderScheduledRef = useRef(false);
     // Serialized background persistence chain - swipes advance the UI
@@ -169,7 +187,7 @@ export default function SwipeScreen() {
                     setLearnedIndices(currentDeck.learnedIndices || []);
                     setUnsureIndices(currentDeck.unsureIndices || []);
                     setSrsData(currentDeck.srsData || {});
-                    liveSrsRef.current = { ...(currentDeck.srsData || {}) };
+                    setLiveSrsMirror({ ...(currentDeck.srsData || {}) });
                 }
 
                 // Try cache first for speed
@@ -206,15 +224,6 @@ export default function SwipeScreen() {
         loadData();
     }, [uri, id]);
 
-    // Shuffle function
-    const shuffleArray = <T,>(array: T[]): T[] => {
-        const shuffled = [...array];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-        return shuffled;
-    };
 
 
 
@@ -228,10 +237,12 @@ export default function SwipeScreen() {
     const filteredCards = drillSet
         ? shuffledCards.filter(c => drillSet.has(c.originalIndex))
         : studyMode === 'due'
-            ? shuffledCards.filter(c => isCardDue(srsData[c.originalIndex], sessionStartRef.current))
+            ? shuffledCards.filter(c => isCardDue(srsData[c.originalIndex], sessionStart))
             : shuffledCards;
 
-    filteredCardsRef.current = filteredCards;
+    useLayoutEffect(() => {
+        filteredCardsRef.current = filteredCards;
+    });
 
     const currentCard = filteredCards[currentIndex];
     const accuracy = sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0;
@@ -241,7 +252,7 @@ export default function SwipeScreen() {
     // swipe applies. The hints used to be fixed guesses ("Good: 4d" for a
     // new card that actually comes back tomorrow).
     const intervalHint = (grade: number): string => {
-        const prev = currentCard ? (liveSrsRef.current[currentCard.originalIndex] ?? srsData[currentCard.originalIndex]) : undefined;
+        const prev = currentCard ? (liveSrs[currentCard.originalIndex] ?? srsData[currentCard.originalIndex]) : undefined;
         const next = calculateSM2(grade, prev?.interval ?? 0, prev?.repetition ?? 0, prev?.easeFactor ?? 2.5);
         return t('swipeIntervalDays').replace('{n}', String(next.interval));
     };
@@ -348,7 +359,7 @@ export default function SwipeScreen() {
         // One read + one write per swipe, serialized so writes never race
         pendingPersistRef.current = pendingPersistRef.current
             .then(() => applySwipeResult(id, originalIndex, grade, updatedLearned, updatedUnsure))
-            .then(srs => { liveSrsRef.current = srs; })
+            .then(srs => { setLiveSrsMirror(srs); })
             .catch(e => console.error('Error persisting swipe:', e));
         if (!reminderScheduledRef.current) {
             reminderScheduledRef.current = true;
@@ -431,11 +442,11 @@ export default function SwipeScreen() {
         // Restore SRS + mastery to their pre-swipe values
         await restoreCardSRS(id, last.originalIndex, last.prevSrs);
         if (last.prevSrs) {
-            liveSrsRef.current = { ...liveSrsRef.current, [last.originalIndex]: last.prevSrs };
+            setLiveSrsMirror({ ...liveSrsRef.current, [last.originalIndex]: last.prevSrs });
         } else {
             const copy = { ...liveSrsRef.current };
             delete copy[last.originalIndex];
-            liveSrsRef.current = copy;
+            setLiveSrsMirror(copy);
         }
         await updateDeckProgress(id, last.prevLearned, last.prevUnsure);
         setLearnedIndices(last.prevLearned);
@@ -461,6 +472,19 @@ export default function SwipeScreen() {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     };
 
+    const handleSaveReflection = () => {
+        const note = reflectionNote.trim();
+        if (!note || reflectionSaved || !id) return;
+        setReflectionSaved(true);
+        saveReflection({
+            deckId: id,
+            deckName: name || t('swipeFlashcards'),
+            note,
+            cardsReviewed: sessionReviewed,
+            accuracy,
+        }).catch(() => setReflectionSaved(false));
+    };
+
     const handleRestartSession = () => {
         handleSaveReflection();
         setShuffledCards(shuffleArray(cards));
@@ -483,25 +507,14 @@ export default function SwipeScreen() {
         lastActionRef.current = Date.now();
     };
 
-    const handleSaveReflection = () => {
-        const note = reflectionNote.trim();
-        if (!note || reflectionSaved || !id) return;
-        setReflectionSaved(true);
-        saveReflection({
-            deckId: id,
-            deckName: name || t('swipeFlashcards'),
-            note,
-            cardsReviewed: sessionReviewed,
-            accuracy,
-        }).catch(() => setReflectionSaved(false));
-    };
-
     // Safety net for the hardware back button / swipe-back gesture: those can
     // unmount this screen without the reflection field's onBlur ever firing,
     // silently dropping the note. Mirror the latest values into a ref every
     // render so the unmount cleanup (registered once) can still flush them.
     const reflectionFlushRef = useRef({ note: '', saved: false, deckId: id, deckName: name, reviewed: sessionReviewed, accuracy });
-    reflectionFlushRef.current = { note: reflectionNote, saved: reflectionSaved, deckId: id, deckName: name, reviewed: sessionReviewed, accuracy };
+    useLayoutEffect(() => {
+        reflectionFlushRef.current = { note: reflectionNote, saved: reflectionSaved, deckId: id, deckName: name, reviewed: sessionReviewed, accuracy };
+    });
     useEffect(() => {
         return () => {
             const { note, saved, deckId, deckName, reviewed, accuracy: acc } = reflectionFlushRef.current;
