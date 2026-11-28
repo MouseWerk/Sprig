@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sprig — Support</title>
+<meta name="description" content="Privacy policy for Sprig, the offline CSV flashcard app by Mousewerk.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sage: #ffffff; --sage-deep: #e2e8f0; --ink: #0f172a;
+    --leaf: #334155; --leaf-soft: #64748b; --paper: #f1f5f9;
+    --display: "Bricolage Grotesque", system-ui, sans-serif;
+    --body: "Instrument Sans", system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--sage); color: var(--ink);
+    font-family: var(--body); font-size: 17px; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px 80px; }
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0 48px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  .brand span { font-family: var(--display); font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; }
+  nav a.back { color: var(--leaf-soft); text-decoration: none; font-weight: 600; font-size: 0.95rem; }
+  nav a.back:hover { color: var(--ink); }
+  h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -0.03em; margin-bottom: 8px; }
+  .updated { color: var(--leaf-soft); font-size: 0.9rem; margin-bottom: 36px; }
+  h2 { font-family: var(--display); font-weight: 700; font-size: 1.3rem; letter-spacing: -0.01em; margin: 36px 0 10px; }
+  p, li { color: var(--leaf-soft); }
+  strong, em { color: var(--ink); font-weight: 600; font-style: normal; }
+  ul { padding-left: 22px; margin: 10px 0; }
+  li { margin-bottom: 6px; }
+  a { color: var(--leaf); }
+  .tldr {
+    background: var(--paper); border: 1px solid var(--sage-deep);
+    border-radius: 20px; padding: 22px 24px; margin-bottom: 8px;
+  }
+  .tldr p { color: var(--ink); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="" width="34" height="34"><span>Sprig</span></a>
+    <a class="back" href="index.html">← Back to Sprig</a>
+  </nav>
+  <h1>Support</h1>
+  <p class="updated">Sprig for Android and iOS · by Mousewerk</p>
+  <p>Questions, a bug, or an idea for Sprig? Write to <a href="mailto:info@mousewerk.de">info@mousewerk.de</a> — we usually answer within a few days. You can also open an issue on <a href="https://github.com/MouseWerk/Sprig/issues">GitHub</a>.</p>
+
+  <h2>Frequently asked</h2>
+  <p><strong>Where is my data?</strong> Only on your device. Sprig has no account and no server. Use Settings › Backup &amp; Restore to save everything to a single file, and restore it on a new phone.</p>
+  <p><strong>How do I import cards?</strong> Import a CSV, TSV or text file (one card per line, question and answer separated by a comma or tab), paste cards directly, or open a .sprig deck or an .apkg export from another flashcard app.</p>
+  <p><strong>WiFi upload does not connect.</strong> Your computer and phone must be on the same network, and on iOS Sprig needs local network access (Settings › Privacy &amp; Security › Local Network › Sprig).</p>
+  <p><strong>Reminders don't arrive.</strong> Allow notifications for Sprig in your system settings and check the reminder time in Sprig's settings.</p>
+
+  <h2>Hilfe auf Deutsch</h2>
+  <p>Fragen, Fehler oder Wünsche? Schreib an <a href="mailto:info@mousewerk.de">info@mousewerk.de</a>. Deine Daten liegen nur auf deinem Gerät; ein Backup legst du in den Einstellungen unter „Backup“ an.</p>
+
+  <p style="margin-top:40px"><a href="privacy.html">Privacy Policy</a></p>
+</div>
+</body>
+</html>
