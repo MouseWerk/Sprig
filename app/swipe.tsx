@@ -717,6 +717,20 @@ export default function SwipeScreen() {
                         : water === '1'
                             ? t('swipeWateringTitle').replace('{name}', name || t('swipeFlashcards'))
                             : drillSet ? t('swipeDrillTricky') : (name || t('swipeFlashcards')),
+                    // "Today · Deck name" no longer fits next to five header buttons:
+                    // show the session kind small above the deck name instead of truncating.
+                    ...((isTodaySession || water === '1') ? {
+                        headerTitle: () => (
+                            <View style={{ maxWidth: 150 }} accessible accessibilityRole="header">
+                                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: mutedForeground }} numberOfLines={1}>
+                                    {(isTodaySession ? t('swipeTodayTitle') : t('swipeWateringTitle')).replace(/\s*·\s*\{name\}/, '')}
+                                </Text>
+                                <Text style={{ fontSize: 16, fontWeight: '700', color: textColor }} numberOfLines={1}>
+                                    {name || t('swipeFlashcards')}
+                                </Text>
+                            </View>
+                        ),
+                    } : {}),
                     headerRight: () => (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 8 }}>
                             <TouchableOpacity
@@ -798,27 +812,48 @@ export default function SwipeScreen() {
 
             <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                 <View style={styles.hintContainer}>
-                    <View style={styles.hintItem}>
+                    <TouchableOpacity
+                        style={styles.hintItem}
+                        onPress={() => handleSwipe(0)}
+                        disabled={!currentCard || filteredCards.length === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('swipeAgain')}, ${intervalHint(0)}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                    >
                         <View style={styles.hintIcon}>
                             <XCircle size={22} color={dangerColor} strokeWidth={2.5} />
                         </View>
                         <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeAgain')}</Text>
                         <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(0)}</Text>
-                    </View>
-                    <View style={styles.hintItem}>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.hintItem}
+                        onPress={() => handleSwipe(3)}
+                        disabled={!currentCard || filteredCards.length === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('swipeHard')}, ${intervalHint(3)}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                    >
                         <View style={styles.hintIcon}>
                             <HelpCircle size={22} color={warningColor} strokeWidth={2.5} />
                         </View>
                         <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeHard')}</Text>
                         <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(3)}</Text>
-                    </View>
-                    <View style={styles.hintItem}>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.hintItem}
+                        onPress={() => handleSwipe(5)}
+                        disabled={!currentCard || filteredCards.length === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('swipeGood')}, ${intervalHint(5)}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                    >
                         <View style={styles.hintIcon}>
                             <CheckCircle2 size={22} color={successColor} strokeWidth={2.5} />
                         </View>
                         <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeGood')}</Text>
                         <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(5)}</Text>
-                    </View>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Progress Bar */}

@@ -1,11 +1,11 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
 import { useThemeColor } from '@/hooks/use-theme-color';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Icons from 'lucide-react-native';
 import { CalendarDays, ChevronRight, ClipboardPaste, FileUp, Folder as FolderIcon, MoreVertical, Package, Plus, Search, Trash2, X } from 'lucide-react-native';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FolderCard } from '../../components/FolderCard';
@@ -44,6 +44,14 @@ export default function DecksScreen() {
   const [pasteText, setPasteText] = useState('');
 
   const [importModalVisible, setImportModalVisible] = useState(false);
+  // Home's "Create New Deck" lands here with ?create=1: open the sheet straight away.
+  const { create } = useLocalSearchParams<{ create?: string }>();
+  useEffect(() => {
+    if (create === '1') {
+      setImportModalVisible(true);
+      router.setParams({ create: undefined });
+    }
+  }, [create]); // eslint-disable-line react-hooks/exhaustive-deps
   const [newFolderModalVisible, setNewFolderModalVisible] = useState(false);
   const [editDeckModalVisible, setEditDeckModalVisible] = useState(false);
 

@@ -223,7 +223,7 @@ export default function HomeScreen() {
                 </Text>
                 <Button
                   title={t('homeCreateNewDeck')}
-                  onPress={() => router.push('/decks')}
+                  onPress={() => router.push({ pathname: '/decks', params: { create: '1' } })}
                   style={styles.emptyButton}
                 />
               </View>

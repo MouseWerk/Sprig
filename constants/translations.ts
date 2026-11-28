@@ -94,7 +94,7 @@ const en = {
   decksNoResultsText: 'Nothing matches “{query}”. Try a different search.',
   decksFolderEmptyTitle: "Folder is empty",
   decksFolderEmptyText: "Create a subfolder or import a CSV deck here.",
-  decksImportCsvText: "Import a CSV file to create your first study deck.",
+  decksImportCsvText: "Import a CSV or text file, an Anki deck, or paste your cards to create your first deck.",
   decksDeckName: "Deck Name",
   decksDeckNamePlaceholder: "e.g. History Facts",
   decksImportFile: "Import File (CSV / Text / .sprig)",
@@ -1003,7 +1003,7 @@ const de: Record<keyof typeof en, string> = {
   decksFolderEmptyText:
     "Erstelle einen Unterordner oder importiere hier ein CSV-Deck.",
   decksImportCsvText:
-    "Importiere eine CSV-Datei, um dein erstes Deck zu erstellen.",
+    "Importiere eine CSV- oder Textdatei, ein Anki-Deck oder füge deine Karten ein, um dein erstes Deck anzulegen.",
   decksDeckName: "Deck-Name",
   decksDeckNamePlaceholder: "z. B. Geschichtsfakten",
   decksImportFile: "Datei importieren (CSV / Text / .sprig)",
