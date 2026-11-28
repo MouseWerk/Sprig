@@ -45,9 +45,28 @@ interface PendingUpload {
     kind: Kind;
     total: number;
     received: number;   // chunks must arrive strictly in order (the page sends them sequentially)
+    claimed?: number;   // chunks claimed for writing (>= received while one is in flight)
     bytes: number;
     touched: number;
     fileUri: string;    // temp file the chunks are streamed into as they arrive
+}
+
+export type ChunkClaim = 'claimed' | 'duplicate' | 'out-of-order';
+
+// Claims chunk `index` for writing, synchronously — before any await. A
+// retried request for a chunk whose write is still in flight would otherwise
+// also see `index === received` and append the same bytes a second time.
+export function claimChunk(u: Pick<PendingUpload, 'received' | 'claimed'>, index: number): ChunkClaim {
+    const next = u.claimed ?? u.received;
+    if (index < next) return 'duplicate';
+    if (index > next) return 'out-of-order';
+    u.claimed = next + 1;
+    return 'claimed';
+}
+
+// Undo a claim whose write failed.
+export function releaseChunk(u: Pick<PendingUpload, 'received' | 'claimed'>): void {
+    u.claimed = u.received;
 }
 
 let server: { close: () => void } | null = null;
@@ -436,12 +455,14 @@ async function handleRequest(
         }
         u.touched = Date.now();
 
-        if (index < u.received) {
-            // Duplicate of a chunk we already streamed to disk — acknowledge.
+        const claim = claimChunk(u, index);
+        if (claim === 'duplicate') {
+            // Duplicate of a chunk already streamed to disk (or being
+            // written right now) — acknowledge.
             respond(socket, 200, 'application/json', JSON.stringify({ received: u.received, total: u.total }));
             return;
         }
-        if (index > u.received) {
+        if (claim === 'out-of-order') {
             discardUpload(uploadId);
             respond(socket, 409, 'application/json', '{"error":"chunk out of order — please retry the file"}');
             return;
@@ -449,6 +470,7 @@ async function handleRequest(
 
         u.bytes += Math.floor(data.length * 0.75);
         if (u.bytes > MAX_FILE_BYTES) {
+            releaseChunk(u);
             discardUpload(uploadId);
             respond(socket, 413, 'application/json', '{"error":"file too large"}');
             return;
@@ -466,6 +488,7 @@ async function handleRequest(
             }
             u.received++;
         } catch (e) {
+            releaseChunk(u);
             console.error('WebServer chunk write failed:', e);
             logRequest(`chunk write failed: ${String(e).slice(0, 80)}`);
             discardUpload(uploadId);
