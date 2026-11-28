@@ -8,20 +8,26 @@
     "scheme": "sprig",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.mousewerk.sprig",
       "buildNumber": "3",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "LSSupportsOpeningDocumentsInPlace": false,
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Sprig starts a local web server so you can drop PDFs and audio files in from a computer on the same WiFi network.",
         "CFBundleDocumentTypes": [
           {
             "CFBundleTypeName": "PDF Document",
-            "LSItemContentTypes": ["com.adobe.pdf"],
+            "LSItemContentTypes": [
+              "com.adobe.pdf"
+            ],
             "LSHandlerRank": "Alternate"
           },
           {
@@ -35,17 +41,26 @@
           },
           {
             "CFBundleTypeName": "Sprig Deck",
-            "LSItemContentTypes": ["com.mousewerk.sprig.deck", "public.zip-archive"],
+            "LSItemContentTypes": [
+              "com.mousewerk.sprig.deck",
+              "public.zip-archive"
+            ],
             "LSHandlerRank": "Owner"
           },
           {
             "CFBundleTypeName": "Anki Package",
-            "LSItemContentTypes": ["com.mousewerk.sprig.apkg", "public.zip-archive"],
+            "LSItemContentTypes": [
+              "com.mousewerk.sprig.apkg",
+              "public.zip-archive"
+            ],
             "LSHandlerRank": "Alternate"
           },
           {
             "CFBundleTypeName": "Audio",
-            "LSItemContentTypes": ["public.mp3", "public.mpeg-4-audio"],
+            "LSItemContentTypes": [
+              "public.mp3",
+              "public.mpeg-4-audio"
+            ],
             "LSHandlerRank": "Alternate"
           }
         ],
@@ -53,14 +68,27 @@
           {
             "UTTypeIdentifier": "com.mousewerk.sprig.deck",
             "UTTypeDescription": "Sprig Deck",
-            "UTTypeConformsTo": ["public.zip-archive"],
-            "UTTypeTagSpecification": { "public.filename-extension": ["sprig"] }
+            "UTTypeConformsTo": [
+              "public.zip-archive"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "sprig"
+              ]
+            }
           },
           {
             "UTTypeIdentifier": "com.mousewerk.sprig.apkg",
             "UTTypeDescription": "Anki Package",
-            "UTTypeConformsTo": ["public.zip-archive"],
-            "UTTypeTagSpecification": { "public.filename-extension": ["apkg", "colpkg"] }
+            "UTTypeConformsTo": [
+              "public.zip-archive"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "apkg",
+                "colpkg"
+              ]
+            }
           }
         ]
       }
@@ -70,7 +98,6 @@
         "backgroundColor": "#EAF1EC",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.mousewerk.sprig",
       "versionCode": 37,
@@ -82,7 +109,9 @@
       "intentFilters": [
         {
           "action": "VIEW",
-          "category": ["DEFAULT"],
+          "category": [
+            "DEFAULT"
+          ],
           "data": [
             {
               "scheme": "content",
@@ -179,7 +208,12 @@
         }
       ],
       "expo-sqlite",
-      ["expo-audio", { "microphonePermission": false }],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ],
       "@react-native-community/datetimepicker",
       "expo-asset",
       "expo-font",
@@ -206,10 +240,12 @@
       ],
       "./plugins/withoutPushEntitlement",
       "./plugins/withPodsDeploymentTarget",
-      "./plugins/withSceneLifecycle",
       "./plugins/withSigning",
       "./plugins/withAndroidSigning",
-      "./plugins/withoutBootCompletedForegroundServices"
+      "./plugins/withoutBootCompletedForegroundServices",
+      "expo-image",
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

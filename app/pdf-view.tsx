@@ -26,7 +26,7 @@ interface PageSliderProps {
 // once on release, since re-rendering a page per move tick is too heavy.
 function PageSlider({ page, total, color, trackColor, labelColor, onCommit }: PageSliderProps) {
     const { t } = useLanguage();
-    const containerRef = useRef<RNView>(null);
+    const containerRef = useRef<React.ComponentRef<typeof RNView>>(null);
     const widthRef = useRef(1);
     const originXRef = useRef(0);
     const totalRef = useRef(total);

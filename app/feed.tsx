@@ -7,7 +7,7 @@ import { getPrefsSync, subscribePrefs } from '@/utils/Preferences';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronsDown, Edit3, Eye, EyeOff, FileWarning, Shuffle, Sprout } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewToken } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View, type ListViewToken as ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FocusPlant } from '../components/FocusPlant';
 import { HighlightableText } from '../components/HighlightableText';

@@ -94,7 +94,7 @@ interface VolumeBarProps {
 // once the touch moves off its starting element — that produces jitter.
 function VolumeBar({ value, color, trackColor, onChange }: VolumeBarProps) {
     const { t } = useLanguage();
-    const containerRef = useRef<RNView>(null);
+    const containerRef = useRef<React.ComponentRef<typeof RNView>>(null);
     const widthRef = useRef(1);
     const originXRef = useRef(0);
     const onChangeRef = useRef(onChange);

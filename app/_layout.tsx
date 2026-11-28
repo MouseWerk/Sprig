@@ -49,10 +49,10 @@ function useIncomingFiles() {
   const [pending, setPending] = useState<DetectedIncomingFile | null>(null);
 
   useEffect(() => {
-    const handle = async (url: string | null) => {
+    const handle = async (url: string | null | undefined) => {
       // Home-screen widget taps (`sprig://study?deckId=…`) are a real route —
       // app/study.tsx — so expo-router handles them itself; nothing to do here.
-      if (!isFileUrl(url)) return;
+      if (!url || !isFileUrl(url)) return;
       router.replace('/decks');
       try {
         const detected = await detectIncomingFile(url, languageRef.current);

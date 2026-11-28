@@ -48,7 +48,7 @@ export default function TypeScreen() {
     const [score, setScore] = useState(0);
     const [done, setDone] = useState(false);
     const lastTickRef = useRef(Date.now());
-    const inputRef = useRef<TextInput>(null);
+    const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');

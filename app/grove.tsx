@@ -338,7 +338,7 @@ export default function GroveScreen() {
                                     : statPill(<Droplets size={14} color={accentColor} strokeWidth={2.5} />, totalDue, t('groveToWater'))}
                             </View>
                         </View>
-                    ) : null
+                    ) : undefined
                 }
                 ListFooterComponent={
                     plants.length > 0 ? (
@@ -437,7 +437,7 @@ export default function GroveScreen() {
                                 {t('groveFootnote').replace('{idle}', String(MAX_IDLE_HOURS)).replace('{burst}', String(DEW_BURST_DAILY_CAP))}
                             </Text>
                         </View>
-                    ) : null
+                    ) : undefined
                 }
                 ListEmptyComponent={
                     <View style={styles.emptyContainer}>

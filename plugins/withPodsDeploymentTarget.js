@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { withDangerousMod } = require('@expo/config-plugins');
+const { withDangerousMod } = require('expo/config-plugins');
 
 // Xcode 27 refuses to build any target whose IPHONEOS_DEPLOYMENT_TARGET is below
 // iOS 15 ("the range of supported deployment target versions is 15.0 to …"),
@@ -18,7 +18,7 @@ module.exports = function withPodsDeploymentTarget(config) {
       if (!src.includes(MARKER)) {
         const hook = `
     ${MARKER}
-    min_target = podfile_properties['ios.deploymentTarget'] || '15.1'
+    min_target = podfile_properties['ios.deploymentTarget'] || installer.aggregate_targets.first.platform.deployment_target.to_s
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |bc|
         current = bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
