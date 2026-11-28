@@ -216,7 +216,7 @@ export default function GroveScreen() {
             activeOpacity={0.85}
             onPress={() => setSelected(item)}
             accessibilityRole="button"
-            accessibilityLabel={[t('a11yPlantSummary').replace('{name}', item.deckName).replace('{stage}', t(STAGE_LABEL_KEYS[item.stage])), item.resting ? t('groveResting') : null, item.dueCards > 0 ? t('homeDueCount').replace('{n}', String(item.dueCards)) : null].filter(Boolean).join(', ')}
+            accessibilityLabel={[t('a11yPlantSummary').replace('{name}', item.deckName).replace('{stage}', t(STAGE_LABEL_KEYS[item.stage])), item.resting ? t('groveResting') : null, item.dueCards > 0 ? t('groveDueToWater').replace('{n}', String(item.dueCards)) : null].filter(Boolean).join(', ')}
         >
             <View style={styles.badgeRow}>
                 {item.examPlan && item.examPlan.daysLeft >= 0 ? (

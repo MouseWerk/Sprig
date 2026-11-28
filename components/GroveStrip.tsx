@@ -133,7 +133,7 @@ export function GroveStrip({ plants, onPressPlant, large = false, decorations = 
                                 onPress={() => onPressPlant?.(plant)}
                                 disabled={!onPressPlant}
                                 accessibilityRole="button"
-                                accessibilityLabel={[plant.deckName, plant.resting ? t('groveResting') : null, plant.dueCards > 0 ? t('homeDueCount').replace('{n}', String(plant.dueCards)) : null].filter(Boolean).join(', ')}
+                                accessibilityLabel={[plant.deckName, plant.resting ? t('groveResting') : null, plant.dueCards > 0 ? t('groveDueToWater').replace('{n}', String(plant.dueCards)) : null].filter(Boolean).join(', ')}
                             >
                                 <GrowingPlant
                                     progress={plant.growth}
@@ -152,7 +152,7 @@ export function GroveStrip({ plants, onPressPlant, large = false, decorations = 
                                     {plant.deckName}
                                 </Text>
                                 {plant.dueCards > 0 ? (
-                                    <Text style={[styles.due, { color: mutedForeground }]}>{t('homeDueCount').replace('{n}', String(plant.dueCards))}</Text>
+                                    <Text style={[styles.due, { color: mutedForeground }]}>{t('groveDueToWater').replace('{n}', String(plant.dueCards))}</Text>
                                 ) : (
                                     <Text style={[styles.due, { color: 'transparent' }]}> </Text>
                                 )}

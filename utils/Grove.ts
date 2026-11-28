@@ -103,9 +103,13 @@ export function buildGrovePlants(decks: Deck[], speciesOverrides?: Record<string
             const total = d.totalCards || 0;
             let reviewed = 0;
             let matureCards = 0;
+            // "To water" = scheduled reviews that are due. Unlike the decks'
+            // "N due" (countDueCards), never-reviewed cards don't count here.
             const dueIndices: number[] = [];
             const srs = d.srsData || {};
             for (const key of Object.keys(srs)) {
+                // Stray SRS rows past the end of the deck are not cards
+                if (Number(key) >= total) continue;
                 const data = srs[Number(key)];
                 if (!data) continue;
                 reviewed++;

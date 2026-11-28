@@ -461,6 +461,7 @@ const en = {
   groveCollectedHint: "collected",
   groveBlossoming: "blossoming",
   groveToWater: "to water",
+  groveDueToWater: "{n} to water",
   groveShop: "Grove Shop",
   groveStreakFreeze: "Streak Freeze",
   groveFreezeSub: "Auto-repairs one missed day · {n}/{max} banked",
@@ -1374,6 +1375,7 @@ const de: Record<keyof typeof en, string> = {
   groveCollectedHint: "abgeholt",
   groveBlossoming: "erblüht",
   groveToWater: "zu gießen",
+  groveDueToWater: "{n} zu gießen",
   groveShop: "Garten-Shop",
   groveStreakFreeze: "Serien-Freeze",
   groveFreezeSub:
