@@ -850,8 +850,8 @@ export default function SwipeScreen() {
                         <View style={styles.hintIcon}>
                             <XCircle size={22} color={dangerColor} strokeWidth={2.5} />
                         </View>
-                        <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeAgain')}</Text>
-                        <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(0)}</Text>
+                        <Text style={[styles.footerText, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{t('swipeAgain')}</Text>
+                        <Text style={[styles.intervalHint, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{intervalHint(0)}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.hintItem}
@@ -864,8 +864,8 @@ export default function SwipeScreen() {
                         <View style={styles.hintIcon}>
                             <HelpCircle size={22} color={warningColor} strokeWidth={2.5} />
                         </View>
-                        <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeHard')}</Text>
-                        <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(3)}</Text>
+                        <Text style={[styles.footerText, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{t('swipeHard')}</Text>
+                        <Text style={[styles.intervalHint, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{intervalHint(3)}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.hintItem}
@@ -878,8 +878,8 @@ export default function SwipeScreen() {
                         <View style={styles.hintIcon}>
                             <CheckCircle2 size={22} color={successColor} strokeWidth={2.5} />
                         </View>
-                        <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeGood')}</Text>
-                        <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(5)}</Text>
+                        <Text style={[styles.footerText, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{t('swipeGood')}</Text>
+                        <Text style={[styles.intervalHint, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{intervalHint(5)}</Text>
                     </TouchableOpacity>
                 </View>
 

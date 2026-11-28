@@ -1285,7 +1285,19 @@ export function calculateSM2(grade: number, prevInterval: number, prevRepetition
     let repetition: number;
     let easeFactor: number;
 
-    if (grade >= 3) { // Correct response
+    if (grade === 3) { // Correct, but hard: grow the interval gently (≈1.2×, Anki-style)
+        // Plain SM-2 gives Hard the same interval as Good (only the ease drops),
+        // so a mature card rated Hard vanished for months — the opposite of what
+        // the user just told us. Hard now always lands sooner than Good.
+        if (prevRepetition === 0) {
+            interval = 1;
+        } else if (prevRepetition === 1) {
+            interval = 3;
+        } else {
+            interval = Math.max(prevInterval + 1, Math.round(prevInterval * 1.2));
+        }
+        repetition = prevRepetition + 1;
+    } else if (grade > 3) { // Correct response
         if (prevRepetition === 0) {
             interval = 1;
         } else if (prevRepetition === 1) {
