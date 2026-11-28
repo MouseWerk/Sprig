@@ -1,5 +1,37 @@
-import { mergeGrove, mergeStats } from '@/utils/Backup';
+import { createBackup, mergeGrove, mergeStats } from '@/utils/Backup';
 import type { GroveEconomy, UserStats } from '@/utils/Storage';
+
+// In-memory files (content + reported size) and a stubbed library for
+// createBackup. jest.mock factories are hoisted; they read the mock* state
+// only when called.
+const mockFiles = new Map<string, { content: string; size: number }>();
+const mockLibrary = { decks: [] as unknown[], audio: [] as unknown[] };
+jest.mock('expo-file-system/legacy', () => ({
+    documentDirectory: 'file:///docs/',
+    cacheDirectory: 'file:///cache/',
+    EncodingType: { Base64: 'base64', UTF8: 'utf8' },
+    getInfoAsync: async (uri: string) => {
+        const f = mockFiles.get(uri);
+        return f ? { exists: true, size: f.size } : { exists: false };
+    },
+    readDirectoryAsync: async () => [],
+    readAsStringAsync: async (uri: string) => {
+        const f = mockFiles.get(uri);
+        if (!f) throw new Error('ENOENT');
+        return f.content;
+    },
+    writeAsStringAsync: async (uri: string, content: string) => { mockFiles.set(uri, { content, size: content.length }); },
+}));
+jest.mock('@/utils/CardImages', () => ({ CARD_IMG_DIR: 'file:///docs/cardimg/' }));
+jest.mock('@/utils/Storage', () => ({
+    ...jest.requireActual('@/utils/Storage'),
+    getDecks: async () => mockLibrary.decks,
+    getFolders: async () => [],
+    getAudioFiles: async () => mockLibrary.audio,
+    getPdfProgressMap: async () => ({}),
+    loadUserStats: async () => null,
+    loadGroveEconomy: async () => null,
+}));
 
 const stats = (over: Partial<UserStats>): UserStats => ({
     totalCardsReviewed: 0, totalStudyTime: 0, lastStudyDate: '', currentStreak: 0,
@@ -25,5 +57,42 @@ describe('backup merge', () => {
         const merged = mergeGrove(econ({ dew: 30, seeds: 1 }), econ({ dew: 900, seeds: 3 }));
         expect(merged!.dew).toBe(30);
         expect(merged!.seeds).toBe(3);
+    });
+});
+
+describe('createBackup', () => {
+    const MB = 1024 * 1024;
+    beforeEach(() => {
+        mockFiles.clear();
+        mockFiles.set('file:///docs/decks/1.csv', { content: '"q","a"', size: 7 });
+        mockFiles.set('file:///docs/decks/2.pdf', { content: 'UERG', size: 2 * MB });
+        mockFiles.set('file:///docs/audio/3_lecture.m4a', { content: 'big', size: 80 * MB });
+        mockFiles.set('file:///docs/audio/4_short.m4a', { content: 'small', size: 1 * MB });
+        mockLibrary.decks = [
+            { id: '1', name: 'Words', type: 'csv', uri: 'file:///docs/decks/1.csv' },
+            { id: '2', name: 'Script', type: 'pdf', uri: 'file:///docs/decks/2.pdf' },
+        ];
+        mockLibrary.audio = [
+            { id: '3', name: 'Lecture', uri: 'file:///docs/audio/3_lecture.m4a' },
+            { id: '4', name: 'Short', uri: 'file:///docs/audio/4_short.m4a' },
+        ];
+    });
+
+    it('leaves out media over the size limit and reports it', async () => {
+        const { uri, skipped } = await createBackup();
+        expect(skipped).toEqual(['Lecture']);
+        const payload = JSON.parse(mockFiles.get(uri)!.content);
+        expect(Object.keys(payload.files.audio)).toEqual(['4']);
+        expect(Object.keys(payload.files.decks).sort()).toEqual(['1', '2']);
+    });
+
+    it('stops adding media once the total cap is reached', async () => {
+        for (let i = 0; i < 8; i++) {
+            mockFiles.set(`file:///docs/audio/a${i}.m4a`, { content: 'x', size: 45 * MB });
+        }
+        mockLibrary.audio = Array.from({ length: 8 }, (_, i) => ({ id: `a${i}`, name: `Track ${i}`, uri: `file:///docs/audio/a${i}.m4a` }));
+        const { skipped } = await createBackup();
+        // 2 MB PDF + 6 x 45 MB fit under 300 MB; the 7th and 8th do not
+        expect(skipped).toEqual(['Track 6', 'Track 7']);
     });
 });

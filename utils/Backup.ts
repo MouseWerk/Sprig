@@ -64,6 +64,19 @@ interface BackupPayload {
     };
 }
 
+export interface BackupResult {
+    uri: string;
+    // Media left out because it was too large to embed (names as shown in
+    // the app). The backup is one JSON string held in memory while it is
+    // written, so a few long recordings would otherwise run the app out of
+    // memory and lose the whole backup.
+    skipped: string[];
+}
+
+// Per-file and total limits for embedded media (PDFs, audio, card images).
+export const MAX_BACKUP_MEDIA_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_BACKUP_MEDIA_TOTAL_BYTES = 300 * 1024 * 1024;
+
 export interface ImportSummary {
     decksAdded: number;
     foldersAdded: number;
@@ -82,7 +95,7 @@ async function ensureDir(dir: string) {
 // Build a self-contained backup file and return its local URI (in cache).
 // File contents are embedded so a restore works even after a reinstall,
 // where the document directory path changes.
-export async function createBackup(): Promise<string> {
+export async function createBackup(): Promise<BackupResult> {
     const [decks, folders, audioFiles, pdfProgress, stats, grove] = await Promise.all([
         getDecks(),
         getFolders(),
@@ -94,10 +107,31 @@ export async function createBackup(): Promise<string> {
 
     const files: BackupPayload['files'] = { decks: {}, audio: {}, images: {} };
 
+    // Media over the limits is left out (and reported) rather than read; a
+    // restore simply doesn't find it, like any other missing file.
+    const skipped: string[] = [];
+    let mediaBytes = 0;
+    const admitMedia = async (uri: string, label: string): Promise<boolean> => {
+        let size = 0;
+        try {
+            const info = await FileSystem.getInfoAsync(uri);
+            size = info.exists ? info.size ?? 0 : 0;
+        } catch {
+            // Unknown size: try to include it
+        }
+        if (size > MAX_BACKUP_MEDIA_FILE_BYTES || mediaBytes + size > MAX_BACKUP_MEDIA_TOTAL_BYTES) {
+            skipped.push(label);
+            return false;
+        }
+        mediaBytes += size;
+        return true;
+    };
+
     for (const d of decks) {
         try {
             const ext = d.type === 'pdf' ? 'pdf' : 'csv';
             if (d.type === 'pdf') {
+                if (!(await admitMedia(d.uri, d.name))) continue;
                 files.decks[d.id] = { ext, encoding: 'base64', content: await FileSystem.readAsStringAsync(d.uri, { encoding: 'base64' }) };
             } else {
                 files.decks[d.id] = { ext, encoding: 'utf8', content: await FileSystem.readAsStringAsync(d.uri) };
@@ -109,6 +143,7 @@ export async function createBackup(): Promise<string> {
 
     for (const a of audioFiles) {
         try {
+            if (!(await admitMedia(a.uri, a.name))) continue;
             files.audio[a.id] = { ext: '', encoding: 'base64', content: await FileSystem.readAsStringAsync(a.uri, { encoding: 'base64' }) };
         } catch (e) {
             console.warn('Backup: could not read audio file', a.id, e);
@@ -120,6 +155,7 @@ export async function createBackup(): Promise<string> {
         if (imgDir.exists) {
             for (const fileName of await FileSystem.readDirectoryAsync(CARD_IMG_DIR)) {
                 try {
+                    if (!(await admitMedia(CARD_IMG_DIR + fileName, fileName))) continue;
                     files.images![fileName] = {
                         ext: '',
                         encoding: 'base64',
@@ -151,7 +187,7 @@ export async function createBackup(): Promise<string> {
     const stamp = new Date().toISOString().slice(0, 10);
     const uri = `${FileSystem.cacheDirectory}sprig-backup-${stamp}.json`;
     await FileSystem.writeAsStringAsync(uri, JSON.stringify(payload));
-    return uri;
+    return { uri, skipped };
 }
 
 // Merge stats so nothing is ever lost: counters take the max, achievements

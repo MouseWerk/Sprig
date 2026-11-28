@@ -290,6 +290,7 @@ const en = {
   settingsSaveBackupDialog: "Save Sprig backup",
   settingsSharingUnavailable: "Sharing is not available on this device",
   settingsBackupFailed: "Backup failed",
+  settingsBackupSkipped: "Too large for the backup, left out: {files}",
   settingsRestoreTitle: "Restore from backup?",
   settingsRestoreMessage:
     "This adds decks, folders and audio from the backup and merges your stats. Items you already have are kept — nothing is deleted.",
@@ -1204,6 +1205,7 @@ const de: Record<keyof typeof en, string> = {
   settingsSaveBackupDialog: "Sprig-Backup speichern",
   settingsSharingUnavailable: "Teilen ist auf diesem Gerät nicht verfügbar",
   settingsBackupFailed: "Backup fehlgeschlagen",
+  settingsBackupSkipped: "Zu groß für das Backup, nicht enthalten: {files}",
   settingsRestoreTitle: "Aus Backup wiederherstellen?",
   settingsRestoreMessage:
     "Dies fügt Decks, Ordner und Audios aus dem Backup hinzu und führt deine Statistiken zusammen. Bereits vorhandene Elemente bleiben erhalten — nichts wird gelöscht.",

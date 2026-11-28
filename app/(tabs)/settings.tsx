@@ -280,10 +280,13 @@ export default function SettingsScreen() {
     setBusy(true);
     try {
       showToast({ message: t('settingsPreparingBackup'), type: 'info' });
-      const uri = await createBackup();
+      const { uri, skipped } = await createBackup();
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
         await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: t('settingsSaveBackupDialog') });
+        if (skipped.length > 0) {
+          showToast({ message: t('settingsBackupSkipped').replace('{files}', skipped.join(', ')), type: 'warning' });
+        }
       } else {
         showToast({ message: t('settingsSharingUnavailable'), type: 'error' });
       }
