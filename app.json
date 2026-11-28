@@ -10,13 +10,12 @@
     "newArchEnabled": true,
     "assetBundlePatterns": ["**/*"],
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.mousewerk.sprig",
       "buildNumber": "3",
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
-        "LSSupportsOpeningDocumentsInPlace": true,
-        "UISupportsDocumentBrowser": true,
+        "LSSupportsOpeningDocumentsInPlace": false,
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Sprig starts a local web server so you can drop PDFs and audio files in from a computer on the same WiFi network.",
         "CFBundleDocumentTypes": [
@@ -180,7 +179,7 @@
         }
       ],
       "expo-sqlite",
-      "expo-audio",
+      ["expo-audio", { "microphonePermission": false }],
       "@react-native-community/datetimepicker",
       "expo-asset",
       "expo-font",

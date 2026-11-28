@@ -2,13 +2,13 @@
 - Cards are due by calendar day: last evening's cards are due this morning, and the interval hints are now exact
 - Fixed decks with multi-line answers or images getting scrambled after clearing the cache or a restore
 - Excel CSV files (Windows encoding) import with correct umlauts
-- Fixed lost or double-counted progress on fast taps, undo and Grove purchases
+- Fixed lost or double-counted progress on fast taps, undo and spending dew in the Grove
 - Safer, translated WiFi upload; better screen reader support, contrast and large text
 </en-US>
 <de-DE>
 - Karten sind nach Kalendertag fällig: Was du gestern Abend gelernt hast, ist heute früh dran; Intervall-Hinweise stimmen jetzt
 - Decks mit mehrzeiligen Antworten oder Bildern geraten nach „Cache leeren“ oder Wiederherstellen nicht mehr durcheinander
 - CSV aus Excel (Windows-Kodierung) mit korrekten Umlauten
-- Kein verlorener oder doppelter Fortschritt mehr bei schnellem Tippen, Rückgängig und Garten-Käufen
+- Kein verlorener oder doppelter Fortschritt mehr bei schnellem Tippen, Rückgängig und Tau-Ausgaben im Garten
 - Sicherer, übersetzter WLAN-Upload; besserer Screenreader, Kontrast und große Schrift
 </de-DE>

@@ -1,7 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import { Buffer } from 'buffer';
-import { NativeModules } from 'react-native';
+import { AppState, NativeModules } from 'react-native';
 import { Language, translations } from '../constants/translations';
 import { saveAudioFile, saveDeck } from './Storage';
 
@@ -146,6 +146,12 @@ export function isWebServerSupported(): boolean {
     // In Expo Go the JS package resolves but the native module is absent.
     return NativeModules.TcpSockets != null;
 }
+
+// The server only runs while Sprig is in the foreground: leaving the app (or
+// locking the phone) closes the port, as the privacy policy promises.
+AppState.addEventListener('change', (state) => {
+    if (state === 'background' && server) stopWebServer();
+});
 
 export function isWebServerRunning(): boolean {
     return server !== null;

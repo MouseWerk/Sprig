@@ -82,6 +82,7 @@
 
   <h2>Permissions</h2>
   <p>Sprig requests only the permissions it needs: network access is required by the underlying framework, vibration powers optional haptic feedback, and notification permission enables the optional reminders described above. Sprig does not use the microphone, camera, or your location.</p>
+  <p><strong>Math formulas.</strong> Cards that contain math formulas are rendered with the open-source KaTeX library, which Sprig loads from the jsDelivr content network (cdn.jsdelivr.net) when such a card is shown. Like any web request this reveals your IP address to jsDelivr; no card content or other data is sent. Cards without formulas never make this request.</p>
   <p><strong>WiFi upload.</strong> If you start the optional WiFi upload, Sprig runs a small web server on your local network for as long as the upload screen is open, so you can send PDFs and audio files from a computer on the same network straight to your device. Nothing passes through the internet or any server of ours; on iOS this is why Sprig asks for local network access.</p>
 
   <h2>Children</h2>

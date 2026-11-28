@@ -70,6 +70,7 @@ export default function SettingsScreen() {
     // Poll the request log (and the code, which changes after repeated
     // wrong guesses) so both stay current right here
     const timer = setInterval(() => {
+      if (!isWebServerRunning()) { setWebServerOn(false); setWebServerUrl(null); return; }
       setWebServerLog(getWebServerLog());
       setWebServerCode(getWebServerCode());
     }, 2000);
@@ -618,7 +619,10 @@ export default function SettingsScreen() {
 
         <SectionHeader title={t('settingsCommunity')} />
         <View style={styles.group}>
-          <SettingItem icon={Coffee} label={t('settingsSupportDevelopment')} onPress={() => openUrl('https://buymeacoffee.com/mousewerk')} />
+          {/* App Store Guideline 3.1.1: no external tip/donation links on iOS */}
+          {Platform.OS !== 'ios' && (
+            <SettingItem icon={Coffee} label={t('settingsSupportDevelopment')} onPress={() => openUrl('https://buymeacoffee.com/mousewerk')} />
+          )}
           <SettingItem icon={DiscordIcon} label={t('settingsJoinDiscord')} onPress={() => openUrl('https://discord.gg/TS9BXaJe9f')} />
           <SettingItem icon={Star} label={t('settingsRateSprig')} onPress={handleRate} />
           <SettingItem icon={Github} label={t('settingsGithubRepo')} onPress={() => openUrl('https://github.com/MouseWerk/Sprig')} />
