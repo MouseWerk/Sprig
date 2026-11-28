@@ -206,6 +206,7 @@
       ],
       "./plugins/withoutPushEntitlement",
       "./plugins/withPodsDeploymentTarget",
+      "./plugins/withSceneLifecycle",
       "./plugins/withSigning",
       "./plugins/withAndroidSigning",
       "./plugins/withoutBootCompletedForegroundServices"
