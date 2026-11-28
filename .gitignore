@@ -72,3 +72,6 @@ play-service-account.json
 
 # Maestro UI test artifacts
 .maestro/screenshots/
+
+# raw simulator captures for the store panorama
+store-raw/

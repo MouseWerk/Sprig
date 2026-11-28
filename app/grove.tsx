@@ -31,11 +31,18 @@ const DECORATION_ICONS: Record<string, typeof Fence> = {
     fence: Fence,
 };
 
+// One decimal, with the decimal comma in German (43,8 not 43.8).
+function formatOneDecimal(n: number, language: string): string {
+    const s = String(Math.round(n * 10) / 10);
+    return language === 'de' ? s.replace('.', ',') : s;
+}
+
 export default function GroveScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { showToast } = useToast();
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
+    const dec = (n: number) => formatOneDecimal(n, language);
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');
@@ -260,7 +267,7 @@ export default function GroveScreen() {
                     <View style={[styles.stageChip, { backgroundColor: backgroundColor }]}>
                         <Droplet size={9} color={mutedForeground} strokeWidth={2.5} />
                         <Text style={[styles.stageChipText, { color: mutedForeground }]}>
-                            {Math.round(STAGE_DEW_RATE[item.stage] * multiplier * 10) / 10}/h
+                            {dec(STAGE_DEW_RATE[item.stage] * multiplier)}/h
                         </Text>
                     </View>
                 )}
@@ -306,8 +313,8 @@ export default function GroveScreen() {
                                 <View style={{ flex: 1 }}>
                                     <Text style={[styles.dewBalance, { color: textColor }]}>{econ?.dew ?? 0}</Text>
                                     <Text style={[styles.dewLabel, { color: mutedForeground }]}>
-                                        {t('groveDewPerHour').replace('{n}', String(Math.round(rate * 10) / 10))}
-                                        {multiplier > 1 ? t('groveStreakMultiplier').replace('{n}', String(multiplier)) : ''}
+                                        {t('groveDewPerHour').replace('{n}', dec(rate))}
+                                        {multiplier > 1 ? t('groveStreakMultiplier').replace('{n}', dec(multiplier)) : ''}
                                         {boostActive ? t('groveSunMinutesLeft').replace('{n}', String(boostMinutesLeft)) : ''}
                                         {(econ?.seeds ?? 0) > 0 ? t(econ!.seeds === 1 ? 'groveSeedCountOne' : 'groveSeedCountMany').replace('{n}', String(econ!.seeds)) : ''}
                                     </Text>
