@@ -1,7 +1,8 @@
 import { ImageViewerHost } from '@/components/ImageViewer';
 import { IncomingImportSheet } from '@/components/IncomingImportSheet';
 import { Onboarding } from '@/components/Onboarding';
-import { ThemeProvider } from '@/components/ThemeProvider';
+import { ThemeProvider, useCustomTheme } from '@/components/ThemeProvider';
+import { StatusBar } from 'expo-status-bar';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
@@ -109,6 +110,9 @@ function RootLayoutNav() {
   const backgroundColor = useThemeColor({}, 'background');
   const { pending, handleCancel, handleConfirm } = useIncomingFiles();
   const backTitle = t('layoutBack');
+  // Follow the app's own theme (it can differ from the system's), so the clock
+  // and battery stay readable in the in-app dark mode.
+  const { theme } = useCustomTheme();
 
   useEffect(() => {
     rearmStreakReminderOnLaunch().catch(() => { });
@@ -116,6 +120,7 @@ function RootLayoutNav() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="study" options={{ headerShown: false }} />

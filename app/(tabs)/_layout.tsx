@@ -79,6 +79,7 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: t('settings'),
+          tabBarLabel: t('tabSettings'),
           tabBarIcon: ({ color, size }) => <Settings size={28} color={color} strokeWidth={2.5} />,
         }}
       />

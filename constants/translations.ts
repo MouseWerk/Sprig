@@ -8,6 +8,7 @@ const en = {
   explore: "Library",
   stats: "Stats",
   settings: "Settings",
+  tabSettings: "Settings",
 
   // Common
   close: "Close",
@@ -122,7 +123,7 @@ const en = {
   decksExamToday: "EXAM TODAY",
 
   // Audio Screen
-  audioLibrary: "Audios",
+  audioLibrary: "Audio",
   noAudioMessage: "No audio files yet",
   addAudio: "Add Audio",
   audioFileAdded: "Audio file added!",
@@ -916,6 +917,7 @@ const de: Record<keyof typeof en, string> = {
   explore: "Bibliothek",
   stats: "Statistik",
   settings: "Einstellungen",
+  tabSettings: "Optionen",
 
   // Common
   close: "Schließen",
