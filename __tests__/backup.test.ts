@@ -1,4 +1,4 @@
-import { createBackup, mergeGrove, mergeStats } from '@/utils/Backup';
+import { createBackup, importBackup, mergeGrove, mergeStats } from '@/utils/Backup';
 import type { GroveEconomy, UserStats } from '@/utils/Storage';
 
 // In-memory files (content + reported size) and a stubbed library for
@@ -15,6 +15,7 @@ jest.mock('expo-file-system/legacy', () => ({
         return f ? { exists: true, size: f.size } : { exists: false };
     },
     readDirectoryAsync: async () => [],
+    makeDirectoryAsync: async () => { },
     readAsStringAsync: async (uri: string) => {
         const f = mockFiles.get(uri);
         if (!f) throw new Error('ENOENT');
@@ -31,6 +32,10 @@ jest.mock('@/utils/Storage', () => ({
     getPdfProgressMap: async () => ({}),
     loadUserStats: async () => null,
     loadGroveEconomy: async () => null,
+    importDeckRecord: async () => { },
+    importAudioRecord: async () => { },
+    importFolderRecord: async () => { },
+    mergePdfProgress: async () => { },
 }));
 
 const stats = (over: Partial<UserStats>): UserStats => ({
@@ -94,5 +99,61 @@ describe('createBackup', () => {
         const { skipped } = await createBackup();
         // 2 MB PDF + 6 x 45 MB fit under 300 MB; the 7th and 8th do not
         expect(skipped).toEqual(['Track 6', 'Track 7']);
+    });
+});
+
+describe('importBackup', () => {
+    beforeEach(() => {
+        mockFiles.clear();
+        mockLibrary.decks = [];
+        mockLibrary.audio = [];
+    });
+
+    it('skips deck and audio entries whose id or extension would escape their directory', async () => {
+        const backup = {
+            app: 'Sprig', version: 2, exportedAt: '',
+            data: {
+                decks: [
+                    { id: '../../evil', name: 'x', type: 'csv' },
+                    { id: '5', name: 'bad ext', type: 'csv' },
+                    { id: '17000000000001', name: 'ok', type: 'csv' },
+                ],
+                folders: [],
+                audioFiles: [{ id: '../a', name: 'a' }, { id: '9', name: 'fine' }],
+                pdfProgress: {}, stats: null, prefs: {}, grove: null,
+            },
+            files: {
+                decks: {
+                    '../../evil': { ext: 'csv', encoding: 'utf8', content: 'pwn' },
+                    '5': { ext: 'js/../../x', encoding: 'utf8', content: 'pwn' },
+                    '17000000000001': { ext: 'csv', encoding: 'utf8', content: '"q","a"' },
+                },
+                audio: {
+                    '../a': { ext: '', encoding: 'base64', content: 'AA==' },
+                    '9': { ext: '', encoding: 'base64', content: 'AA==' },
+                },
+            },
+        };
+        mockFiles.set('file:///cache/b.json', { content: JSON.stringify(backup), size: 0 });
+        const summary = await importBackup('file:///cache/b.json');
+        expect(summary.decksAdded).toBe(1);
+        expect(summary.audioAdded).toBe(1);
+        const written = [...mockFiles.keys()].filter(k => k !== 'file:///cache/b.json').sort();
+        expect(written).toEqual(['file:///docs/audio/9_fine', 'file:///docs/decks/17000000000001.csv']);
+    });
+
+    it('restores the rest when a media file was left out of the backup', async () => {
+        const backup = {
+            app: 'Sprig', version: 2, exportedAt: '',
+            data: {
+                decks: [{ id: '1', name: 'pdf', type: 'pdf' }, { id: '2', name: 'csv', type: 'csv' }],
+                folders: [], audioFiles: [{ id: '3', name: 'long' }],
+                pdfProgress: {}, stats: null, prefs: {}, grove: null,
+            },
+            files: { decks: { '2': { ext: 'csv', encoding: 'utf8', content: '"q","a"' } }, audio: {}, images: {} },
+        };
+        mockFiles.set('file:///cache/b.json', { content: JSON.stringify(backup), size: 0 });
+        const summary = await importBackup('file:///cache/b.json');
+        expect(summary).toMatchObject({ decksAdded: 1, audioAdded: 0 });
     });
 });

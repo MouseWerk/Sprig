@@ -85,6 +85,12 @@ export interface ImportSummary {
     groveMerged: boolean;
 }
 
+// Ids and extensions from a backup end up in file paths; a crafted backup
+// must not be able to write outside the decks/audio directories. Real ids
+// are numeric strings (generateId) and deck files are .csv or .pdf.
+const SAFE_ID_RE = /^[A-Za-z0-9_-]+$/;
+const DECK_EXTS = new Set(['csv', 'pdf']);
+
 async function ensureDir(dir: string) {
     const info = await FileSystem.getInfoAsync(dir);
     if (!info.exists) {
@@ -298,10 +304,12 @@ export async function importBackup(uri: string): Promise<ImportSummary> {
     const decksDir = `${FileSystem.documentDirectory}decks/`;
     await ensureDir(decksDir);
     for (const d of backup.data.decks || []) {
+        if (typeof d.id !== 'string' || !SAFE_ID_RE.test(d.id)) continue;
         if (deckIds.has(d.id)) continue;
         const entry = backup.files?.decks?.[d.id];
         if (!entry) continue; // no embedded file content -> can't restore
         const ext = entry.ext || (d.type === 'pdf' ? 'pdf' : 'csv');
+        if (!DECK_EXTS.has(ext)) continue;
         const newUri = `${decksDir}${d.id}.${ext}`;
         try {
             await FileSystem.writeAsStringAsync(newUri, entry.content, entry.encoding === 'base64' ? { encoding: 'base64' } : undefined);
@@ -327,6 +335,7 @@ export async function importBackup(uri: string): Promise<ImportSummary> {
     const audioDir = `${FileSystem.documentDirectory}audio/`;
     await ensureDir(audioDir);
     for (const a of backup.data.audioFiles || []) {
+        if (typeof a.id !== 'string' || !SAFE_ID_RE.test(a.id)) continue;
         if (audioIds.has(a.id)) continue;
         const entry = backup.files?.audio?.[a.id];
         if (!entry) continue;
