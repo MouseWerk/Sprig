@@ -54,7 +54,7 @@ export default function SwipeScreen() {
     // Room left for the header title between the back button (~60pt) and the five
     // header controls (~260pt) — the title must never slide under them.
     const { width: windowWidth } = useWindowDimensions();
-    const headerTitleWidth = Math.max(56, windowWidth - 330);
+    const headerTitleWidth = Math.max(56, windowWidth - 352);
     const { showToast } = useToast();
     const { t } = useLanguage();
     const { id, uri, name, mode: initialMode, cards: drillParam, today, water } = useLocalSearchParams<{ id: string, uri: string, name?: string, mode?: string, cards?: string, today?: string, water?: string }>();
