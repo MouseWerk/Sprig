@@ -27,6 +27,11 @@ const SEPARATOR_NAMES: Record<string, string> = {
   space: ' ',
 };
 
+// Header lines Anki writes into (and reads from) its text exports. Only
+// these count as directives: a plain list whose first card starts with '#'
+// ("#1 hit, Song") is content, not a header to throw away.
+const ANKI_DIRECTIVE_RE = /^#(separator|html|tags|columns|notetype|deck|notetype column|deck column|tags column|guid column|if matches):/i;
+
 function decodeHtml(text: string): string {
   return decodeEntities(
     text
@@ -158,7 +163,7 @@ export function parseFlashcardsText(raw: string): FlashcardData[] {
   let htmlContent = false;
   const lines = text.split('\n');
   let bodyStart = 0;
-  while (bodyStart < lines.length && lines[bodyStart].startsWith('#')) {
+  while (bodyStart < lines.length && ANKI_DIRECTIVE_RE.test(lines[bodyStart])) {
     const directive = lines[bodyStart].slice(1);
     const colonIdx = directive.indexOf(':');
     if (colonIdx > 0) {

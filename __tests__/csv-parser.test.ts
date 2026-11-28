@@ -28,6 +28,19 @@ describe('parseFlashcardsText', () => {
         ]);
     });
 
+    it('keeps a first card that merely starts with # instead of treating it as a directive', () => {
+        expect(parseFlashcardsText('#1 hit,Bohemian Rhapsody\n#2 hit,Imagine\ncat,Katze')).toEqual([
+            { question: '#1 hit', answer: 'Bohemian Rhapsody' },
+            { question: '#2 hit', answer: 'Imagine' },
+            { question: 'cat', answer: 'Katze' },
+        ]);
+    });
+
+    it('still skips every Anki header directive', () => {
+        const text = '#separator:tab\n#html:false\n#tags column:3\n#deck:Default\ncat\tKatze\tanimals';
+        expect(parseFlashcardsText(text)).toEqual([{ question: 'cat', answer: 'Katze' }]);
+    });
+
     it('decodes HTML when the directive says the fields contain it', () => {
         const cards = parseFlashcardsText('#separator:tab\n#html:true\ncat\t<b>Katze</b>&nbsp;(f)');
         expect(cards[0].answer).toBe('Katze (f)');
