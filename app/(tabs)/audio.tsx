@@ -86,10 +86,12 @@ export default function AudioPlayerScreen() {
     const seekingRef = useRef(false);
     const switchSeqRef = useRef(0);
     const playerRef = useRef<AudioPlayer | null>(null);
-    const currentAudioRef = useRef<AudioFile | null>(null);
-    useLayoutEffect(() => {
-        currentAudioRef.current = currentAudio;
-    }, [currentAudio]);
+    // The track loaded in playerRef. Positions are saved under this, never
+    // under currentAudio: right after a switch the new player is already in
+    // playerRef while currentAudio still names the previous track (it only
+    // changes once the new one has seeked to its resume point), and a save
+    // in that window filed the new track's position under the old one.
+    const playerTrackRef = useRef<AudioFile | null>(null);
 
     const backgroundColor = useThemeColor({}, 'background');
     const cardColor = useThemeColor({}, 'card');
@@ -124,6 +126,7 @@ export default function AudioPlayerScreen() {
     const releasePlayer = () => {
         const player = playerRef.current;
         playerRef.current = null;
+        playerTrackRef.current = null;
         if (!player) return;
         try { player.pause(); } catch { /* already released */ }
         try { player.clearLockScreenControls(); } catch { /* not active */ }
@@ -145,7 +148,7 @@ export default function AudioPlayerScreen() {
     useEffect(() => {
         const progressTimer = setInterval(() => {
             const player = playerRef.current;
-            const audio = currentAudioRef.current;
+            const audio = playerTrackRef.current;
             if (!player || !audio) return;
             try {
                 if (!seekingRef.current) setPosition(player.currentTime || 0);
@@ -170,7 +173,7 @@ export default function AudioPlayerScreen() {
 
     // Saves the loaded track's current position and mirrors it into the list
     const rememberPosition = () => {
-        const audio = currentAudioRef.current;
+        const audio = playerTrackRef.current;
         const player = playerRef.current;
         if (!audio || !player) return;
         let at = 0;
@@ -227,12 +230,12 @@ export default function AudioPlayerScreen() {
             const resume = item.position && item.position > 5 ? item.position : 0;
             const player = createAudioPlayer({ uri: item.uri });
             playerRef.current = player;
+            playerTrackRef.current = item;
 
             player.addListener('playbackStatusUpdate', (status) => {
                 if (seq !== switchSeqRef.current) return;
                 if (status.didJustFinish) {
-                    const audio = currentAudioRef.current;
-                    if (audio) setAudioPosition(audio.id, 0);
+                    setAudioPosition(item.id, 0);
                     player.pause();
                     player.seekTo(0).catch(() => { });
                     setIsPlaying(false);
