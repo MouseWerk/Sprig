@@ -5,14 +5,14 @@ import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import * as Haptics from '@/utils/AppHaptics';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation } from 'expo-router';
 import { FOCUS_MINUTES_OPTIONS, getPrefsSync, setPref } from '@/utils/Preferences';
 import { rankLabelKey } from '@/utils/Levels';
 import { recordFocusSession } from '@/utils/Storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Stack } from 'expo-router';
 import { Coffee, Music, Pause, Play, RotateCcw, X } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
@@ -52,7 +52,8 @@ export default function FocusScreen() {
     const insets = useSafeAreaInsets();
     const { showToast } = useToast();
     const confirm = useConfirm();
-    const navigation = useNavigation();
+    // Typed loosely: expo-router's root param list does not declare the stack's beforeRemove event.
+    const navigation = useNavigation<any>();
     const { t } = useLanguage();
 
     const [phase, setPhase] = useState<Phase>('setup');
@@ -61,7 +62,7 @@ export default function FocusScreen() {
     const [mixerVisible, setMixerVisible] = useState(false);
     const [soundsOn, setSoundsOn] = useState(false);
 
-    const totalRef = useRef(getPrefsSync().defaultFocusMinutes * 60);
+    const [total, setTotal] = useState(() => getPrefsSync().defaultFocusMinutes * 60);
     // When the running countdown reaches zero, on the monotonic clock. The
     // countdown used to subtract one per interval tick, and timers are
     // throttled or paused while the screen is off or the app is in the
@@ -69,12 +70,16 @@ export default function FocusScreen() {
     // noticeably longer than 25 minutes.
     const endAtRef = useRef(0);
     const secondsLeftRef = useRef(secondsLeft);
-    secondsLeftRef.current = secondsLeft;
+    useLayoutEffect(() => {
+        secondsLeftRef.current = secondsLeft;
+    }, [secondsLeft]);
     const awayStartRef = useRef<number | null>(null);
     const warningIdRef = useRef<string | null>(null);
     const finishedRef = useRef(false);
     const phaseRef = useRef<Phase>('setup');
-    phaseRef.current = phase;
+    useLayoutEffect(() => {
+        phaseRef.current = phase;
+    }, [phase]);
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');
@@ -104,6 +109,25 @@ export default function FocusScreen() {
         return () => clearInterval(t);
     }, [phase]);
 
+    const finishSession = () => {
+        setPhase('done');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        recordFocusSession(minutes)
+            .then(result => {
+                let delay = 400;
+                showToast({ message: t('focusComplete').replace('{xp}', String(result.xpGained)), type: 'success' });
+                if (result.leveledUp) {
+                    setTimeout(() => showToast({ message: t('focusLevelUp').replace('{level}', String(result.newLevel)).replace('{rank}', t(rankLabelKey(result.newRank))), type: 'success' }), delay);
+                    delay += 600;
+                }
+                result.newAchievements.forEach(a => {
+                    setTimeout(() => showToast({ message: t('focusAchievementUnlocked').replace('{title}', t(a.titleKey)), type: 'success' }), delay);
+                    delay += 600;
+                });
+            })
+            .catch(() => { });
+    };
+
     // Handle reaching zero here (not inside the tick updater) so completion
     // side effects run exactly once, even under StrictMode / React Compiler.
     useEffect(() => {
@@ -113,6 +137,7 @@ export default function FocusScreen() {
             finishSession();
         } else if (phase === 'break') {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot transition when the break countdown hits zero; kept out of the tick so it runs exactly once (see above)
             setPhase('setup');
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,30 +193,11 @@ export default function FocusScreen() {
     const startSession = async (mins: number) => {
         await ensureNotificationPermissions();
         finishedRef.current = false;
-        totalRef.current = mins * 60;
+        setTotal(mins * 60);
         setMinutes(mins);
         setSecondsLeft(mins * 60);
         setPhase('running');
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    };
-
-    const finishSession = () => {
-        setPhase('done');
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        recordFocusSession(minutes)
-            .then(result => {
-                let delay = 400;
-                showToast({ message: t('focusComplete').replace('{xp}', String(result.xpGained)), type: 'success' });
-                if (result.leveledUp) {
-                    setTimeout(() => showToast({ message: t('focusLevelUp').replace('{level}', String(result.newLevel)).replace('{rank}', t(rankLabelKey(result.newRank))), type: 'success' }), delay);
-                    delay += 600;
-                }
-                result.newAchievements.forEach(a => {
-                    setTimeout(() => showToast({ message: t('focusAchievementUnlocked').replace('{title}', t(a.titleKey)), type: 'success' }), delay);
-                    delay += 600;
-                });
-            })
-            .catch(() => { });
     };
 
     const togglePause = () => {
@@ -216,7 +222,7 @@ export default function FocusScreen() {
 
     const startBreak = () => {
         setSecondsLeft(BREAK_MINUTES * 60);
-        totalRef.current = BREAK_MINUTES * 60;
+        setTotal(BREAK_MINUTES * 60);
         setPhase('break');
     };
 
@@ -225,8 +231,8 @@ export default function FocusScreen() {
         setSoundsOn(false);
     };
 
-    const elapsed = totalRef.current - secondsLeft;
-    const progress = totalRef.current > 0 ? elapsed / totalRef.current : 0;
+    const elapsed = total - secondsLeft;
+    const progress = total > 0 ? elapsed / total : 0;
 
     return (
         <View style={[styles.container, { backgroundColor, paddingTop: insets.top, paddingBottom: insets.bottom + 20 }]}>
