@@ -2,7 +2,6 @@ import { ImageViewerHost } from '@/components/ImageViewer';
 import { IncomingImportSheet } from '@/components/IncomingImportSheet';
 import { Onboarding } from '@/components/Onboarding';
 import { ThemeProvider, useCustomTheme } from '@/components/ThemeProvider';
-import { StatusBar } from 'expo-status-bar';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
@@ -120,8 +119,9 @@ function RootLayoutNav() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
-      <Stack>
+      {/* Status bar is view-controller based (react-native-screens), so each
+          screen sets it — follow the in-app theme, which can differ from the system's. */}
+      <Stack screenOptions={{ statusBarStyle: theme === 'dark' ? 'light' : 'dark' }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="study" options={{ headerShown: false }} />
         <Stack.Screen name="swipe" options={{
