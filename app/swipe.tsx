@@ -19,7 +19,7 @@ import { FlashcardData, parseFlashcardsCsv } from '../utils/CsvParser';
 import { rankLabelKey, xpForGrade } from '../utils/Levels';
 import { scheduleStreakReminder } from '../utils/Notifications';
 import { refreshAllPinnedWidgets } from '../utils/PinnedDeck';
-import { applySwipeResult, calculateSM2, getCachedData, isCardDue, getDecks, restoreCardSRS, revertUserStats, saveReflection, setCachedData, SRSCardData, updateCardInDeck, updateDeckProgress, updateUserStats } from '../utils/Storage';
+import { applySwipeResult, getCachedData, isCardDue, getDecks, nextSrsState, restoreCardSRS, revertUserStats, saveReflection, setCachedData, SRSCardData, updateCardInDeck, updateDeckProgress, updateUserStats } from '../utils/Storage';
 import { migrateKey } from '../utils/StorageMigration';
 import { getPrefsSync, subscribePrefs } from '../utils/Preferences';
 import { nextTodayEntry, peekNextTodayEntry } from '../utils/TodayPlan';
@@ -134,7 +134,7 @@ export default function SwipeScreen() {
         liveSrsRef.current = next;
         setLiveSrs(next);
     };
-    const [sessionStart] = useState(() => new Date());
+    const [sessionStart, setSessionStart] = useState(() => new Date());
     const [openedAt] = useState(() => Date.now());
     const lastActionRef = useRef(openedAt);
     // Ensures we (re)schedule the streak reminder only once per study session
@@ -257,7 +257,7 @@ export default function SwipeScreen() {
     // new card that actually comes back tomorrow).
     const intervalHint = (grade: number): string => {
         const prev = currentCard ? (liveSrs[currentCard.originalIndex] ?? srsData[currentCard.originalIndex]) : undefined;
-        const next = calculateSM2(grade, prev?.interval ?? 0, prev?.repetition ?? 0, prev?.easeFactor ?? 2.5);
+        const next = nextSrsState(grade, prev);
         return t('swipeIntervalDays').replace('{n}', String(next.interval));
     };
 
@@ -489,8 +489,15 @@ export default function SwipeScreen() {
         }).catch(() => setReflectionSaved(false));
     };
 
-    const handleRestartSession = () => {
+    const handleRestartSession = async () => {
         handleSaveReflection();
+        // Judge "due" against what this session just graded: wait for the
+        // queued swipe writes, then take the live SRS mirror and a fresh
+        // session start. With the mount-time snapshot, "Study Again" in due
+        // mode replayed every card that was due when the screen opened.
+        await pendingPersistRef.current.catch(() => {});
+        setSrsData({ ...liveSrsRef.current });
+        setSessionStart(new Date());
         setShuffledCards(shuffleArray(cards));
         setCurrentIndex(0);
         setSessionReviewed(0);

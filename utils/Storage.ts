@@ -1324,6 +1324,18 @@ export function countDueCards(deck: Pick<Deck, 'totalCards' | 'srsData'>, now: D
     return dueCardIndices(deck, now).length;
 }
 
+// The SRS state one grade produces from a card's previous state (undefined
+// for a never-reviewed card). A pass on a card that is not due yet — "Study
+// Again", "all" mode, a drill or Today replay — leaves the schedule alone:
+// running it through SM-2 again would treat every early repeat as a full
+// review and inflate the interval (1d -> 6d -> 16d within a single evening).
+// A lapse (grade < 3) still resets the card as usual.
+export function nextSrsState(grade: number, prev: SRSCardData | undefined, now: Date = new Date()): SRSCardData {
+    if (prev && grade >= 3 && !isCardDue(prev, now)) return { ...prev };
+    const base = prev ?? { interval: 0, repetition: 0, easeFactor: 2.5, nextReview: now.toISOString() };
+    return calculateSM2(grade, base.interval, base.repetition, base.easeFactor);
+}
+
 async function upsertSrsRow(deckId: string, cardIndex: number, data: SRSCardData): Promise<void> {
     const db = await getDb();
     await db.runAsync(
@@ -1350,11 +1362,11 @@ export async function applySwipeResult(
     const prevRow = await db.getFirstAsync<SrsRow>(
         'SELECT * FROM srs WHERE deck_id = ? AND card_index = ?', deckId, cardIndex
     );
-    const prevData: SRSCardData = prevRow
+    const prevData: SRSCardData | undefined = prevRow
         ? { interval: prevRow.interval, repetition: prevRow.repetition, easeFactor: prevRow.ease_factor, nextReview: prevRow.next_review }
-        : { interval: 0, repetition: 0, easeFactor: 2.5, nextReview: new Date().toISOString() };
+        : undefined;
 
-    await upsertSrsRow(deckId, cardIndex, calculateSM2(grade, prevData.interval, prevData.repetition, prevData.easeFactor));
+    await upsertSrsRow(deckId, cardIndex, nextSrsState(grade, prevData));
     await db.runAsync(
         'UPDATE decks SET learned_indices = ?, unsure_indices = ? WHERE id = ?',
         JSON.stringify(learnedIndices), JSON.stringify(unsureIndices), deckId
@@ -1531,10 +1543,7 @@ export async function updateCardSRS(deckId: string, cardIndex: number, grade: nu
     const previous: SRSCardData | null = prevRow
         ? { interval: prevRow.interval, repetition: prevRow.repetition, easeFactor: prevRow.ease_factor, nextReview: prevRow.next_review }
         : null;
-    const prevData: SRSCardData = previous
-        ?? { interval: 0, repetition: 0, easeFactor: 2.5, nextReview: new Date().toISOString() };
-
-    await upsertSrsRow(deckId, cardIndex, calculateSM2(grade, prevData.interval, prevData.repetition, prevData.easeFactor));
+    await upsertSrsRow(deckId, cardIndex, nextSrsState(grade, previous ?? undefined));
     return previous;
 }
 
