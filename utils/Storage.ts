@@ -502,7 +502,7 @@ export async function writeDeckFile(uri: string, content: string): Promise<void>
 
 const escapeCsv = (text: string) => `"${text.replace(/"/g, '""')}"`;
 
-function cardsToCsv(cards: { question: string; answer: string }[]): string {
+export function cardsToCsv(cards: { question: string; answer: string }[]): string {
     return cards.map(c => `${escapeCsv(c.question)},${escapeCsv(c.answer)}`).join('\n');
 }
 

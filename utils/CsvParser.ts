@@ -76,6 +76,10 @@ function joinQuotedRecords(lines: string[]): string[] {
   return records;
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // Choose the most plausible delimiter by how consistently it appears across
 // lines. Prose often contains commas, so tab/semicolon/pipe get priority.
 // Arrows rank above the comma: an arrow-separated file often contains commas
@@ -88,6 +92,16 @@ function detectDelimiter(lines: string[]): string | undefined {
     sample.filter(l => l.includes(candidate)).length / sample.length;
 
   const quotedCsv = isQuotedCsv(sample);
+  // In quoted CSV a delimiter only counts where it separates two quoted
+  // fields ("…";"…"). Counting it anywhere on the line let a deck whose
+  // cards merely contain ';', '|' or tabs ("der Hund; die Hunde","dog") be
+  // split on that character instead of the comma between the fields.
+  if (quotedCsv) {
+    for (const candidate of ['\t', ';', '|', ',', ...ARROW_DELIMITERS]) {
+      const between = new RegExp(`"[ ]*${escapeRegExp(candidate)}[ ]*"`);
+      if (sample.filter(l => between.test(l)).length / sample.length >= 0.6) return candidate;
+    }
+  }
   const candidates = quotedCsv
     ? ['\t', ';', '|', ',', ...ARROW_DELIMITERS]
     : ['\t', ';', '|', ...ARROW_DELIMITERS, ','];
