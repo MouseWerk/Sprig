@@ -193,8 +193,15 @@ export async function collectDew(plants: GrovePlant[]): Promise<CollectResult> {
             econ.lastCollectedAt = now;
             await saveGroveEconomy(econ);
         }
+        const rate = dewRatePerHour(plants, streak);
         const collected = pendingDew(plants, econ, streak, now);
-        if (collected > 0) {
+        if (rate === 0 && econ.lastCollectedAt < now) {
+            // Nothing is growing (all resting, or no plants): restart the
+            // clock, so a plant that starts producing later isn't back-paid
+            // for the hours it produced nothing.
+            econ.lastCollectedAt = now;
+            await saveGroveEconomy(econ);
+        } else if (collected > 0) {
             // Fractions under one dew stay on the clock only when nothing was
             // collected; on a real collect the clock simply resets.
             econ.lastCollectedAt = now;
@@ -204,7 +211,7 @@ export async function collectDew(plants: GrovePlant[]): Promise<CollectResult> {
         return {
             collected,
             balance: econ.dew,
-            ratePerHour: dewRatePerHour(plants, streak),
+            ratePerHour: rate,
             multiplier: streakMultiplier(streak),
         };
     });

@@ -108,6 +108,20 @@ describe('grove economy', () => {
     });
 });
 
+describe('dew clock', () => {
+    it('does not back-pay hours in which nothing produced dew', async () => {
+        const econ = await loadGroveEconomy();
+        const fiveHoursAgo = Date.now() - 5 * 3600 * 1000;
+        mockKv.set('grove', JSON.stringify({ ...econ, lastCollectedAt: fiveHoursAgo }));
+        // Only a resting plant: rate 0, nothing collected — the clock restarts
+        const result = await collectDew([plant({ stage: 'sapling', resting: true })]);
+        expect(result.collected).toBe(0);
+        expect(grove().lastCollectedAt).toBeGreaterThan(fiveHoursAgo + 4 * 3600 * 1000);
+        // Once it is growing again, the idle hours are not paid out
+        expect(pendingDew([plant({ stage: 'sapling' })], grove(), 0)).toBe(0);
+    });
+});
+
 describe('reflections', () => {
     it('keeps both notes when two saves overlap', async () => {
         const entry = { deckId: 'd1', deckName: 'Deck', cardsReviewed: 3, accuracy: 100 };
