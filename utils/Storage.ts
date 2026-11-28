@@ -816,9 +816,25 @@ export async function getUserStats(): Promise<UserStats> {
     }
 }
 
+// Told about every saved stats record (reviews, undo, restore) — the study
+// reminder uses it to skip a day that has already been studied.
+type StatsListener = (stats: UserStats) => void;
+const statsListeners = new Set<StatsListener>();
+export function subscribeStatsSaved(listener: StatsListener): () => void {
+    statsListeners.add(listener);
+    return () => { statsListeners.delete(listener); };
+}
+
 export async function saveUserStats(stats: UserStats): Promise<void> {
     const db = await getDb();
     await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', 'stats', JSON.stringify(stats));
+    for (const listener of statsListeners) {
+        try {
+            listener(stats);
+        } catch {
+            // a listener must never fail a stats write
+        }
+    }
 }
 
 // Takes a review back out of lifetime stats — the session-undo counterpart to
