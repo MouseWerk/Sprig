@@ -60,6 +60,12 @@ export async function importApkg(
 
     const entries = await parseZipEntriesRanged(fileSize, readRange);
 
+    // A modern export (Zstd collection.anki21b) also carries a legacy
+    // collection.anki2 — but that one is a dummy holding a single "please
+    // update Anki" note. Reading it would import that note as the deck.
+    if (entries.has('collection.anki21b') && !entries.has('collection.anki21')) {
+        throw new Error('new-format');
+    }
     const collection = entries.get('collection.anki21') || entries.get('collection.anki2');
     if (!collection) {
         console.warn('Anki import: no collection.anki21/anki2 found. fileSize =', fileSize,
