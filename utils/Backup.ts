@@ -155,21 +155,29 @@ export async function createBackup(): Promise<string> {
 }
 
 // Merge stats so nothing is ever lost: counters take the max, achievements
-// union, per-day reviews take the max, and the latest study date wins.
-function mergeStats(current: UserStats | null, incoming: UserStats | null): UserStats | null {
+// union, per-day reviews take the max, and the latest study date wins. The
+// current streak is not a counter: it belongs to its study date, so it comes
+// from whichever side studied more recently (a long streak in an old backup
+// has long since lapsed and must not be resurrected next to today's date).
+export function mergeStats(current: UserStats | null, incoming: UserStats | null): UserStats | null {
     if (!incoming) return current;
     if (!current) return incoming;
     const dailyReviews: Record<string, number> = { ...(current.dailyReviews || {}) };
     for (const [day, n] of Object.entries(incoming.dailyReviews || {})) {
         dailyReviews[day] = Math.max(dailyReviews[day] || 0, n);
     }
+    const currentDay = (current.lastStudyDate || '').split('T')[0];
+    const incomingDay = (incoming.lastStudyDate || '').split('T')[0];
     const lastStudyDate = (current.lastStudyDate || '') > (incoming.lastStudyDate || '')
         ? current.lastStudyDate : incoming.lastStudyDate;
+    const currentStreak = currentDay > incomingDay ? current.currentStreak || 0
+        : incomingDay > currentDay ? incoming.currentStreak || 0
+            : Math.max(current.currentStreak || 0, incoming.currentStreak || 0);
     return {
         totalCardsReviewed: Math.max(current.totalCardsReviewed || 0, incoming.totalCardsReviewed || 0),
         totalStudyTime: Math.max(current.totalStudyTime || 0, incoming.totalStudyTime || 0),
         lastStudyDate,
-        currentStreak: Math.max(current.currentStreak || 0, incoming.currentStreak || 0),
+        currentStreak,
         longestStreak: Math.max(current.longestStreak || 0, incoming.longestStreak || 0),
         achievements: Array.from(new Set([...(current.achievements || []), ...(incoming.achievements || [])])),
         dailyReviews,
@@ -181,13 +189,16 @@ function mergeStats(current: UserStats | null, incoming: UserStats | null): User
 }
 
 // Merge grove economy the same way as stats: numeric progress takes the max
-// so a restore can never take dew, seeds, or growth away from the player.
+// so a restore can never take seeds or growth away from the player. Dew is
+// the exception: it is a spendable balance, not progress. Taking the max
+// would hand back dew already spent in the shop since the backup was made,
+// so the device's current balance is kept as is.
 // Harvest cooldowns are timestamped, so those genuinely take whichever side
 // saw the deck more recently. Species overrides, planters, and last-seen
 // stages have no per-entry timestamp to compare, so on a conflict they just
 // keep the current device's value (treated as the live, active choice) and
 // only fill in from the backup where the current device has none.
-function mergeGrove(current: GroveEconomy | null, incoming: GroveEconomy | null | undefined): GroveEconomy | null {
+export function mergeGrove(current: GroveEconomy | null, incoming: GroveEconomy | null | undefined): GroveEconomy | null {
     if (!incoming) return current;
     if (!current) return incoming;
     const harvests: Record<string, number> = { ...current.harvests };
@@ -195,7 +206,7 @@ function mergeGrove(current: GroveEconomy | null, incoming: GroveEconomy | null 
         harvests[deckId] = Math.max(harvests[deckId] || 0, ts);
     }
     return {
-        dew: Math.max(current.dew || 0, incoming.dew || 0),
+        dew: current.dew || 0,
         lastCollectedAt: Math.max(current.lastCollectedAt || 0, incoming.lastCollectedAt || 0),
         burstDate: current.burstDate,
         burstDewToday: current.burstDewToday,
