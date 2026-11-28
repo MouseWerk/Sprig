@@ -356,11 +356,25 @@ function parseIndices(json: string): number[] {
     }
 }
 
+// iOS moves the app's container to a new path (new UUID) on every update, so an
+// absolute file:// URI stored in the database goes stale even though the file is
+// still there under Documents/. Map any stored URI that points into *a* Documents
+// directory onto the current one when reading it back. Android paths are stable
+// and other schemes (content://) are left untouched.
+export function currentDocumentUri(uri: string, documentDirectory: string | null = FileSystem.documentDirectory): string {
+    if (!uri || !documentDirectory || uri.startsWith(documentDirectory)) return uri;
+    if (!uri.startsWith('file://')) return uri;
+    const marker = '/Documents/';
+    const at = uri.indexOf(marker);
+    if (at === -1 || !documentDirectory.endsWith(marker)) return uri;
+    return documentDirectory + uri.slice(at + marker.length);
+}
+
 function rowToDeck(row: DeckRow, srs: Record<number, SRSCardData>): Deck {
     return {
         id: row.id,
         name: row.name,
-        uri: row.uri,
+        uri: currentDocumentUri(row.uri),
         icon: row.icon,
         type: row.type === 'pdf' ? 'pdf' : 'csv',
         learnedIndices: parseIndices(row.learned_indices),
@@ -1508,7 +1522,7 @@ export async function getHardestCards(limit: number = 8): Promise<HardCard[]> {
         return rows.map(r => ({
             deckId: r.deck_id,
             deckName: r.name,
-            deckUri: r.uri,
+            deckUri: currentDocumentUri(r.uri),
             cardIndex: r.card_index,
             question: r.question,
             easeFactor: r.ease_factor,
@@ -1586,7 +1600,7 @@ export async function getAudioFiles(): Promise<AudioFile[]> {
         const rows = await db.getAllAsync<{ id: string; name: string; uri: string; duration: number | null; folder_id: string | null; position: number | null }>(
             'SELECT * FROM audio_files ORDER BY CAST(id AS INTEGER) DESC'
         );
-        return rows.map(r => ({ id: r.id, name: r.name, uri: r.uri, duration: r.duration ?? undefined, folderId: r.folder_id, position: r.position ?? undefined }));
+        return rows.map(r => ({ id: r.id, name: r.name, uri: currentDocumentUri(r.uri), duration: r.duration ?? undefined, folderId: r.folder_id, position: r.position ?? undefined }));
     } catch {
         return [];
     }
@@ -1640,7 +1654,7 @@ export async function deleteAudioFile(id: string): Promise<void> {
     const row = await db.getFirstAsync<{ uri: string }>('SELECT uri FROM audio_files WHERE id = ?', id);
     if (row) {
         try {
-            await FileSystem.deleteAsync(row.uri, { idempotent: true });
+            await FileSystem.deleteAsync(currentDocumentUri(row.uri), { idempotent: true });
         } catch (e) {
             console.warn('Could not delete audio file', e);
         }
