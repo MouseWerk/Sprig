@@ -24,7 +24,7 @@ const COPY = {
   'study-question': ['Right before<br><em>you’d forget.</em>', 'Spaced repetition schedules every card for you.'],
   decks: ['Bring your<br><em>own cards.</em>', 'Import CSV or text, paste a list, or open a shared deck.'],
   focus: ['Focus that<br><em>grows.</em>', 'Ambient sound and a timer. Leave the app and the plant wilts.'],
-  stats: ['See what<br><em>you know.</em>', 'Streaks, a year of activity and your toughest cards.'],
+  stats: ['See what<br><em>you know.</em>', 'Streaks, your recent activity and your toughest cards.'],
 };
 
 const DEVICES = [
