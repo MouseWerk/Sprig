@@ -10,7 +10,7 @@ import { rankLabelKey } from '@/utils/Levels';
 import { recordFocusSession } from '@/utils/Storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Stack, useNavigation } from 'expo-router';
-import { Coffee, Music, Pause, Play, RotateCcw, X } from 'lucide-react-native';
+import { ChevronLeft, Coffee, Music, Pause, Play, RotateCcw, X } from 'lucide-react-native';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -240,6 +240,25 @@ export default function FocusScreen() {
                 headerStyle: { backgroundColor },
                 headerTintColor: textColor,
                 headerShadowVisible: false,
+                // iOS's native back button and swipe-back can't be intercepted by
+                // beforeRemove, so mid-session they are replaced by a JS back button
+                // that goes through the "give up?" confirmation below.
+                ...((phase === 'running' || phase === 'paused') ? {
+                    headerBackVisible: false,
+                    gestureEnabled: false,
+                    headerLeft: () => (
+                        <TouchableOpacity
+                            onPress={() => navigation.goBack()}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('layoutBack')}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 8 }}
+                        >
+                            <ChevronLeft size={24} color={textColor} />
+                            <Text style={{ color: textColor, fontSize: 17 }}>{t('layoutBack')}</Text>
+                        </TouchableOpacity>
+                    ),
+                } : {}),
             }} />
 
             {phase === 'setup' && (
