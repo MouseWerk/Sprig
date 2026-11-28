@@ -1,0 +1,29 @@
+Sprig ist ein ruhiger Ort zum Lernen. Karteikarten, PDFs, Audio und Fokus-Sitzungen in einer App — und ein kleiner Garten, der auf einen Blick zeigt, was wirklich sitzt.
+
+JEDES DECK IST EINE PFLANZE
+Der Garten macht deinen Lernstand sichtbar. Ein Deck, das du pflegst, wächst vom Samen bis zur blühenden Blume. Bleibt eins liegen, ruht seine Pflanze, bis du den Rückstand abgearbeitet hast — sie geht nie ein und macht dir kein schlechtes Gewissen. Während du weg bist, sammelt sich Tau, mit dem du Pflanzgefäße und Deko kaufst.
+
+VERTEILTES WIEDERHOLEN, DAS MITDENKT
+Sprig plant jede Karte nach dem SM-2-Algorithmus. Bewerte sie mit Nochmal, Schwer oder Gut, und sie kommt genau dann zurück, bevor du sie vergessen hättest. Trag ein Prüfungsdatum ein, und Sprig rechnet aus, wie viele Karten pro Tag nötig sind, um rechtzeitig fertig zu sein.
+
+FÜNF WEGE DURCH DASSELBE DECK
+• Wischen — die klassische Wiederholung, mit Rückgängig
+• Quiz — Multiple Choice, das sich merkt, welche Paare du ständig verwechselst
+• Tippen — Antwort eintippen, mit Tippfehler-Toleranz und „Ich hatte recht"
+• Feed — durch die Karten scrollen wie durch eine Timeline
+• Heute — eine Warteschlange über alle Decks, Fällige zuerst
+
+DEIN EIGENES MATERIAL
+Importiere CSV, TSV und Textdateien, füge Karten direkt als Text ein oder öffne einen Anki-Export — inklusive Bildern und Image-Occlusion-Karten. Teile ein Deck als .sprig-Datei mit Kommilitonen. Schiebe PDFs und Audio per WLAN vom Rechner rüber — ohne Kabel, ohne Cloud.
+
+MEHR ALS KARTEN
+• Ein PDF-Reader, der sich merkt, wo du aufgehört hast
+• Ein Audioplayer mit Ordnern und Abspielgeschwindigkeit
+• Fokus-Sitzungen mit Hintergrundklängen — verlässt du die App, welkt die Pflanze
+• Serien, Serien-Schutz, XP, Level und 23 Erfolge
+• Eine Aktivitäts-Heatmap über ein ganzes Jahr und ein Wochenrückblick
+
+DEINE DATEN BLEIBEN AUF DEINEM HANDY
+Kein Konto. Keine Server. Keine Analyse, keine Werbung, kein Tracking. Deine Decks, PDFs, Audios und Statistiken liegen auf diesem Gerät und sonst nirgends, Erinnerungen werden lokal geplant. Sichere jederzeit alles in eine einzige Datei und stell sie auf einem neuen Handy wieder her.
+
+Deutsch und Englisch. Dunkelmodus inklusive.
