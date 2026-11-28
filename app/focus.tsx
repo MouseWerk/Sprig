@@ -9,8 +9,8 @@ import { FOCUS_MINUTES_OPTIONS, getPrefsSync, setPref } from '@/utils/Preference
 import { rankLabelKey } from '@/utils/Levels';
 import { recordFocusSession } from '@/utils/Storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { Stack, useNavigation } from 'expo-router';
-import { ChevronLeft, Coffee, Music, Pause, Play, RotateCcw, X } from 'lucide-react-native';
+import { Stack, useNavigation, usePreventRemove } from 'expo-router';
+import { Coffee, Music, Pause, Play, RotateCcw, X } from 'lucide-react-native';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -170,24 +170,24 @@ export default function FocusScreen() {
         return () => { cancelNotification(warningIdRef.current); };
     }, []);
 
-    // Leaving mid-session via back would silently kill the plant - confirm
-    // first. Setup/done/dead phases navigate away freely.
-    useEffect(() => {
-        const unsub = navigation.addListener('beforeRemove', (e: any) => {
-            if (phaseRef.current !== 'running' && phaseRef.current !== 'paused') return;
-            e.preventDefault();
-            confirm({
-                title: t('focusGiveUpTitle'),
-                message: t('focusGiveUpMessage'),
-                confirmText: t('focusGiveUp'),
-                destructive: true,
-            }).then(ok => {
-                if (ok) navigation.dispatch(e.data.action);
-            });
+    // Leaving mid-session (back button, swipe-back) would silently kill the plant —
+    // confirm first. usePreventRemove also covers iOS's native back button and
+    // gesture, which a plain beforeRemove listener can't stop. Setup/done/dead
+    // phases navigate away freely.
+    const [confirmedLeave, setConfirmedLeave] = useState<{ action: any } | null>(null);
+    usePreventRemove((phase === 'running' || phase === 'paused') && !confirmedLeave, ({ data }) => {
+        confirm({
+            title: t('focusGiveUpTitle'),
+            message: t('focusGiveUpMessage'),
+            confirmText: t('focusGiveUp'),
+            destructive: true,
+        }).then(ok => {
+            if (ok) setConfirmedLeave({ action: data.action });
         });
-        return unsub;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [navigation]);
+    });
+    useEffect(() => {
+        if (confirmedLeave) navigation.dispatch(confirmedLeave.action);
+    }, [confirmedLeave, navigation]);
 
     const startSession = async (mins: number) => {
         await ensureNotificationPermissions();
@@ -240,25 +240,6 @@ export default function FocusScreen() {
                 headerStyle: { backgroundColor },
                 headerTintColor: textColor,
                 headerShadowVisible: false,
-                // iOS's native back button and swipe-back can't be intercepted by
-                // beforeRemove, so mid-session they are replaced by a JS back button
-                // that goes through the "give up?" confirmation below.
-                ...((phase === 'running' || phase === 'paused') ? {
-                    headerBackVisible: false,
-                    gestureEnabled: false,
-                    headerLeft: () => (
-                        <TouchableOpacity
-                            onPress={() => navigation.goBack()}
-                            accessibilityRole="button"
-                            accessibilityLabel={t('layoutBack')}
-                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                            style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 8 }}
-                        >
-                            <ChevronLeft size={24} color={textColor} />
-                            <Text style={{ color: textColor, fontSize: 17 }}>{t('layoutBack')}</Text>
-                        </TouchableOpacity>
-                    ),
-                } : {}),
             }} />
 
             {phase === 'setup' && (
