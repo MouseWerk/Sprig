@@ -37,6 +37,46 @@ const CARD_TEXT_SCALE_LABEL_KEYS: Record<number, TranslationKey> = {
   1.3: 'cardTextSizeXLarge',
 };
 
+function SettingItem({ icon: Icon, label, value, onPress, toggle, rightElement, destructive }: any) {
+  const cardColor = useThemeColor({}, 'card');
+  const textColor = useThemeColor({}, 'text');
+  const mutedForeground = useThemeColor({}, 'mutedForeground');
+  const accentColor = useThemeColor({}, 'primary');
+  const secondaryBg = useThemeColor({}, 'secondary');
+  const dangerColor = useThemeColor({}, 'danger');
+  return (
+    <TouchableOpacity
+      style={[styles.item, { backgroundColor: cardColor }]}
+      onPress={onPress}
+      activeOpacity={onPress ? 0.7 : 1}
+      disabled={!onPress}
+      accessibilityRole={toggle !== undefined ? 'switch' : onPress ? 'button' : undefined}
+      accessibilityState={toggle !== undefined ? { checked: toggle } : undefined}
+    >
+      <View style={[styles.iconContainer, { backgroundColor: destructive ? dangerColor + '1F' : secondaryBg }]}>
+        <Icon size={20} color={destructive ? dangerColor : accentColor} strokeWidth={2.5} />
+      </View>
+      <Text style={[styles.itemLabel, { color: destructive ? dangerColor : textColor }]}>{label}</Text>
+      {value && <Text style={[styles.itemValue, { color: mutedForeground }]}>{value}</Text>}
+      {toggle !== undefined && (
+        <Switch
+          value={toggle}
+          onValueChange={onPress}
+          trackColor={{ false: mutedForeground, true: accentColor }}
+          thumbColor={cardColor}
+        />
+      )}
+      {rightElement}
+      {onPress && toggle === undefined && !rightElement && <ChevronRight size={18} color={mutedForeground} />}
+    </TouchableOpacity>
+  );
+}
+
+function SectionHeader({ title }: { title: string }) {
+  const mutedForeground = useThemeColor({}, 'mutedForeground');
+  return <Text style={[styles.sectionHeader, { color: mutedForeground }]}>{title}</Text>;
+}
+
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
@@ -47,7 +87,6 @@ export default function SettingsScreen() {
   const mutedForeground = useThemeColor({}, 'mutedForeground');
   const accentColor = useThemeColor({}, 'primary');
   const secondaryBg = useThemeColor({}, 'secondary');
-  const dangerColor = useThemeColor({}, 'danger');
 
   const { mode, setThemeMode, theme } = useCustomTheme();
   const { showToast } = useToast();
@@ -61,12 +100,12 @@ export default function SettingsScreen() {
   const [webServerOn, setWebServerOn] = useState(isWebServerRunning());
   const [webServerUrl, setWebServerUrl] = useState<string | null>(null);
   const [webServerLog, setWebServerLog] = useState<string[]>([]);
-  const [webServerCode, setWebServerCode] = useState<string | null>(null);
+  // Show the code right away instead of after the first poll: read it when
+  // the screen mounts with the server already running, and when it starts
+  const [webServerCode, setWebServerCode] = useState<string | null>(() => (webServerOn ? getWebServerCode() : null));
   useEffect(() => {
     if (!webServerOn) return;
     getWebServerUrl().then(setWebServerUrl);
-    // Show the code right away instead of after the first poll
-    setWebServerCode(getWebServerCode());
     // Poll the request log (and the code, which changes after repeated
     // wrong guesses) so both stay current right here
     const timer = setInterval(() => {
@@ -93,6 +132,7 @@ export default function SettingsScreen() {
         showToast({ message: t('settingsReceived').replace('{name}', name), type: 'success' });
       }, language);
       setWebServerUrl(url);
+      setWebServerCode(getWebServerCode());
       setWebServerOn(true);
     } catch (e: any) {
       showToast({
@@ -281,37 +321,6 @@ export default function SettingsScreen() {
       setBusy(false);
     }
   };
-
-  const SettingItem = ({ icon: Icon, label, value, onPress, toggle, rightElement, destructive }: any) => (
-    <TouchableOpacity
-      style={[styles.item, { backgroundColor: cardColor }]}
-      onPress={onPress}
-      activeOpacity={onPress ? 0.7 : 1}
-      disabled={!onPress}
-      accessibilityRole={toggle !== undefined ? 'switch' : onPress ? 'button' : undefined}
-      accessibilityState={toggle !== undefined ? { checked: toggle } : undefined}
-    >
-      <View style={[styles.iconContainer, { backgroundColor: destructive ? dangerColor + '1F' : secondaryBg }]}>
-        <Icon size={20} color={destructive ? dangerColor : accentColor} strokeWidth={2.5} />
-      </View>
-      <Text style={[styles.itemLabel, { color: destructive ? dangerColor : textColor }]}>{label}</Text>
-      {value && <Text style={[styles.itemValue, { color: mutedForeground }]}>{value}</Text>}
-      {toggle !== undefined && (
-        <Switch
-          value={toggle}
-          onValueChange={onPress}
-          trackColor={{ false: mutedForeground, true: accentColor }}
-          thumbColor={cardColor}
-        />
-      )}
-      {rightElement}
-      {onPress && toggle === undefined && !rightElement && <ChevronRight size={18} color={mutedForeground} />}
-    </TouchableOpacity>
-  );
-
-  const SectionHeader = ({ title }: { title: string }) => (
-    <Text style={[styles.sectionHeader, { color: mutedForeground }]}>{title}</Text>
-  );
 
   return (
     <View style={[styles.container, { backgroundColor }]}>

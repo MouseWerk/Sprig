@@ -51,6 +51,34 @@ function computeWeekRecap(dailyReviews: Record<string, number> | undefined): Wee
     return recap;
 }
 
+function StatRow({ icon: Icon, label, value, onPress }: any) {
+    const cardColor = useThemeColor({}, 'card');
+    const textColor = useThemeColor({}, 'text');
+    const mutedForeground = useThemeColor({}, 'mutedForeground');
+    const accentColor = useThemeColor({}, 'primary');
+    const secondaryBg = useThemeColor({}, 'secondary');
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.item, { backgroundColor: cardColor }]}
+            onPress={onPress}
+            activeOpacity={onPress ? 0.7 : 1}
+        >
+            <View style={[styles.iconContainer, { backgroundColor: secondaryBg }]}>
+                <Icon size={20} color={accentColor} strokeWidth={2.5} />
+            </View>
+            <Text style={[styles.itemLabel, { color: textColor }]}>{label}</Text>
+            {value !== undefined && <Text style={[styles.itemValue, { color: mutedForeground }]}>{value}</Text>}
+            {onPress && <ChevronRight size={18} color={mutedForeground} />}
+        </TouchableOpacity>
+    );
+}
+
+function SectionHeader({ title }: { title: string }) {
+    const mutedForeground = useThemeColor({}, 'mutedForeground');
+    return <Text style={[styles.sectionHeader, { color: mutedForeground }]}>{title}</Text>;
+}
+
 export default function StatsScreen() {
     const insets = useSafeAreaInsets();
 
@@ -59,7 +87,6 @@ export default function StatsScreen() {
     const textColor = useThemeColor({}, 'text');
     const mutedForeground = useThemeColor({}, 'mutedForeground');
     const accentColor = useThemeColor({}, 'primary');
-    const secondaryBg = useThemeColor({}, 'secondary');
     const successColor = useThemeColor({}, 'success');
     const warningColor = useThemeColor({}, 'warning');
     const dangerColor = useThemeColor({}, 'danger');
@@ -136,26 +163,6 @@ export default function StatsScreen() {
 
     const level = getLevelInfo(stats?.totalXp ?? 0);
     const unlocked = stats ? unlockedCount(stats) : 0;
-
-    const StatRow = ({ icon: Icon, label, value, onPress }: any) => (
-        <TouchableOpacity
-            accessibilityRole="button"
-            style={[styles.item, { backgroundColor: cardColor }]}
-            onPress={onPress}
-            activeOpacity={onPress ? 0.7 : 1}
-        >
-            <View style={[styles.iconContainer, { backgroundColor: secondaryBg }]}>
-                <Icon size={20} color={accentColor} strokeWidth={2.5} />
-            </View>
-            <Text style={[styles.itemLabel, { color: textColor }]}>{label}</Text>
-            {value !== undefined && <Text style={[styles.itemValue, { color: mutedForeground }]}>{value}</Text>}
-            {onPress && <ChevronRight size={18} color={mutedForeground} />}
-        </TouchableOpacity>
-    );
-
-    const SectionHeader = ({ title }: { title: string }) => (
-        <Text style={[styles.sectionHeader, { color: mutedForeground }]}>{title}</Text>
-    );
 
     return (
         <View style={[styles.container, { backgroundColor }]}>

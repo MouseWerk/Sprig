@@ -26,6 +26,60 @@ import { Button } from '../components/ui/Button';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 
+type WordSplitterProps = {
+    text: string;
+    isFront: boolean;
+    fontSize?: number;
+    textColor: string;
+    highlightColor: string;
+    imagePlaceholder: string;
+    onToggleWord: (text: string, word: string, wordIndex: number, isFront: boolean) => void;
+};
+
+function WordSplitter({ text, isFront, fontSize = 24, textColor, highlightColor, imagePlaceholder, onToggleWord }: WordSplitterProps) {
+    const words = text.split(/(\s+)/);
+    let actualWordCount = 0;
+
+    return (
+        <View style={styles.clickableTextContainer}>
+            {words.map((w, i) => {
+                if (w.trim().length === 0) return <Text key={i} style={[styles.wordText, { fontSize, color: textColor }]}>{w}</Text>;
+                const currentId = actualWordCount++;
+                // Image tokens aren't prose — show a muted placeholder that
+                // can't be highlighted (the token survives edits untouched).
+                if (isImageToken(w)) {
+                    return (
+                        <Text key={i} style={[styles.wordText, styles.imagePlaceholder, { fontSize: fontSize - 4, color: textColor }]}>
+                            {imagePlaceholder}
+                        </Text>
+                    );
+                }
+                const isHighlighted = w.startsWith('==') && w.endsWith('==');
+                return (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        key={i}
+                        activeOpacity={0.7}
+                        onPress={() => onToggleWord(text, w, currentId, isFront)}
+                        style={[
+                            styles.wordChip,
+                            isHighlighted && { backgroundColor: highlightColor }
+                        ]}
+                    >
+                        <Text style={[
+                            styles.wordText,
+                            { color: isHighlighted ? '#000' : textColor, fontSize },
+                            isHighlighted && styles.wordTextHighlighted
+                        ]}>
+                            {isHighlighted ? w.slice(2, -2) : w}
+                        </Text>
+                    </TouchableOpacity>
+                );
+            })}
+        </View>
+    );
+}
+
 export default function DeckDetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
@@ -317,50 +371,6 @@ export default function DeckDetailsScreen() {
         if (isFront) setEditQuestion(newText);
         else setEditAnswer(newText);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    };
-
-    const WordSplitter = ({ text, isFront, fontSize = 24 }: { text: string, isFront: boolean, fontSize?: number }) => {
-        const words = text.split(/(\s+)/);
-        let actualWordCount = 0;
-
-        return (
-            <View style={styles.clickableTextContainer}>
-                {words.map((w, i) => {
-                    if (w.trim().length === 0) return <Text key={i} style={[styles.wordText, { fontSize, color: textColor }]}>{w}</Text>;
-                    const currentId = actualWordCount++;
-                    // Image tokens aren't prose — show a muted placeholder that
-                    // can't be highlighted (the token survives edits untouched).
-                    if (isImageToken(w)) {
-                        return (
-                            <Text key={i} style={[styles.wordText, styles.imagePlaceholder, { fontSize: fontSize - 4, color: textColor }]}>
-                                {t('deckDetailsImagePlaceholder')}
-                            </Text>
-                        );
-                    }
-                    const isHighlighted = w.startsWith('==') && w.endsWith('==');
-                    return (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            key={i}
-                            activeOpacity={0.7}
-                            onPress={() => toggleWordHighlight(text, w, currentId, isFront)}
-                            style={[
-                                styles.wordChip,
-                                isHighlighted && { backgroundColor: highlightColor }
-                            ]}
-                        >
-                            <Text style={[
-                                styles.wordText,
-                                { color: isHighlighted ? '#000' : textColor, fontSize },
-                                isHighlighted && styles.wordTextHighlighted
-                            ]}>
-                                {isHighlighted ? w.slice(2, -2) : w}
-                            </Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-        );
     };
 
     const toggleProgress = async (index: number) => {
@@ -939,6 +949,10 @@ export default function DeckDetailsScreen() {
                                             text={editFlipped ? editAnswer : editQuestion}
                                             isFront={!editFlipped}
                                             fontSize={20}
+                                            textColor={textColor}
+                                            highlightColor={highlightColor}
+                                            imagePlaceholder={t('deckDetailsImagePlaceholder')}
+                                            onToggleWord={toggleWordHighlight}
                                         />
                                         <TouchableOpacity
                                             accessibilityRole="button"
