@@ -314,7 +314,7 @@ export default function GroveScreen() {
                                     <Text style={[styles.dewBalance, { color: textColor }]}>{econ?.dew ?? 0}</Text>
                                     <Text style={[styles.dewLabel, { color: mutedForeground }]}>
                                         {t('groveDewPerHour').replace('{n}', dec(rate))}
-                                        {multiplier > 1 ? t('groveStreakMultiplier').replace('{n}', dec(multiplier)) : ''}
+                                        {multiplier > 1 ? t('groveStreakMultiplier').replace('{n}', language === 'de' ? String(multiplier).replace('.', ',') : String(multiplier)) : ''}
                                         {boostActive ? t('groveSunMinutesLeft').replace('{n}', String(boostMinutesLeft)) : ''}
                                         {(econ?.seeds ?? 0) > 0 ? t(econ!.seeds === 1 ? 'groveSeedCountOne' : 'groveSeedCountMany').replace('{n}', String(econ!.seeds)) : ''}
                                     </Text>
