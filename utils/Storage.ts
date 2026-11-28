@@ -87,6 +87,7 @@ export interface StatsUpdateResult {
     freezeUsed: boolean;   // a banked freeze repaired a missed day
     freezeEarned: boolean; // a new freeze was banked this update
     streakFreezes: number; // freezes remaining after this update
+    dayKey: string;        // the day ("YYYY-MM-DD") the reviews were logged under
     dewEarned: number;     // grove dew dripped by this review
     boostActive: boolean;  // a sunshine boost doubled the XP
 }
@@ -844,15 +845,17 @@ export async function saveUserStats(stats: UserStats): Promise<void> {
 // and unlocked achievements are deliberately left alone: they are one-way
 // milestones, and re-locking an achievement mid-session would be worse than
 // the small over-count.
-export async function revertUserStats(cardsReviewed: number, seconds: number, xpGained: number): Promise<void> {
+//
+// `dayKey` is the day the review was logged under (StatsUpdateResult.dayKey):
+// undoing a review from before midnight must take it off that day, not today.
+export async function revertUserStats(cardsReviewed: number, seconds: number, xpGained: number, dayKey: string = localDateKey()): Promise<void> {
     // Serialized like updateUserStats: an undo racing a review's write would
     // otherwise drop one of the two changes.
-    return serialized(() => revertUserStatsUnserialized(cardsReviewed, seconds, xpGained));
+    return serialized(() => revertUserStatsUnserialized(cardsReviewed, seconds, xpGained, dayKey));
 }
 
-async function revertUserStatsUnserialized(cardsReviewed: number, seconds: number, xpGained: number): Promise<void> {
+async function revertUserStatsUnserialized(cardsReviewed: number, seconds: number, xpGained: number, today: string): Promise<void> {
     const stats = await loadUserStats();
-    const today = localDateKey();
 
     stats.totalCardsReviewed = Math.max(0, (stats.totalCardsReviewed || 0) - Math.max(0, cardsReviewed));
     stats.totalStudyTime = Math.max(0, (stats.totalStudyTime || 0) - Math.max(0, seconds));
@@ -1003,6 +1006,7 @@ async function updateUserStatsUnserialized(
         freezeUsed,
         freezeEarned,
         streakFreezes: stats.streakFreezes,
+        dayKey: today,
         dewEarned,
         boostActive,
     };

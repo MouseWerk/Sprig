@@ -79,6 +79,23 @@ describe('lifetime stats', () => {
     });
 });
 
+describe('undo across midnight', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('takes the review off the day it was logged, not the day of the undo', async () => {
+        jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask'] });
+        jest.setSystemTime(new Date(2026, 10, 27, 23, 59, 30));
+        await updateUserStats(1, 10, 5);
+        const result = await updateUserStats(1, 10, 5);
+        expect(result.dayKey).toBe('2026-11-27');
+
+        jest.setSystemTime(new Date(2026, 10, 28, 0, 0, 30));
+        await updateUserStats(1, 10, 5);
+        await revertUserStats(1, 10, result.xpGained, result.dayKey);
+        expect(stats().dailyReviews).toEqual({ '2026-11-27': 1, '2026-11-28': 1 });
+    });
+});
+
 describe('grove economy', () => {
     it('grants one seed for a double-tapped harvest', async () => {
         await loadGroveEconomy(); // first run writes the fresh economy

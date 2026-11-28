@@ -163,7 +163,7 @@ export default function SwipeScreen() {
     const gradeEpochRef = useRef(0);
     const undoingRef = useRef(false);
     const filteredCardsRef = useRef<FlashcardWithIndex[]>([]);
-    const statsBySwipeRef = useRef<Map<number, { seconds: number; xpGained: number }>>(new Map());
+    const statsBySwipeRef = useRef<Map<number, { seconds: number; xpGained: number; dayKey?: string }>>(new Map());
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');
@@ -374,7 +374,7 @@ export default function SwipeScreen() {
         pendingStatsRef.current = pendingStatsRef.current
             .then(() => updateUserStats(1, deltaSeconds, grade))
             .then(result => {
-                statsBySwipeRef.current.set(swipeId, { seconds: deltaSeconds, xpGained: result.xpGained });
+                statsBySwipeRef.current.set(swipeId, { seconds: deltaSeconds, xpGained: result.xpGained, dayKey: result.dayKey });
                 if (result.dewEarned > 0) setSessionDew(d => d + result.dewEarned);
                 if (result.boostActive) {
                     setSessionBoosted(true);
@@ -440,7 +440,7 @@ export default function SwipeScreen() {
         const written = statsBySwipeRef.current.get(last.swipeId);
         statsBySwipeRef.current.delete(last.swipeId);
         if (written) {
-            await revertUserStats(1, written.seconds, written.xpGained).catch(() => { });
+            await revertUserStats(1, written.seconds, written.xpGained, written.dayKey).catch(() => { });
         }
 
         // Restore SRS + mastery to their pre-swipe values
