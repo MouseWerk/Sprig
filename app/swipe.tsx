@@ -7,7 +7,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { CheckCircle2, Droplet, Edit3, FileWarning, HelpCircle, Sprout, Sun, Trophy, Undo2, Volume2, XCircle, Zap } from 'lucide-react-native';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashcardSwipe } from '../components/FlashcardSwipe';
 import { FocusPlant } from '../components/FocusPlant';
@@ -51,6 +51,10 @@ function shuffleArray<T>(array: T[]): T[] {
 export default function SwipeScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    // Room left for the header title between the back button (~60pt) and the five
+    // header controls (~260pt) — the title must never slide under them.
+    const { width: windowWidth } = useWindowDimensions();
+    const headerTitleWidth = Math.max(56, windowWidth - 330);
     const { showToast } = useToast();
     const { t } = useLanguage();
     const { id, uri, name, mode: initialMode, cards: drillParam, today, water } = useLocalSearchParams<{ id: string, uri: string, name?: string, mode?: string, cards?: string, today?: string, water?: string }>();
@@ -363,7 +367,7 @@ export default function SwipeScreen() {
             .catch(e => console.error('Error persisting swipe:', e));
         if (!reminderScheduledRef.current) {
             reminderScheduledRef.current = true;
-            scheduleStreakReminder();
+            scheduleStreakReminder({ prompt: false });
         }
 
         statsBySwipeRef.current.set(swipeId, { seconds: deltaSeconds, xpGained: 0 });
@@ -533,6 +537,9 @@ export default function SwipeScreen() {
         (async () => {
             try {
                 await pendingPersistRef.current;
+                // A natural moment to ask for notification permission (once):
+                // the session is over, nothing gets interrupted.
+                scheduleStreakReminder().catch(() => { });
                 // The due count just changed — push it to any home-screen
                 // widgets now rather than waiting for the next visit to Home.
                 refreshAllPinnedWidgets().catch(() => { });
@@ -734,7 +741,7 @@ export default function SwipeScreen() {
                     // show the session kind small above the deck name instead of truncating.
                     ...((isTodaySession || water === '1') ? {
                         headerTitle: () => (
-                            <View style={{ maxWidth: 150 }} accessible accessibilityRole="header">
+                            <View style={{ maxWidth: headerTitleWidth }} accessible accessibilityRole="header">
                                 <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: mutedForeground }} numberOfLines={1}>
                                     {(isTodaySession ? t('swipeTodayTitle') : t('swipeWateringTitle')).replace(/\s*·\s*\{name\}/, '')}
                                 </Text>

@@ -41,6 +41,16 @@ function configureHandler() {
     }
 }
 
+async function hasNotificationPermission(): Promise<boolean> {
+    if (permissionGranted === true) return true;
+    try {
+        const { status } = await Notifications.getPermissionsAsync();
+        return status === 'granted';
+    } catch {
+        return false;
+    }
+}
+
 export async function ensureNotificationPermissions(): Promise<boolean> {
     if (Platform.OS === 'web') return false;
     // Only a grant is cached. Caching a denial too would mean a user who says
@@ -151,7 +161,10 @@ export async function rearmStreakReminderOnLaunch(): Promise<void> {
 // notification at the user's chosen hour, replacing any previously scheduled
 // one. No-op (and clears any pending one) when the preference is off.
 // Idempotent — safe to call after every study session or settings change.
-export async function scheduleStreakReminder(): Promise<void> {
+// `prompt: false` only (re)schedules when permission was already granted — used
+// mid-session so the system dialog never interrupts a card. The first ask happens
+// at the end of a session or when the user turns the reminder on in Settings.
+export async function scheduleStreakReminder({ prompt = true }: { prompt?: boolean } = {}): Promise<void> {
     if (Platform.OS === 'web') return;
     try {
         const prefs = await getPrefs();
@@ -159,7 +172,7 @@ export async function scheduleStreakReminder(): Promise<void> {
             await cancelStreakReminder();
             return;
         }
-        const granted = await ensureNotificationPermissions();
+        const granted = prompt ? await ensureNotificationPermissions() : await hasNotificationPermission();
         if (!granted) return;
 
         const prevId = await migrateKey(LEGACY_STREAK_REMINDER_ID_KEY, STREAK_REMINDER_ID_KEY);
