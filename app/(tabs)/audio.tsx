@@ -27,7 +27,7 @@ import {
     Trash2,
     X
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     FlatList,
     ScrollView,
@@ -61,6 +61,12 @@ export default function AudioPlayerScreen() {
     const [folders, setFolders] = useState<Folder[]>([]);
     const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
+    const [editAudio, setEditAudio] = useState<AudioFile | null>(null);
+    const [editAudioName, setEditAudioName] = useState('');
+    const [editAudioFolderId, setEditAudioFolderId] = useState<string | null>(null);
+    const [selectMode, setSelectMode] = useState(false);
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
     // Tapping the tab in the navbar pops folder navigation back to the root
     // and leaves multi-select
     useTabPressReset(() => {
@@ -68,11 +74,7 @@ export default function AudioPlayerScreen() {
         setSelectMode(false);
         setSelectedIds(new Set());
     });
-    const [editAudio, setEditAudio] = useState<AudioFile | null>(null);
-    const [editAudioName, setEditAudioName] = useState('');
-    const [editAudioFolderId, setEditAudioFolderId] = useState<string | null>(null);
-    const [selectMode, setSelectMode] = useState(false);
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
     const [moveSheetVisible, setMoveSheetVisible] = useState(false);
     const [newFolderSheetVisible, setNewFolderSheetVisible] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
@@ -84,8 +86,12 @@ export default function AudioPlayerScreen() {
     const seekingRef = useRef(false);
     const switchSeqRef = useRef(0);
     const playerRef = useRef<AudioPlayer | null>(null);
-    const currentAudioRef = useRef<AudioFile | null>(null);
-    currentAudioRef.current = currentAudio;
+    // The track loaded in playerRef. Positions are saved under this, never
+    // under currentAudio: right after a switch the new player is already in
+    // playerRef while currentAudio still names the previous track (it only
+    // changes once the new one has seeked to its resume point), and a save
+    // in that window filed the new track's position under the old one.
+    const playerTrackRef = useRef<AudioFile | null>(null);
 
     const backgroundColor = useThemeColor({}, 'background');
     const cardColor = useThemeColor({}, 'card');
@@ -95,6 +101,12 @@ export default function AudioPlayerScreen() {
     const accentForeground = useThemeColor({}, 'primaryForeground');
     const secondaryBg = useThemeColor({}, 'secondary');
     const dangerColor = useThemeColor({}, 'danger');
+
+    const loadAudios = () =>
+        Promise.all([getAudioFiles(), getFolders('audio')]).then(([files, savedFolders]) => {
+            setAudios(files);
+            setFolders(savedFolders);
+        });
 
     useEffect(() => {
         loadAudios();
@@ -114,13 +126,16 @@ export default function AudioPlayerScreen() {
     const releasePlayer = () => {
         const player = playerRef.current;
         playerRef.current = null;
+        playerTrackRef.current = null;
         if (!player) return;
         try { player.pause(); } catch { /* already released */ }
         try { player.clearLockScreenControls(); } catch { /* not active */ }
         try { player.remove(); } catch { /* already released */ }
     };
     const releasePlayerRef = useRef(releasePlayer);
-    releasePlayerRef.current = releasePlayer;
+    useLayoutEffect(() => {
+        releasePlayerRef.current = releasePlayer;
+    });
 
     // Audio session: keep playing in silent mode and while backgrounded,
     // and release the player when the screen unmounts.
@@ -133,7 +148,7 @@ export default function AudioPlayerScreen() {
     useEffect(() => {
         const progressTimer = setInterval(() => {
             const player = playerRef.current;
-            const audio = currentAudioRef.current;
+            const audio = playerTrackRef.current;
             if (!player || !audio) return;
             try {
                 if (!seekingRef.current) setPosition(player.currentTime || 0);
@@ -158,7 +173,7 @@ export default function AudioPlayerScreen() {
 
     // Saves the loaded track's current position and mirrors it into the list
     const rememberPosition = () => {
-        const audio = currentAudioRef.current;
+        const audio = playerTrackRef.current;
         const player = playerRef.current;
         if (!audio || !player) return;
         let at = 0;
@@ -176,12 +191,6 @@ export default function AudioPlayerScreen() {
         setIsPlaying(false);
         setPosition(0);
         setDuration(0);
-    };
-
-    const loadAudios = async () => {
-        const [files, savedFolders] = await Promise.all([getAudioFiles(), getFolders('audio')]);
-        setAudios(files);
-        setFolders(savedFolders);
     };
 
     const handlePickAudio = async () => {
@@ -221,12 +230,12 @@ export default function AudioPlayerScreen() {
             const resume = item.position && item.position > 5 ? item.position : 0;
             const player = createAudioPlayer({ uri: item.uri });
             playerRef.current = player;
+            playerTrackRef.current = item;
 
             player.addListener('playbackStatusUpdate', (status) => {
                 if (seq !== switchSeqRef.current) return;
                 if (status.didJustFinish) {
-                    const audio = currentAudioRef.current;
-                    if (audio) setAudioPosition(audio.id, 0);
+                    setAudioPosition(item.id, 0);
                     player.pause();
                     player.seekTo(0).catch(() => { });
                     setIsPlaying(false);

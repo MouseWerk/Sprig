@@ -51,3 +51,23 @@ describe('checkAnswer', () => {
         expect(checkAnswer('dog', 'cat')).toBe('wrong');
     });
 });
+
+describe('checkAnswer: articles and alternatives', () => {
+    it('ignores a leading article or "to" on either side', () => {
+        expect(checkAnswer('measure', 'the measure')).toBe('exact');
+        expect(checkAnswer('the measure', 'measure')).toBe('exact');
+        expect(checkAnswer('cope with', 'to cope with')).toBe('exact');
+        expect(checkAnswer('Hund', 'der Hund')).toBe('exact');
+    });
+    it('accepts any one of several listed answers', () => {
+        expect(checkAnswer('context', 'the connection, context')).toBe('exact');
+        expect(checkAnswer('connection', 'the connection, context')).toBe('exact');
+        expect(checkAnswer('large', 'big/large')).toBe('exact');
+        expect(checkAnswer('automobile', 'car; automobile')).toBe('exact');
+    });
+    it('still rejects wrong answers and keeps typo tolerance', () => {
+        expect(checkAnswer('dog', 'the measure')).toBe('wrong');
+        expect(checkAnswer('the', 'the measure')).toBe('wrong');
+        expect(checkAnswer('mesure', 'the measure')).toBe('close');
+    });
+});

@@ -175,7 +175,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                     >
                         <Image
                             source={{ uri: baseUri }}
-                            style={StyleSheet.absoluteFillObject}
+                            style={StyleSheet.absoluteFill}
                             contentFit="contain"
                             transition={100}
                         />

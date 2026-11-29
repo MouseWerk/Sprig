@@ -44,7 +44,7 @@ export function LevelBadge({ level, progress, size = 64, color, trackColor, text
                     transform={`rotate(-90 ${center} ${center})`}
                 />
             </Svg>
-            <Text style={[styles.level, { color: textColor, fontSize: size * 0.34 }]}>{level}</Text>
+            <Text style={[styles.level, { color: textColor, fontSize: size * 0.34 }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{level}</Text>
         </View>
     );
 }

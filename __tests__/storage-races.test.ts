@@ -79,6 +79,23 @@ describe('lifetime stats', () => {
     });
 });
 
+describe('undo across midnight', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('takes the review off the day it was logged, not the day of the undo', async () => {
+        jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'nextTick', 'queueMicrotask'] });
+        jest.setSystemTime(new Date(2026, 10, 27, 23, 59, 30));
+        await updateUserStats(1, 10, 5);
+        const result = await updateUserStats(1, 10, 5);
+        expect(result.dayKey).toBe('2026-11-27');
+
+        jest.setSystemTime(new Date(2026, 10, 28, 0, 0, 30));
+        await updateUserStats(1, 10, 5);
+        await revertUserStats(1, 10, result.xpGained, result.dayKey);
+        expect(stats().dailyReviews).toEqual({ '2026-11-27': 1, '2026-11-28': 1 });
+    });
+});
+
 describe('grove economy', () => {
     it('grants one seed for a double-tapped harvest', async () => {
         await loadGroveEconomy(); // first run writes the fresh economy
@@ -105,6 +122,20 @@ describe('grove economy', () => {
         // Two hours later the sapling (4 dew/h) has produced dew again
         const later = reset + 2 * 3600 * 1000;
         expect(pendingDew([plant({ stage: 'sapling' })], grove(), 0, later)).toBe(8);
+    });
+});
+
+describe('dew clock', () => {
+    it('does not back-pay hours in which nothing produced dew', async () => {
+        const econ = await loadGroveEconomy();
+        const fiveHoursAgo = Date.now() - 5 * 3600 * 1000;
+        mockKv.set('grove', JSON.stringify({ ...econ, lastCollectedAt: fiveHoursAgo }));
+        // Only a resting plant: rate 0, nothing collected — the clock restarts
+        const result = await collectDew([plant({ stage: 'sapling', resting: true })]);
+        expect(result.collected).toBe(0);
+        expect(grove().lastCollectedAt).toBeGreaterThan(fiveHoursAgo + 4 * 3600 * 1000);
+        // Once it is growing again, the idle hours are not paid out
+        expect(pendingDew([plant({ stage: 'sapling' })], grove(), 0)).toBe(0);
     });
 });
 

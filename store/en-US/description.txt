@@ -1,0 +1,29 @@
+Sprig is a calm place to study. Flashcards, PDFs, audio and focus sessions in one app — and a small garden that shows, at a glance, how much you actually know.
+
+EVERY DECK IS A PLANT
+The Grove turns your review history into something you can see. A deck you keep up with grows from a seed into a blossoming flower. Let one slide and its plant rests until you clear the backlog — it never dies, and it never guilt-trips you. Dew accrues quietly while you are away and pays for planters and decorations.
+
+SPACED REPETITION THAT DOES THE THINKING
+Sprig schedules every card with the SM-2 algorithm. Rate a card Again, Hard or Good and it comes back just before you would have forgotten it. Set an exam date and Sprig works out how many cards a day you need to be ready in time.
+
+FIVE WAYS TO STUDY THE SAME DECK
+• Swipe — the classic card review, with undo
+• Quiz — multiple choice that remembers which pairs you keep mixing up
+• Type — type the answer, with typo tolerance and an "I was right" override
+• Feed — scroll through cards like a timeline
+• Today — one queue across every deck, due cards first
+
+BRING YOUR OWN MATERIAL
+Import CSV, TSV and plain text, paste cards straight in, or open an Anki export — including its images and Image Occlusion cards. Share a deck with a classmate as a .sprig file. Drop PDFs and audio in from your computer over WiFi, with no cable and no cloud.
+
+MORE THAN CARDS
+• A PDF reader that remembers where you stopped
+• An audio player with folders and playback speed
+• Focus sessions with ambient sounds — leave the app and the plant wilts
+• Streaks, streak freezes, XP, levels and 23 achievements
+• An activity heatmap of your last four months and a weekly recap
+
+YOUR DATA STAYS ON YOUR PHONE
+No account. No servers. No analytics, no ads, no tracking. Your decks, PDFs, audio and statistics live on this device and nowhere else, and reminders are scheduled on-device. Back everything up to a single file whenever you like, and restore it on a new phone.
+
+English and German. Dark mode included.

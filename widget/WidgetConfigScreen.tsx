@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     savingOverlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: 'rgba(255,255,255,0.6)',
         alignItems: 'center',
         justifyContent: 'center',

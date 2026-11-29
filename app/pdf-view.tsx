@@ -6,7 +6,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { ChevronLeft, ChevronRight, Share2, X } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, PanResponder, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { View as RNView } from 'react-native';
 import Pdf from 'react-native-pdf';
@@ -26,13 +26,15 @@ interface PageSliderProps {
 // once on release, since re-rendering a page per move tick is too heavy.
 function PageSlider({ page, total, color, trackColor, labelColor, onCommit }: PageSliderProps) {
     const { t } = useLanguage();
-    const containerRef = useRef<RNView>(null);
+    const containerRef = useRef<React.ComponentRef<typeof RNView>>(null);
     const widthRef = useRef(1);
     const originXRef = useRef(0);
     const totalRef = useRef(total);
-    totalRef.current = total;
     const onCommitRef = useRef(onCommit);
-    onCommitRef.current = onCommit;
+    useLayoutEffect(() => {
+        totalRef.current = total;
+        onCommitRef.current = onCommit;
+    });
 
     const [dragPage, setDragPage] = useState<number | null>(null);
     const dragPageRef = useRef<number | null>(null);
@@ -50,7 +52,8 @@ function PageSlider({ page, total, color, trackColor, labelColor, onCommit }: Pa
         return Math.max(1, Math.min(t, Math.round(1 + fraction * (t - 1))));
     };
 
-    const pan = useRef(
+    // eslint-disable-next-line react-hooks/refs -- PanResponder.create only stores the handlers; they read refs when a gesture fires, not during render
+    const [pan] = useState(() =>
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
             onMoveShouldSetPanResponder: () => true,
@@ -75,7 +78,7 @@ function PageSlider({ page, total, color, trackColor, labelColor, onCommit }: Pa
                 setDragPage(null);
             },
         })
-    ).current;
+    );
 
     const shownPage = dragPage ?? page;
     const fraction = total > 1 ? (shownPage - 1) / (total - 1) : 0;

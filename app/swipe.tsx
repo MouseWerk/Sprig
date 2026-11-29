@@ -6,8 +6,8 @@ import * as Haptics from '@/utils/AppHaptics';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { CheckCircle2, Droplet, Edit3, FileWarning, HelpCircle, Sprout, Sun, Trophy, Undo2, Volume2, XCircle, Zap } from 'lucide-react-native';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashcardSwipe } from '../components/FlashcardSwipe';
 import { FocusPlant } from '../components/FocusPlant';
@@ -19,7 +19,7 @@ import { FlashcardData, parseFlashcardsCsv } from '../utils/CsvParser';
 import { rankLabelKey, xpForGrade } from '../utils/Levels';
 import { scheduleStreakReminder } from '../utils/Notifications';
 import { refreshAllPinnedWidgets } from '../utils/PinnedDeck';
-import { applySwipeResult, calculateSM2, getCachedData, isCardDue, getDecks, restoreCardSRS, revertUserStats, saveReflection, setCachedData, SRSCardData, updateCardInDeck, updateDeckProgress, updateUserStats } from '../utils/Storage';
+import { applySwipeResult, getCachedData, isCardDue, getDecks, nextSrsState, restoreCardSRS, revertUserStats, saveReflection, setCachedData, SRSCardData, updateCardInDeck, updateDeckProgress, updateUserStats } from '../utils/Storage';
 import { migrateKey } from '../utils/StorageMigration';
 import { getPrefsSync, subscribePrefs } from '../utils/Preferences';
 import { nextTodayEntry, peekNextTodayEntry } from '../utils/TodayPlan';
@@ -38,9 +38,23 @@ interface FlashcardWithIndex extends FlashcardData {
     reversed?: boolean; // show the answer side first (per-deck study direction)
 }
 
+// Shuffle function
+function shuffleArray<T>(array: T[]): T[] {
+    const shuffled = [...array];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+}
+
 export default function SwipeScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    // Room left for the header title between the back button (~60pt) and the five
+    // header controls (~260pt) — the title must never slide under them.
+    const { width: windowWidth } = useWindowDimensions();
+    const headerTitleWidth = Math.max(56, windowWidth - 352);
     const { showToast } = useToast();
     const { t } = useLanguage();
     const { id, uri, name, mode: initialMode, cards: drillParam, today, water } = useLocalSearchParams<{ id: string, uri: string, name?: string, mode?: string, cards?: string, today?: string, water?: string }>();
@@ -113,8 +127,16 @@ export default function SwipeScreen() {
     // Live SRS mirror (ref, not state) so undo and repeat passes stay
     // accurate without re-filtering the session queue mid-session.
     const liveSrsRef = useRef<Record<number, SRSCardData>>({});
-    const sessionStartRef = useRef(new Date());
-    const lastActionRef = useRef(Date.now());
+    // Render-side copy of the mirror for the interval hints (refs can't be
+    // read while rendering); written together with liveSrsRef.
+    const [liveSrs, setLiveSrs] = useState<Record<number, SRSCardData>>({});
+    const setLiveSrsMirror = (next: Record<number, SRSCardData>) => {
+        liveSrsRef.current = next;
+        setLiveSrs(next);
+    };
+    const [sessionStart, setSessionStart] = useState(() => new Date());
+    const [openedAt] = useState(() => Date.now());
+    const lastActionRef = useRef(openedAt);
     // Ensures we (re)schedule the streak reminder only once per study session
     const reminderScheduledRef = useRef(false);
     // Serialized background persistence chain - swipes advance the UI
@@ -141,7 +163,7 @@ export default function SwipeScreen() {
     const gradeEpochRef = useRef(0);
     const undoingRef = useRef(false);
     const filteredCardsRef = useRef<FlashcardWithIndex[]>([]);
-    const statsBySwipeRef = useRef<Map<number, { seconds: number; xpGained: number }>>(new Map());
+    const statsBySwipeRef = useRef<Map<number, { seconds: number; xpGained: number; dayKey?: string }>>(new Map());
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');
@@ -169,7 +191,7 @@ export default function SwipeScreen() {
                     setLearnedIndices(currentDeck.learnedIndices || []);
                     setUnsureIndices(currentDeck.unsureIndices || []);
                     setSrsData(currentDeck.srsData || {});
-                    liveSrsRef.current = { ...(currentDeck.srsData || {}) };
+                    setLiveSrsMirror({ ...(currentDeck.srsData || {}) });
                 }
 
                 // Try cache first for speed
@@ -206,15 +228,6 @@ export default function SwipeScreen() {
         loadData();
     }, [uri, id]);
 
-    // Shuffle function
-    const shuffleArray = <T,>(array: T[]): T[] => {
-        const shuffled = [...array];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-        return shuffled;
-    };
 
 
 
@@ -228,10 +241,12 @@ export default function SwipeScreen() {
     const filteredCards = drillSet
         ? shuffledCards.filter(c => drillSet.has(c.originalIndex))
         : studyMode === 'due'
-            ? shuffledCards.filter(c => isCardDue(srsData[c.originalIndex], sessionStartRef.current))
+            ? shuffledCards.filter(c => isCardDue(srsData[c.originalIndex], sessionStart))
             : shuffledCards;
 
-    filteredCardsRef.current = filteredCards;
+    useLayoutEffect(() => {
+        filteredCardsRef.current = filteredCards;
+    });
 
     const currentCard = filteredCards[currentIndex];
     const accuracy = sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0;
@@ -241,8 +256,8 @@ export default function SwipeScreen() {
     // swipe applies. The hints used to be fixed guesses ("Good: 4d" for a
     // new card that actually comes back tomorrow).
     const intervalHint = (grade: number): string => {
-        const prev = currentCard ? (liveSrsRef.current[currentCard.originalIndex] ?? srsData[currentCard.originalIndex]) : undefined;
-        const next = calculateSM2(grade, prev?.interval ?? 0, prev?.repetition ?? 0, prev?.easeFactor ?? 2.5);
+        const prev = currentCard ? (liveSrs[currentCard.originalIndex] ?? srsData[currentCard.originalIndex]) : undefined;
+        const next = nextSrsState(grade, prev);
         return t('swipeIntervalDays').replace('{n}', String(next.interval));
     };
 
@@ -348,18 +363,18 @@ export default function SwipeScreen() {
         // One read + one write per swipe, serialized so writes never race
         pendingPersistRef.current = pendingPersistRef.current
             .then(() => applySwipeResult(id, originalIndex, grade, updatedLearned, updatedUnsure))
-            .then(srs => { liveSrsRef.current = srs; })
+            .then(srs => { setLiveSrsMirror(srs); })
             .catch(e => console.error('Error persisting swipe:', e));
         if (!reminderScheduledRef.current) {
             reminderScheduledRef.current = true;
-            scheduleStreakReminder();
+            scheduleStreakReminder({ prompt: false });
         }
 
         statsBySwipeRef.current.set(swipeId, { seconds: deltaSeconds, xpGained: 0 });
         pendingStatsRef.current = pendingStatsRef.current
             .then(() => updateUserStats(1, deltaSeconds, grade))
             .then(result => {
-                statsBySwipeRef.current.set(swipeId, { seconds: deltaSeconds, xpGained: result.xpGained });
+                statsBySwipeRef.current.set(swipeId, { seconds: deltaSeconds, xpGained: result.xpGained, dayKey: result.dayKey });
                 if (result.dewEarned > 0) setSessionDew(d => d + result.dewEarned);
                 if (result.boostActive) {
                     setSessionBoosted(true);
@@ -425,17 +440,17 @@ export default function SwipeScreen() {
         const written = statsBySwipeRef.current.get(last.swipeId);
         statsBySwipeRef.current.delete(last.swipeId);
         if (written) {
-            await revertUserStats(1, written.seconds, written.xpGained).catch(() => { });
+            await revertUserStats(1, written.seconds, written.xpGained, written.dayKey).catch(() => { });
         }
 
         // Restore SRS + mastery to their pre-swipe values
         await restoreCardSRS(id, last.originalIndex, last.prevSrs);
         if (last.prevSrs) {
-            liveSrsRef.current = { ...liveSrsRef.current, [last.originalIndex]: last.prevSrs };
+            setLiveSrsMirror({ ...liveSrsRef.current, [last.originalIndex]: last.prevSrs });
         } else {
             const copy = { ...liveSrsRef.current };
             delete copy[last.originalIndex];
-            liveSrsRef.current = copy;
+            setLiveSrsMirror(copy);
         }
         await updateDeckProgress(id, last.prevLearned, last.prevUnsure);
         setLearnedIndices(last.prevLearned);
@@ -461,8 +476,28 @@ export default function SwipeScreen() {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     };
 
-    const handleRestartSession = () => {
+    const handleSaveReflection = () => {
+        const note = reflectionNote.trim();
+        if (!note || reflectionSaved || !id) return;
+        setReflectionSaved(true);
+        saveReflection({
+            deckId: id,
+            deckName: name || t('swipeFlashcards'),
+            note,
+            cardsReviewed: sessionReviewed,
+            accuracy,
+        }).catch(() => setReflectionSaved(false));
+    };
+
+    const handleRestartSession = async () => {
         handleSaveReflection();
+        // Judge "due" against what this session just graded: wait for the
+        // queued swipe writes, then take the live SRS mirror and a fresh
+        // session start. With the mount-time snapshot, "Study Again" in due
+        // mode replayed every card that was due when the screen opened.
+        await pendingPersistRef.current.catch(() => {});
+        setSrsData({ ...liveSrsRef.current });
+        setSessionStart(new Date());
         setShuffledCards(shuffleArray(cards));
         setCurrentIndex(0);
         setSessionReviewed(0);
@@ -483,25 +518,14 @@ export default function SwipeScreen() {
         lastActionRef.current = Date.now();
     };
 
-    const handleSaveReflection = () => {
-        const note = reflectionNote.trim();
-        if (!note || reflectionSaved || !id) return;
-        setReflectionSaved(true);
-        saveReflection({
-            deckId: id,
-            deckName: name || t('swipeFlashcards'),
-            note,
-            cardsReviewed: sessionReviewed,
-            accuracy,
-        }).catch(() => setReflectionSaved(false));
-    };
-
     // Safety net for the hardware back button / swipe-back gesture: those can
     // unmount this screen without the reflection field's onBlur ever firing,
     // silently dropping the note. Mirror the latest values into a ref every
     // render so the unmount cleanup (registered once) can still flush them.
     const reflectionFlushRef = useRef({ note: '', saved: false, deckId: id, deckName: name, reviewed: sessionReviewed, accuracy });
-    reflectionFlushRef.current = { note: reflectionNote, saved: reflectionSaved, deckId: id, deckName: name, reviewed: sessionReviewed, accuracy };
+    useLayoutEffect(() => {
+        reflectionFlushRef.current = { note: reflectionNote, saved: reflectionSaved, deckId: id, deckName: name, reviewed: sessionReviewed, accuracy };
+    });
     useEffect(() => {
         return () => {
             const { note, saved, deckId, deckName, reviewed, accuracy: acc } = reflectionFlushRef.current;
@@ -520,6 +544,9 @@ export default function SwipeScreen() {
         (async () => {
             try {
                 await pendingPersistRef.current;
+                // A natural moment to ask for notification permission (once):
+                // the session is over, nothing gets interrupted.
+                scheduleStreakReminder().catch(() => { });
                 // The due count just changed — push it to any home-screen
                 // widgets now rather than waiting for the next visit to Home.
                 refreshAllPinnedWidgets().catch(() => { });
@@ -717,6 +744,20 @@ export default function SwipeScreen() {
                         : water === '1'
                             ? t('swipeWateringTitle').replace('{name}', name || t('swipeFlashcards'))
                             : drillSet ? t('swipeDrillTricky') : (name || t('swipeFlashcards')),
+                    // "Today · Deck name" no longer fits next to five header buttons:
+                    // show the session kind small above the deck name instead of truncating.
+                    ...((isTodaySession || water === '1') ? {
+                        headerTitle: () => (
+                            <View style={{ maxWidth: headerTitleWidth }} accessible accessibilityRole="header">
+                                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: mutedForeground }} numberOfLines={1}>
+                                    {(isTodaySession ? t('swipeTodayTitle') : t('swipeWateringTitle')).replace(/\s*·\s*\{name\}/, '')}
+                                </Text>
+                                <Text style={{ fontSize: 16, fontWeight: '700', color: textColor }} numberOfLines={1}>
+                                    {name || t('swipeFlashcards')}
+                                </Text>
+                            </View>
+                        ),
+                    } : {}),
                     headerRight: () => (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 8 }}>
                             <TouchableOpacity
@@ -798,27 +839,48 @@ export default function SwipeScreen() {
 
             <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                 <View style={styles.hintContainer}>
-                    <View style={styles.hintItem}>
+                    <TouchableOpacity
+                        style={styles.hintItem}
+                        onPress={() => handleSwipe(0)}
+                        disabled={!currentCard || filteredCards.length === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('swipeAgain')}, ${intervalHint(0)}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                    >
                         <View style={styles.hintIcon}>
                             <XCircle size={22} color={dangerColor} strokeWidth={2.5} />
                         </View>
-                        <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeAgain')}</Text>
-                        <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(0)}</Text>
-                    </View>
-                    <View style={styles.hintItem}>
+                        <Text style={[styles.footerText, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{t('swipeAgain')}</Text>
+                        <Text style={[styles.intervalHint, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{intervalHint(0)}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.hintItem}
+                        onPress={() => handleSwipe(3)}
+                        disabled={!currentCard || filteredCards.length === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('swipeHard')}, ${intervalHint(3)}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                    >
                         <View style={styles.hintIcon}>
                             <HelpCircle size={22} color={warningColor} strokeWidth={2.5} />
                         </View>
-                        <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeHard')}</Text>
-                        <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(3)}</Text>
-                    </View>
-                    <View style={styles.hintItem}>
+                        <Text style={[styles.footerText, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{t('swipeHard')}</Text>
+                        <Text style={[styles.intervalHint, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{intervalHint(3)}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.hintItem}
+                        onPress={() => handleSwipe(5)}
+                        disabled={!currentCard || filteredCards.length === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('swipeGood')}, ${intervalHint(5)}`}
+                        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                    >
                         <View style={styles.hintIcon}>
                             <CheckCircle2 size={22} color={successColor} strokeWidth={2.5} />
                         </View>
-                        <Text style={[styles.footerText, { color: mutedForeground }]}>{t('swipeGood')}</Text>
-                        <Text style={[styles.intervalHint, { color: mutedForeground }]}>{intervalHint(5)}</Text>
-                    </View>
+                        <Text style={[styles.footerText, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{t('swipeGood')}</Text>
+                        <Text style={[styles.intervalHint, { color: mutedForeground }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>{intervalHint(5)}</Text>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Progress Bar */}

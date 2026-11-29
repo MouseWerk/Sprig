@@ -34,14 +34,45 @@ export function levenshtein(a: string, b: string): number {
 
 export type AnswerVerdict = 'exact' | 'close' | 'wrong';
 
-// Exact after normalization; "close" allows small typos scaled to length
-// (1 edit up to 8 chars, 2 up to 16, 3 beyond).
-export function checkAnswer(typed: string, expected: string): AnswerVerdict {
-    const t = normalizeAnswer(typed);
-    const e = normalizeAnswer(expected);
-    if (!t) return 'wrong';
+// Leading articles / infinitive markers that shouldn't decide right vs wrong:
+// "measure" for "the measure", "cope with" for "to cope with", "Hund" for "der Hund".
+const LEADING_WORDS = new Set([
+    'the', 'a', 'an', 'to',
+    'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines',
+    'el', 'la', 'los', 'las', 'un', 'una', 'le', 'les', 'l',
+]);
+
+function stripLeadingWord(normalized: string): string {
+    const space = normalized.indexOf(' ');
+    if (space === -1) return normalized;
+    return LEADING_WORDS.has(normalized.slice(0, space)) ? normalized.slice(space + 1) : normalized;
+}
+
+function compare(t: string, e: string): AnswerVerdict {
+    if (!t || !e) return 'wrong';
     if (t === e) return 'exact';
     const tolerance = e.length <= 3 ? 0 : e.length <= 8 ? 1 : e.length <= 16 ? 2 : 3;
     if (tolerance > 0 && levenshtein(t, e) <= tolerance) return 'close';
     return 'wrong';
+}
+
+// Exact after normalization; "close" allows small typos scaled to length
+// (1 edit up to 8 chars, 2 up to 16, 3 beyond). An answer listing alternatives
+// ("the connection, context" / "car; automobile" / "big/large") accepts any one
+// of them, and a leading article on either side is ignored.
+export function checkAnswer(typed: string, expected: string): AnswerVerdict {
+    const t = normalizeAnswer(typed);
+    if (!t) return 'wrong';
+    const alternatives = [expected, ...expected.split(/[,;/]|\s+or\s+|\s+oder\s+/i)]
+        .map(normalizeAnswer)
+        .filter(Boolean);
+    let best: AnswerVerdict = 'wrong';
+    for (const e of alternatives) {
+        for (const [tt, ee] of [[t, e], [stripLeadingWord(t), stripLeadingWord(e)]]) {
+            const v = compare(tt, ee);
+            if (v === 'exact') return 'exact';
+            if (v === 'close') best = 'close';
+        }
+    }
+    return best;
 }

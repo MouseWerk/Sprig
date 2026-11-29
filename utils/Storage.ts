@@ -87,6 +87,7 @@ export interface StatsUpdateResult {
     freezeUsed: boolean;   // a banked freeze repaired a missed day
     freezeEarned: boolean; // a new freeze was banked this update
     streakFreezes: number; // freezes remaining after this update
+    dayKey: string;        // the day ("YYYY-MM-DD") the reviews were logged under
     dewEarned: number;     // grove dew dripped by this review
     boostActive: boolean;  // a sunshine boost doubled the XP
 }
@@ -355,11 +356,25 @@ function parseIndices(json: string): number[] {
     }
 }
 
+// iOS moves the app's container to a new path (new UUID) on every update, so an
+// absolute file:// URI stored in the database goes stale even though the file is
+// still there under Documents/. Map any stored URI that points into *a* Documents
+// directory onto the current one when reading it back. Android paths are stable
+// and other schemes (content://) are left untouched.
+export function currentDocumentUri(uri: string, documentDirectory: string | null = FileSystem.documentDirectory): string {
+    if (!uri || !documentDirectory || uri.startsWith(documentDirectory)) return uri;
+    if (!uri.startsWith('file://')) return uri;
+    const marker = '/Documents/';
+    const at = uri.indexOf(marker);
+    if (at === -1 || !documentDirectory.endsWith(marker)) return uri;
+    return documentDirectory + uri.slice(at + marker.length);
+}
+
 function rowToDeck(row: DeckRow, srs: Record<number, SRSCardData>): Deck {
     return {
         id: row.id,
         name: row.name,
-        uri: row.uri,
+        uri: currentDocumentUri(row.uri),
         icon: row.icon,
         type: row.type === 'pdf' ? 'pdf' : 'csv',
         learnedIndices: parseIndices(row.learned_indices),
@@ -502,7 +517,7 @@ export async function writeDeckFile(uri: string, content: string): Promise<void>
 
 const escapeCsv = (text: string) => `"${text.replace(/"/g, '""')}"`;
 
-function cardsToCsv(cards: { question: string; answer: string }[]): string {
+export function cardsToCsv(cards: { question: string; answer: string }[]): string {
     return cards.map(c => `${escapeCsv(c.question)},${escapeCsv(c.answer)}`).join('\n');
 }
 
@@ -816,9 +831,25 @@ export async function getUserStats(): Promise<UserStats> {
     }
 }
 
+// Told about every saved stats record (reviews, undo, restore) — the study
+// reminder uses it to skip a day that has already been studied.
+type StatsListener = (stats: UserStats) => void;
+const statsListeners = new Set<StatsListener>();
+export function subscribeStatsSaved(listener: StatsListener): () => void {
+    statsListeners.add(listener);
+    return () => { statsListeners.delete(listener); };
+}
+
 export async function saveUserStats(stats: UserStats): Promise<void> {
     const db = await getDb();
     await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', 'stats', JSON.stringify(stats));
+    for (const listener of statsListeners) {
+        try {
+            listener(stats);
+        } catch {
+            // a listener must never fail a stats write
+        }
+    }
 }
 
 // Takes a review back out of lifetime stats — the session-undo counterpart to
@@ -828,15 +859,17 @@ export async function saveUserStats(stats: UserStats): Promise<void> {
 // and unlocked achievements are deliberately left alone: they are one-way
 // milestones, and re-locking an achievement mid-session would be worse than
 // the small over-count.
-export async function revertUserStats(cardsReviewed: number, seconds: number, xpGained: number): Promise<void> {
+//
+// `dayKey` is the day the review was logged under (StatsUpdateResult.dayKey):
+// undoing a review from before midnight must take it off that day, not today.
+export async function revertUserStats(cardsReviewed: number, seconds: number, xpGained: number, dayKey: string = localDateKey()): Promise<void> {
     // Serialized like updateUserStats: an undo racing a review's write would
     // otherwise drop one of the two changes.
-    return serialized(() => revertUserStatsUnserialized(cardsReviewed, seconds, xpGained));
+    return serialized(() => revertUserStatsUnserialized(cardsReviewed, seconds, xpGained, dayKey));
 }
 
-async function revertUserStatsUnserialized(cardsReviewed: number, seconds: number, xpGained: number): Promise<void> {
+async function revertUserStatsUnserialized(cardsReviewed: number, seconds: number, xpGained: number, today: string): Promise<void> {
     const stats = await loadUserStats();
-    const today = localDateKey();
 
     stats.totalCardsReviewed = Math.max(0, (stats.totalCardsReviewed || 0) - Math.max(0, cardsReviewed));
     stats.totalStudyTime = Math.max(0, (stats.totalStudyTime || 0) - Math.max(0, seconds));
@@ -987,6 +1020,7 @@ async function updateUserStatsUnserialized(
         freezeUsed,
         freezeEarned,
         streakFreezes: stats.streakFreezes,
+        dayKey: today,
         dewEarned,
         boostActive,
     };
@@ -1265,7 +1299,19 @@ export function calculateSM2(grade: number, prevInterval: number, prevRepetition
     let repetition: number;
     let easeFactor: number;
 
-    if (grade >= 3) { // Correct response
+    if (grade === 3) { // Correct, but hard: grow the interval gently (≈1.2×, Anki-style)
+        // Plain SM-2 gives Hard the same interval as Good (only the ease drops),
+        // so a mature card rated Hard vanished for months — the opposite of what
+        // the user just told us. Hard now always lands sooner than Good.
+        if (prevRepetition === 0) {
+            interval = 1;
+        } else if (prevRepetition === 1) {
+            interval = 3;
+        } else {
+            interval = Math.max(prevInterval + 1, Math.round(prevInterval * 1.2));
+        }
+        repetition = prevRepetition + 1;
+    } else if (grade > 3) { // Correct response
         if (prevRepetition === 0) {
             interval = 1;
         } else if (prevRepetition === 1) {
@@ -1324,6 +1370,18 @@ export function countDueCards(deck: Pick<Deck, 'totalCards' | 'srsData'>, now: D
     return dueCardIndices(deck, now).length;
 }
 
+// The SRS state one grade produces from a card's previous state (undefined
+// for a never-reviewed card). A pass on a card that is not due yet — "Study
+// Again", "all" mode, a drill or Today replay — leaves the schedule alone:
+// running it through SM-2 again would treat every early repeat as a full
+// review and inflate the interval (1d -> 6d -> 16d within a single evening).
+// A lapse (grade < 3) still resets the card as usual.
+export function nextSrsState(grade: number, prev: SRSCardData | undefined, now: Date = new Date()): SRSCardData {
+    if (prev && grade >= 3 && !isCardDue(prev, now)) return { ...prev };
+    const base = prev ?? { interval: 0, repetition: 0, easeFactor: 2.5, nextReview: now.toISOString() };
+    return calculateSM2(grade, base.interval, base.repetition, base.easeFactor);
+}
+
 async function upsertSrsRow(deckId: string, cardIndex: number, data: SRSCardData): Promise<void> {
     const db = await getDb();
     await db.runAsync(
@@ -1350,11 +1408,11 @@ export async function applySwipeResult(
     const prevRow = await db.getFirstAsync<SrsRow>(
         'SELECT * FROM srs WHERE deck_id = ? AND card_index = ?', deckId, cardIndex
     );
-    const prevData: SRSCardData = prevRow
+    const prevData: SRSCardData | undefined = prevRow
         ? { interval: prevRow.interval, repetition: prevRow.repetition, easeFactor: prevRow.ease_factor, nextReview: prevRow.next_review }
-        : { interval: 0, repetition: 0, easeFactor: 2.5, nextReview: new Date().toISOString() };
+        : undefined;
 
-    await upsertSrsRow(deckId, cardIndex, calculateSM2(grade, prevData.interval, prevData.repetition, prevData.easeFactor));
+    await upsertSrsRow(deckId, cardIndex, nextSrsState(grade, prevData));
     await db.runAsync(
         'UPDATE decks SET learned_indices = ?, unsure_indices = ? WHERE id = ?',
         JSON.stringify(learnedIndices), JSON.stringify(unsureIndices), deckId
@@ -1464,7 +1522,7 @@ export async function getHardestCards(limit: number = 8): Promise<HardCard[]> {
         return rows.map(r => ({
             deckId: r.deck_id,
             deckName: r.name,
-            deckUri: r.uri,
+            deckUri: currentDocumentUri(r.uri),
             cardIndex: r.card_index,
             question: r.question,
             easeFactor: r.ease_factor,
@@ -1531,10 +1589,7 @@ export async function updateCardSRS(deckId: string, cardIndex: number, grade: nu
     const previous: SRSCardData | null = prevRow
         ? { interval: prevRow.interval, repetition: prevRow.repetition, easeFactor: prevRow.ease_factor, nextReview: prevRow.next_review }
         : null;
-    const prevData: SRSCardData = previous
-        ?? { interval: 0, repetition: 0, easeFactor: 2.5, nextReview: new Date().toISOString() };
-
-    await upsertSrsRow(deckId, cardIndex, calculateSM2(grade, prevData.interval, prevData.repetition, prevData.easeFactor));
+    await upsertSrsRow(deckId, cardIndex, nextSrsState(grade, previous ?? undefined));
     return previous;
 }
 
@@ -1545,7 +1600,7 @@ export async function getAudioFiles(): Promise<AudioFile[]> {
         const rows = await db.getAllAsync<{ id: string; name: string; uri: string; duration: number | null; folder_id: string | null; position: number | null }>(
             'SELECT * FROM audio_files ORDER BY CAST(id AS INTEGER) DESC'
         );
-        return rows.map(r => ({ id: r.id, name: r.name, uri: r.uri, duration: r.duration ?? undefined, folderId: r.folder_id, position: r.position ?? undefined }));
+        return rows.map(r => ({ id: r.id, name: r.name, uri: currentDocumentUri(r.uri), duration: r.duration ?? undefined, folderId: r.folder_id, position: r.position ?? undefined }));
     } catch {
         return [];
     }
@@ -1599,7 +1654,7 @@ export async function deleteAudioFile(id: string): Promise<void> {
     const row = await db.getFirstAsync<{ uri: string }>('SELECT uri FROM audio_files WHERE id = ?', id);
     if (row) {
         try {
-            await FileSystem.deleteAsync(row.uri, { idempotent: true });
+            await FileSystem.deleteAsync(currentDocumentUri(row.uri), { idempotent: true });
         } catch (e) {
             console.warn('Could not delete audio file', e);
         }

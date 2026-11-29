@@ -6,7 +6,7 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from '@/utils/AppHaptics';
 import { Bird, CloudLightning, CloudRain, Droplets, Flame, Square, Trees, Waves, Wind, X } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -94,16 +94,22 @@ interface VolumeBarProps {
 // once the touch moves off its starting element — that produces jitter.
 function VolumeBar({ value, color, trackColor, onChange }: VolumeBarProps) {
     const { t } = useLanguage();
-    const containerRef = useRef<RNView>(null);
+    const containerRef = useRef<React.ComponentRef<typeof RNView>>(null);
     const widthRef = useRef(1);
     const originXRef = useRef(0);
     const onChangeRef = useRef(onChange);
-    onChangeRef.current = onChange;
+    useLayoutEffect(() => {
+        onChangeRef.current = onChange;
+    });
 
     const [display, setDisplay] = useState(value);
     // Stay in sync when the value changes externally (Stop All, reopening
     // the mixer after a value was set elsewhere).
-    useEffect(() => { setDisplay(value); }, [value]);
+    const [prevValue, setPrevValue] = useState(value);
+    if (value !== prevValue) {
+        setPrevValue(value);
+        setDisplay(value);
+    }
 
     const updateFromPageX = (pageX: number) => {
         const fraction = Math.max(0, Math.min(1, (pageX - originXRef.current) / widthRef.current));
@@ -118,7 +124,8 @@ function VolumeBar({ value, color, trackColor, onChange }: VolumeBarProps) {
         });
     };
 
-    const pan = useRef(
+    // eslint-disable-next-line react-hooks/refs -- PanResponder.create only stores the handlers; they read refs when a gesture fires, not during render
+    const [pan] = useState(() =>
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
             onMoveShouldSetPanResponder: () => true,
@@ -130,7 +137,7 @@ function VolumeBar({ value, color, trackColor, onChange }: VolumeBarProps) {
                 updateFromPageX(e.nativeEvent.pageX);
             },
         })
-    ).current;
+    );
 
     return (
         <View
@@ -160,7 +167,7 @@ function VolumeBar({ value, color, trackColor, onChange }: VolumeBarProps) {
 // Small animated equalizer bars — the clearest possible "yes, this is
 // actually playing" signal, since a border tint alone is easy to miss.
 function PlayingIndicator({ color }: { color: string }) {
-    const bars = useRef([0, 1, 2].map(() => new Animated.Value(0.35))).current;
+    const [bars] = useState(() => [0, 1, 2].map(() => new Animated.Value(0.35)));
     const reducedMotion = useReducedMotion();
 
     // scaleY on the native driver: animating height ran a JS-thread layout
@@ -222,12 +229,14 @@ export function SoundMixer({ visible, onClose }: SoundMixerProps) {
     // close animation (backdrop fade + sheet slide-down) can finish before
     // the modal actually disappears, instead of vanishing mid-transition.
     const [mounted, setMounted] = useState(visible);
-    const overlayOpacity = useRef(new Animated.Value(0)).current;
-    const sheetTranslateY = useRef(new Animated.Value(CLOSED_TRANSLATE_Y)).current;
+    // Mount as soon as the mixer opens (adjusting state while rendering, not
+    // in the effect); the effect below only runs the animations
+    if (visible && !mounted) setMounted(true);
+    const [overlayOpacity] = useState(() => new Animated.Value(0));
+    const [sheetTranslateY] = useState(() => new Animated.Value(CLOSED_TRANSLATE_Y));
 
     useEffect(() => {
         if (visible) {
-            setMounted(true);
             Animated.parallel([
                 Animated.timing(overlayOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
                 Animated.spring(sheetTranslateY, { toValue: 0, damping: 22, stiffness: 220, mass: 0.9, useNativeDriver: true }),
@@ -318,6 +327,7 @@ export function SoundMixer({ visible, onClose }: SoundMixerProps) {
 
     // Keep the UI in sync when reopened
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- forced refresh: the mix lives in a module-level store outside React, re-read once each time the mixer opens
         if (visible) rerender();
     }, [visible]);
 

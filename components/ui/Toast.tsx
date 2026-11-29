@@ -2,7 +2,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { AlertCircle, CheckCircle2, Info, X, XCircle } from 'lucide-react-native';
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,13 +25,15 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const { t } = useLanguage();
     const [toast, setToast] = useState<ToastOptions | null>(null);
     const insets = useSafeAreaInsets();
-    const opacity = useRef(new Animated.Value(0)).current;
-    const translateY = useRef(new Animated.Value(-100)).current;
+    const [opacity] = useState(() => new Animated.Value(0));
+    const [translateY] = useState(() => new Animated.Value(-100));
     const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Read through a ref: the show/hide callbacks are memoized
     const reducedMotion = useReducedMotion();
     const reducedMotionRef = useRef(reducedMotion);
-    reducedMotionRef.current = reducedMotion;
+    useLayoutEffect(() => {
+        reducedMotionRef.current = reducedMotion;
+    }, [reducedMotion]);
 
     const bgColor = useThemeColor({}, 'card');
     const textColor = useThemeColor({}, 'text');
@@ -122,7 +124,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             hideToast();
         }, duration);
     }, [insets.top, opacity, translateY, hideToast]);
-    showRef.current = showToast;
+    useLayoutEffect(() => {
+        showRef.current = showToast;
+    }, [showToast]);
 
     const getIcon = () => {
         const color = getStatusColor();

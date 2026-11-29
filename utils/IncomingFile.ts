@@ -155,7 +155,13 @@ export async function commitIncomingImport(
 
         // CSV/text
         const deck = await createEmptyDeck(name, 'Book', folderId);
-        await importCsvToDeck(deck.id, tmp);
+        try {
+            await importCsvToDeck(deck.id, tmp);
+        } catch (e) {
+            // Don't leave an empty deck behind for a file that failed to import
+            await deleteDeck(deck.id).catch(() => { });
+            throw e;
+        }
 
         // Count what actually landed; a file with no parsable pairs is an error
         const { getCachedData } = await import('./Storage');

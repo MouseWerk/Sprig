@@ -543,7 +543,7 @@ export default function LibraryScreen() {
               </View>
               <ChevronRight size={18} color={accentColor} />
             </TouchableOpacity>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

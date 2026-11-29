@@ -103,9 +103,13 @@ export function buildGrovePlants(decks: Deck[], speciesOverrides?: Record<string
             const total = d.totalCards || 0;
             let reviewed = 0;
             let matureCards = 0;
+            // "To water" = scheduled reviews that are due. Unlike the decks'
+            // "N due" (countDueCards), never-reviewed cards don't count here.
             const dueIndices: number[] = [];
             const srs = d.srsData || {};
             for (const key of Object.keys(srs)) {
+                // Stray SRS rows past the end of the deck are not cards
+                if (Number(key) >= total) continue;
                 const data = srs[Number(key)];
                 if (!data) continue;
                 reviewed++;
@@ -189,8 +193,15 @@ export async function collectDew(plants: GrovePlant[]): Promise<CollectResult> {
             econ.lastCollectedAt = now;
             await saveGroveEconomy(econ);
         }
+        const rate = dewRatePerHour(plants, streak);
         const collected = pendingDew(plants, econ, streak, now);
-        if (collected > 0) {
+        if (rate === 0 && econ.lastCollectedAt < now) {
+            // Nothing is growing (all resting, or no plants): restart the
+            // clock, so a plant that starts producing later isn't back-paid
+            // for the hours it produced nothing.
+            econ.lastCollectedAt = now;
+            await saveGroveEconomy(econ);
+        } else if (collected > 0) {
             // Fractions under one dew stay on the clock only when nothing was
             // collected; on a real collect the clock simply resets.
             econ.lastCollectedAt = now;
@@ -200,7 +211,7 @@ export async function collectDew(plants: GrovePlant[]): Promise<CollectResult> {
         return {
             collected,
             balance: econ.dew,
-            ratePerHour: dewRatePerHour(plants, streak),
+            ratePerHour: rate,
             multiplier: streakMultiplier(streak),
         };
     });

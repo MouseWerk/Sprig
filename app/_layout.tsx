@@ -1,7 +1,7 @@
 import { ImageViewerHost } from '@/components/ImageViewer';
 import { IncomingImportSheet } from '@/components/IncomingImportSheet';
 import { Onboarding } from '@/components/Onboarding';
-import { ThemeProvider } from '@/components/ThemeProvider';
+import { ThemeProvider, useCustomTheme } from '@/components/ThemeProvider';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
@@ -11,7 +11,7 @@ import { commitIncomingImport, DetectedIncomingFile, detectIncomingFile, discard
 import { plural } from '@/utils/AppLanguage';
 import { rearmStreakReminderOnLaunch } from '@/utils/Notifications';
 import { Stack, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -44,15 +44,17 @@ function useIncomingFiles() {
   // The url listener is registered once; read the current language through
   // a ref so a later language switch still names imports correctly.
   const languageRef = useRef(language);
-  languageRef.current = language;
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
   const router = useRouter();
   const [pending, setPending] = useState<DetectedIncomingFile | null>(null);
 
   useEffect(() => {
-    const handle = async (url: string | null) => {
+    const handle = async (url: string | null | undefined) => {
       // Home-screen widget taps (`sprig://study?deckId=…`) are a real route —
       // app/study.tsx — so expo-router handles them itself; nothing to do here.
-      if (!isFileUrl(url)) return;
+      if (!url || !isFileUrl(url)) return;
       router.replace('/decks');
       try {
         const detected = await detectIncomingFile(url, languageRef.current);
@@ -107,6 +109,9 @@ function RootLayoutNav() {
   const backgroundColor = useThemeColor({}, 'background');
   const { pending, handleCancel, handleConfirm } = useIncomingFiles();
   const backTitle = t('layoutBack');
+  // Follow the app's own theme (it can differ from the system's), so the clock
+  // and battery stay readable in the in-app dark mode.
+  const { theme } = useCustomTheme();
 
   useEffect(() => {
     rearmStreakReminderOnLaunch().catch(() => { });
@@ -114,7 +119,9 @@ function RootLayoutNav() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <Stack>
+      {/* Status bar is view-controller based (react-native-screens), so each
+          screen sets it — follow the in-app theme, which can differ from the system's. */}
+      <Stack screenOptions={{ statusBarStyle: theme === 'dark' ? 'light' : 'dark' }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="study" options={{ headerShown: false }} />
         <Stack.Screen name="swipe" options={{

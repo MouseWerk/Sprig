@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
 import { decodeTextBytes, parseFlashcardsText, repairMispairedArrowCards } from '@/utils/CsvParser';
+import { cardsToCsv } from '@/utils/Storage';
 
 describe('parseFlashcardsText', () => {
     it('parses plain comma-separated pairs', () => {
@@ -25,6 +26,19 @@ describe('parseFlashcardsText', () => {
             { question: 'cat', answer: 'Katze' },
             { question: 'dog', answer: 'Hund' },
         ]);
+    });
+
+    it('keeps a first card that merely starts with # instead of treating it as a directive', () => {
+        expect(parseFlashcardsText('#1 hit,Bohemian Rhapsody\n#2 hit,Imagine\ncat,Katze')).toEqual([
+            { question: '#1 hit', answer: 'Bohemian Rhapsody' },
+            { question: '#2 hit', answer: 'Imagine' },
+            { question: 'cat', answer: 'Katze' },
+        ]);
+    });
+
+    it('still skips every Anki header directive', () => {
+        const text = '#separator:tab\n#html:false\n#tags column:3\n#deck:Default\ncat\tKatze\tanimals';
+        expect(parseFlashcardsText(text)).toEqual([{ question: 'cat', answer: 'Katze' }]);
     });
 
     it('decodes HTML when the directive says the fields contain it', () => {
@@ -138,6 +152,20 @@ describe('reading back the app\'s own quoted CSV', () => {
             { question: 'a', answer: 'b' },
         ];
         expect(parseFlashcardsText(csv(cards))).toEqual(cards);
+    });
+});
+
+describe('deck CSV whose cards contain ; | and tabs', () => {
+    it('round-trips a deck written by cardsToCsv exactly', () => {
+        const cards = [
+            { question: 'der Hund; die Hunde', answer: 'dog' },
+            { question: 'die Katze; die Katzen', answer: 'cat | feline' },
+            { question: 'das Haus; die Häuser', answer: 'house;\thome' },
+            { question: 'Tab\tinside', answer: 'line one; a\nline "two" | b' },
+            { question: 'der Baum; die Bäume', answer: 'tree' },
+            { question: 'plain', answer: 'semi; colon\n\nnew paragraph' },
+        ];
+        expect(parseFlashcardsText(cardsToCsv(cards))).toEqual(cards);
     });
 });
 

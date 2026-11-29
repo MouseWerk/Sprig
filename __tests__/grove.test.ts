@@ -1,9 +1,10 @@
+import { translations } from '@/constants/translations';
 import {
-    canHarvest, dewRatePerHour, harvestCooldownDays, HARVEST_COOLDOWN_MS,
+    buildGrovePlants, canHarvest, dewRatePerHour, harvestCooldownDays, HARVEST_COOLDOWN_MS,
     MATURE_INTERVAL_DAYS, pendingDew, speciesForDeck, stageForMaturity, streakMultiplier,
     type GrovePlant,
 } from '@/utils/Grove';
-import type { GroveEconomy } from '@/utils/Storage';
+import type { Deck, GroveEconomy } from '@/utils/Storage';
 
 const plant = (over: Partial<GrovePlant> = {}): GrovePlant => ({
     deckId: 'd1', deckName: 'Deck', uri: 'file:///d1.csv', species: 0,
@@ -123,5 +124,31 @@ describe('canHarvest', () => {
 describe('MATURE_INTERVAL_DAYS', () => {
     it('follows the Anki convention of three weeks', () => {
         expect(MATURE_INTERVAL_DAYS).toBe(21);
+    });
+});
+
+describe('grove due count', () => {
+    const past = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const deck = (srsData: Deck['srsData'], totalCards = 3) => ({
+        id: '1', name: 'Deck', uri: 'file:///1.csv', type: 'csv', totalCards, srsData,
+    } as unknown as Deck);
+
+    it('counts only scheduled reviews that are due, never-reviewed cards excluded', () => {
+        const [p] = buildGrovePlants([deck({ 0: { interval: 1, repetition: 1, easeFactor: 2.5, nextReview: past } })]);
+        expect(p.dueCards).toBe(1);
+        expect(p.reviewed).toBe(1);
+    });
+
+    it('ignores stray SRS rows past the end of the deck', () => {
+        const row = { interval: 1, repetition: 1, easeFactor: 2.5, nextReview: past };
+        const [p] = buildGrovePlants([deck({ 0: row, 3: row, 7: row })]);
+        expect(p.dueCards).toBe(1);
+        expect(p.dueIndices).toEqual([0]);
+        expect(p.reviewed).toBe(1);
+    });
+
+    it('has its own "to water" label, distinct from the decks\' "N due"', () => {
+        expect(translations.en.groveDueToWater).toBe('{n} to water');
+        expect(translations.de.groveDueToWater).toBe('{n} zu gießen');
     });
 });

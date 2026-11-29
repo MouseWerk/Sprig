@@ -1,4 +1,4 @@
-const { withEntitlementsPlist } = require('@expo/config-plugins');
+const { withEntitlementsPlist } = require('expo/config-plugins');
 
 // expo-notifications is auto-applied by Expo's prebuild config for any
 // project with the package installed, regardless of app.json's plugins list,

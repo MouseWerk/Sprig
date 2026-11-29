@@ -1,4 +1,4 @@
-import { buildUploadPage, PairingGuard } from '@/utils/WebServer';
+import { buildUploadPage, claimChunk, PairingGuard, releaseChunk } from '@/utils/WebServer';
 
 describe('PairingGuard', () => {
     const codes = ['1111', '2222', '3333'];
@@ -72,5 +72,22 @@ describe('buildUploadPage', () => {
     it('keeps the chunk size a multiple of three (base64 concatenation contract)', () => {
         const chunk = Number(/const CHUNK = (\d+)/.exec(buildUploadPage('en'))?.[1]);
         expect(chunk % 3).toBe(0);
+    });
+});
+
+describe('claimChunk', () => {
+    it('treats a retry of a chunk still being written as a duplicate, not a second append', () => {
+        const u = { received: 0 };
+        expect(claimChunk(u, 0)).toBe('claimed');
+        // Retry arrives before the first write's await resolved
+        expect(claimChunk(u, 0)).toBe('duplicate');
+        expect(claimChunk(u, 2)).toBe('out-of-order');
+    });
+
+    it('lets the chunk be claimed again after a failed write is rolled back', () => {
+        const u = { received: 3 };
+        expect(claimChunk(u, 3)).toBe('claimed');
+        releaseChunk(u);
+        expect(claimChunk(u, 3)).toBe('claimed');
     });
 });

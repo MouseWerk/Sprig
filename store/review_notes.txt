@@ -1,0 +1,11 @@
+Sprig is an offline study app: flashcards with spaced repetition, a PDF reader, an audio player and focus sessions. There is no account and no server; all data stays on the device.
+
+How to test:
+1. Launch the app. On first start, create a deck via My Decks › + (or import a CSV/text file; one card per line, "question,answer").
+2. Open the deck and tap "Review Due" or "Study All" to study; rate cards Again / Hard / Good.
+3. The Grove (Home › The Grove) shows each deck as a plant that grows with your reviews. "Dew" is an in-app reward earned by studying; it cannot be bought and there are no in-app purchases.
+4. Focus Session (Home) starts a timer with optional ambient sound.
+
+Background audio (UIBackgroundModes: audio) is used for the audio player and ambient sounds in focus sessions, so playback continues when the screen locks.
+Local network access is only requested when the user opens the optional WiFi upload screen, which runs a temporary web server on the local network to receive PDF and audio files from a computer. Nothing is sent to the internet.
+The app supports English and German.

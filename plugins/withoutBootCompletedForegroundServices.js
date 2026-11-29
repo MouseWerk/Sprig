@@ -1,4 +1,4 @@
-const { withAndroidManifest } = require('@expo/config-plugins');
+const { withAndroidManifest } = require('expo/config-plugins');
 
 // Play Console flags the app under "Restricted foreground service types":
 // apps targeting Android 15+ may not start restricted service types

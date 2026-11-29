@@ -18,7 +18,7 @@ const LEGACY_THEME_STORAGE_KEY = 'csvtudyapp_theme_mode';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [mode, setMode] = useState<ThemeMode>('system');
-    const [systemColorScheme, setSystemColorScheme] = useState<ColorSchemeName>(Appearance.getColorScheme());
+    const [systemColorScheme, setSystemColorScheme] = useState<ColorSchemeName>(Appearance.getColorScheme() ?? 'light');
 
     useEffect(() => {
         // Load saved theme
@@ -32,7 +32,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         // Listen for system theme changes
         const subscription = Appearance.addChangeListener(({ colorScheme }) => {
-            setSystemColorScheme(colorScheme);
+            setSystemColorScheme(colorScheme ?? 'light');
         });
 
         return () => subscription.remove();

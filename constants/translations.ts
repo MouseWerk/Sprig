@@ -8,6 +8,7 @@ const en = {
   explore: "Library",
   stats: "Stats",
   settings: "Settings",
+  tabSettings: "Settings",
 
   // Common
   close: "Close",
@@ -94,7 +95,7 @@ const en = {
   decksNoResultsText: 'Nothing matches “{query}”. Try a different search.',
   decksFolderEmptyTitle: "Folder is empty",
   decksFolderEmptyText: "Create a subfolder or import a CSV deck here.",
-  decksImportCsvText: "Import a CSV file to create your first study deck.",
+  decksImportCsvText: "Import a CSV or text file, an Anki deck, or paste your cards to create your first deck.",
   decksDeckName: "Deck Name",
   decksDeckNamePlaceholder: "e.g. History Facts",
   decksImportFile: "Import File (CSV / Text / .sprig)",
@@ -122,7 +123,7 @@ const en = {
   decksExamToday: "EXAM TODAY",
 
   // Audio Screen
-  audioLibrary: "Audios",
+  audioLibrary: "Audio",
   noAudioMessage: "No audio files yet",
   addAudio: "Add Audio",
   audioFileAdded: "Audio file added!",
@@ -290,6 +291,7 @@ const en = {
   settingsSaveBackupDialog: "Save Sprig backup",
   settingsSharingUnavailable: "Sharing is not available on this device",
   settingsBackupFailed: "Backup failed",
+  settingsBackupSkipped: "Too large for the backup, left out: {files}",
   settingsRestoreTitle: "Restore from backup?",
   settingsRestoreMessage:
     "This adds decks, folders and audio from the backup and merges your stats. Items you already have are kept — nothing is deleted.",
@@ -461,6 +463,7 @@ const en = {
   groveCollectedHint: "collected",
   groveBlossoming: "blossoming",
   groveToWater: "to water",
+  groveDueToWater: "{n} to water",
   groveShop: "Grove Shop",
   groveStreakFreeze: "Streak Freeze",
   groveFreezeSub: "Auto-repairs one missed day · {n}/{max} banked",
@@ -914,6 +917,7 @@ const de: Record<keyof typeof en, string> = {
   explore: "Bibliothek",
   stats: "Statistik",
   settings: "Einstellungen",
+  tabSettings: "Optionen",
 
   // Common
   close: "Schließen",
@@ -1003,7 +1007,7 @@ const de: Record<keyof typeof en, string> = {
   decksFolderEmptyText:
     "Erstelle einen Unterordner oder importiere hier ein CSV-Deck.",
   decksImportCsvText:
-    "Importiere eine CSV-Datei, um dein erstes Deck zu erstellen.",
+    "Importiere eine CSV- oder Textdatei, ein Anki-Deck oder füge deine Karten ein, um dein erstes Deck anzulegen.",
   decksDeckName: "Deck-Name",
   decksDeckNamePlaceholder: "z. B. Geschichtsfakten",
   decksImportFile: "Datei importieren (CSV / Text / .sprig)",
@@ -1203,6 +1207,7 @@ const de: Record<keyof typeof en, string> = {
   settingsSaveBackupDialog: "Sprig-Backup speichern",
   settingsSharingUnavailable: "Teilen ist auf diesem Gerät nicht verfügbar",
   settingsBackupFailed: "Backup fehlgeschlagen",
+  settingsBackupSkipped: "Zu groß für das Backup, nicht enthalten: {files}",
   settingsRestoreTitle: "Aus Backup wiederherstellen?",
   settingsRestoreMessage:
     "Dies fügt Decks, Ordner und Audios aus dem Backup hinzu und führt deine Statistiken zusammen. Bereits vorhandene Elemente bleiben erhalten — nichts wird gelöscht.",
@@ -1374,6 +1379,7 @@ const de: Record<keyof typeof en, string> = {
   groveCollectedHint: "abgeholt",
   groveBlossoming: "erblüht",
   groveToWater: "zu gießen",
+  groveDueToWater: "{n} zu gießen",
   groveShop: "Garten-Shop",
   groveStreakFreeze: "Serien-Freeze",
   groveFreezeSub:

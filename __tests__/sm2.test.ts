@@ -43,3 +43,18 @@ describe('calculateSM2', () => {
         expect(days).toBe(result.interval);
     });
 });
+
+describe('calculateSM2: Hard is always sooner than Good', () => {
+    it('grows a mature interval by about 1.2x on Hard, by the ease on Good', () => {
+        const hard = calculateSM2(3, 90, 5, 2.3);
+        const good = calculateSM2(5, 90, 5, 2.3);
+        expect(hard.interval).toBe(108);
+        expect(good.interval).toBe(207);
+        expect(hard.interval).toBeLessThan(good.interval);
+    });
+    it('uses 1 / 3 days for the first two Hard reviews and never shrinks', () => {
+        expect(calculateSM2(3, 0, 0, 2.5).interval).toBe(1);
+        expect(calculateSM2(3, 1, 1, 2.5).interval).toBe(3);
+        expect(calculateSM2(3, 2, 2, 2.5).interval).toBe(3);
+    });
+});
