@@ -188,6 +188,14 @@ function RootLayoutNav() {
           headerStyle: { backgroundColor },
           headerTitleStyle: { fontWeight: '600' }
         }} />
+        <Stack.Screen name="preferences" options={{
+          headerBackTitle: backTitle,
+          headerTintColor: textColor,
+          headerLargeTitle: true,
+          headerTransparent: true,
+          headerShadowVisible: false,
+          headerLargeStyle: { backgroundColor: 'transparent' },
+        }} />
         <Stack.Screen name="credits" options={{
           headerBackTitle: backTitle,
           headerTintColor: textColor,

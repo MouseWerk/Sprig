@@ -450,7 +450,9 @@ export default function LibraryScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }, split && styles.splitRow]}>
+    // The list is the screen's first view so the native large title tracks it
+    // and collapses on scroll; on wide windows the second pane sits beside it
+    <>
       <Stack.Screen
         options={{
           title: t('library'),
@@ -467,8 +469,8 @@ export default function LibraryScreen() {
         }}
       />
 
-      <View style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}>
       <FlatList
+        style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}
         // numColumns can't change on a mounted list: remount on resize
         key={`cols-${columns}`}
         numColumns={columns}
@@ -570,16 +572,15 @@ export default function LibraryScreen() {
           </View>
         }
       />
-      </View>
 
-      {split && (shownDoc ? (
+      {split && <View style={[styles.detailPane, { left: listWidth }]}>{shownDoc ? (
         <PdfPreviewPane key={shownDoc.id} id={shownDoc.id} uri={shownDoc.uri} name={shownDoc.name} topInset={headerHeight} />
       ) : (
         <View style={[styles.fill, styles.splitEmpty]}>
           <FileText size={48} color={mutedForeground} strokeWidth={1.5} />
           <Text style={[styles.emptyText, { color: mutedForeground }]}>{t('pdfNoDocumentSelected')}</Text>
         </View>
-      ))}
+      )}</View>}
 
       {/* Sort Modal */}
       <BottomSheet
@@ -902,7 +903,7 @@ export default function LibraryScreen() {
           </View>
         </View>
       )}
-    </View>
+    </>
   );
 }
 
@@ -910,7 +911,8 @@ const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
   fill: { flex: 1 },
   splitRow: { flexDirection: 'row' },
-  listPane: { borderRightWidth: StyleSheet.hairlineWidth },
+  listPane: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth },
+  detailPane: { position: 'absolute', top: 0, bottom: 0, right: 0 },
   splitEmpty: { alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 40 },
   container: {
     flex: 1,

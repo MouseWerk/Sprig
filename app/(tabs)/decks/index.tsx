@@ -10,6 +10,7 @@ import { CalendarDays, ChevronRight, ClipboardPaste, FileUp, Folder as FolderIco
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WordFitText } from '../../../components/WordFitText';
 import { FolderCard } from '../../../components/FolderCard';
 import { IconPicker } from '../../../components/IconPicker';
 import { BottomSheet } from '../../../components/ui/BottomSheet';
@@ -465,7 +466,7 @@ export default function DecksScreen() {
         </View>
 
         <View style={styles.cardBottom}>
-          <Text style={[styles.deckName, { color: textColor }]} numberOfLines={2}>{item.name}</Text>
+          <WordFitText style={[styles.deckName, { color: textColor }]} numberOfLines={2}>{item.name}</WordFitText>
 
           <View style={styles.progressSection}>
             <View style={styles.progressInfo}>
@@ -527,8 +528,10 @@ export default function DecksScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }, split && styles.splitRow]}>
-      <View style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}>
+    // The list is the screen's first view so the native large title tracks
+    // it and collapses on scroll; on wide windows the deck details sit
+    // beside it as a second pane
+    <>
       <Stack.Screen
         options={{
           title: t('myDecks'),
@@ -554,6 +557,7 @@ export default function DecksScreen() {
       />
 
       <FlatList
+        style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}
         // numColumns can't change on a mounted list; remount when the
         // window gets wider or narrower (rotation, split view, foldable)
         key={`cols-${columns}`}
@@ -648,10 +652,9 @@ export default function DecksScreen() {
           )
         }
       />
-      </View>
 
       {split && (
-        <View style={styles.fill}>
+        <View style={[styles.detailPane, { left: listWidth }]}>
           {shownDeckId ? (
             // key: a fresh detail pane per deck (scroll position, filters)
             <DeckDetailsView key={shownDeckId} id={shownDeckId} embedded topInset={headerHeight} />
@@ -933,7 +936,7 @@ export default function DecksScreen() {
                 <Text style={[styles.deleteFolderText, { color: dangerColor }]}>{t('deleteFolder')}</Text>
               </TouchableOpacity>
       </BottomSheet>
-    </View>
+    </>
   );
 }
 
@@ -944,7 +947,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
   splitRow: { flexDirection: 'row' },
-  listPane: { borderRightWidth: StyleSheet.hairlineWidth },
+  listPane: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth },
+  detailPane: { position: 'absolute', top: 0, bottom: 0, right: 0 },
   splitEmpty: { alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 40 },
   header: {
     flexDirection: 'row',

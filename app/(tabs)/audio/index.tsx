@@ -628,7 +628,9 @@ export default function AudioPlayerScreen() {
     ) : null;
 
     return (
-        <View style={[styles.container, { backgroundColor }, split && styles.splitRow]}>
+        // The list is the screen's first view so the native large title tracks it
+        // and collapses on scroll; on wide windows the second pane sits beside it
+        <>
             <Stack.Screen
                 options={{
                     title: t('audioLibrary'),
@@ -650,8 +652,8 @@ export default function AudioPlayerScreen() {
 
             <SoundMixer visible={mixerVisible} onClose={() => setMixerVisible(false)} />
 
-            <View style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}>
             <FlatList
+                style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}
                 data={[
                     ...(currentFolderId === null ? folders.map(f => ({ ...f, isFolder: true as const })) : []),
                     ...audios.filter(a => (a.folderId || null) === currentFolderId).map(a => ({ ...a, isFolder: false as const })),
@@ -702,10 +704,9 @@ export default function AudioPlayerScreen() {
                     </View>
                 }
             />
-            </View>
 
             {split ? (
-                <View style={[styles.fill, styles.sidePane, { paddingTop: headerHeight + 16, paddingBottom: insets.bottom + 24 }]}>
+                <View style={[styles.detailPane, { left: listWidth }, styles.sidePane, { paddingTop: headerHeight + 16, paddingBottom: insets.bottom + 24 }]}>
                     {currentAudio ? (
                         <View style={styles.nowPlayingPanel}>
                             <View style={[styles.artwork, { backgroundColor: accentColor + '10' }]}>
@@ -942,7 +943,7 @@ export default function AudioPlayerScreen() {
                     </View>
                 </View>
             )}
-        </View>
+        </>
     );
 }
 
@@ -950,7 +951,8 @@ const styles = StyleSheet.create({
     headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
     fill: { flex: 1 },
     splitRow: { flexDirection: 'row' },
-    listPane: { borderRightWidth: StyleSheet.hairlineWidth },
+    listPane: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth },
+    detailPane: { position: 'absolute', top: 0, bottom: 0, right: 0 },
     sidePane: { paddingHorizontal: 32, alignItems: 'center' },
     sidePlayer: { width: '100%', maxWidth: 520, borderRadius: 32, overflow: 'hidden' },
     nowPlayingPanel: { flex: 1, width: '100%', maxWidth: 520, alignItems: 'center', justifyContent: 'center', gap: 32 },

@@ -125,7 +125,8 @@ function NativeTabLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'chart.bar', selected: 'chart.bar.fill' }} />
         <NativeTabs.Trigger.Label>{t('stats')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="settings">
+      {/* A phone's tab bar holds five items: there Settings opens from Home */}
+      <NativeTabs.Trigger name="settings" hidden={Platform.OS === 'ios' && !Platform.isPad}>
         <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} />
         <NativeTabs.Trigger.Label>{t('tabSettings')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

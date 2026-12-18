@@ -10,9 +10,9 @@ import { refreshAllPinnedWidgets } from '@/utils/PinnedDeck';
 import { Deck, getDecks, getGroveEconomy, getUserStats, liveStreak, UserStats } from '@/utils/Storage';
 import { buildTodayPlan, startTodaySession, TodayPlan } from '@/utils/TodayPlan';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { CalendarCheck, ChevronRight, Layers, Leaf, Play } from 'lucide-react-native';
+import { CalendarCheck, ChevronRight, Layers, Leaf, Play, Settings } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../../components/ui/Button';
 
@@ -238,7 +238,19 @@ export default function HomeScreen() {
       <Stack.Screen
         options={{
           title: 'Sprig',
-          headerRight: () => <SprigLogo size={32} />,
+          // iPhone: Settings isn't a tab there (five tab items at most), so
+          // it opens from here; iPad shows it in the sidebar
+          headerRight: () => Platform.OS === 'ios' && !Platform.isPad ? (
+            <TouchableOpacity
+              onPress={() => router.push('/preferences')}
+              hitSlop={8}
+              accessibilityLabel={t('settings_title')}
+              accessibilityRole="button"
+              style={styles.headerButton}
+            >
+              <Settings size={22} color={textColor} strokeWidth={2} />
+            </TouchableOpacity>
+          ) : <SprigLogo size={32} />,
         }}
       />
       <Text style={[styles.greeting, { color: mutedForeground }, wide && { paddingHorizontal: 12 }]}>{t(greetingKey())}</Text>
@@ -263,6 +275,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   dashboard: { width: '100%', maxWidth: 1400, alignSelf: 'center', paddingHorizontal: 8 },
   dashRow: { flexDirection: 'row', alignItems: 'flex-start' },
   dashCol: { flex: 1 },
