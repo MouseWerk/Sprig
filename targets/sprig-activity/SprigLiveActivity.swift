@@ -67,7 +67,9 @@ private struct ProgressBar: View {
   }
 }
 
-// The plant, or a symbol where a plant would say the wrong thing.
+// The plant in a round badge, or a symbol where a plant would say the
+// wrong thing. The young plant is small in its 120-unit canvas, so the badge
+// zooms in on the lower part where it grows.
 private struct PhaseIcon: View {
   let state: State
   let stale: Bool
@@ -75,16 +77,38 @@ private struct PhaseIcon: View {
   let soil: Color
 
   var body: some View {
-    switch state.phase {
-    case "break":
-      Image(systemName: "cup.and.saucer.fill").resizable().scaledToFit().foregroundStyle(green).padding(4)
-    default:
-      PlantView(
-        progress: state.phase == "done" ? 1 : state.progress,
-        wilted: state.isWilted(stale: stale),
-        color: state.isWilted(stale: stale) ? Palette.wilted : green,
-        soil: soil)
+    ZStack {
+      Circle().fill(soil.opacity(0.55))
+      switch state.phase {
+      case "break":
+        Image(systemName: "cup.and.saucer.fill")
+          .resizable().scaledToFit().foregroundStyle(green).padding(12)
+      default:
+        PlantView(
+          progress: state.phase == "done" ? 1 : max(0.12, state.progress),
+          wilted: state.isWilted(stale: stale),
+          color: state.isWilted(stale: stale) ? Palette.wilted : green,
+          soil: soil)
+          // Zoom around the soil line so the plant fills the badge upwards
+          .scaleEffect(1.45, anchor: UnitPoint(x: 0.5, y: 0.86))
+          .offset(y: -4)
+      }
     }
+    .clipShape(Circle())
+  }
+}
+
+// Compact and minimal island: a plain symbol reads at 20 pt, a drawing doesn't.
+private struct PhaseSymbol: View {
+  let state: State
+  let stale: Bool
+  let green: Color
+
+  var body: some View {
+    let wilted = state.isWilted(stale: stale)
+    Image(systemName: state.phase == "break" ? "cup.and.saucer.fill" : wilted ? "leaf" : "leaf.fill")
+      .font(.system(size: 15, weight: .semibold))
+      .foregroundStyle(wilted ? Palette.wilted : green)
   }
 }
 
@@ -116,6 +140,7 @@ private struct LockScreenView: View {
         TimerText(state: state, stale: stale)
           .font(.system(.title, design: .rounded).weight(.semibold))
           .monospacedDigit()
+          .foregroundStyle(state.phase == "paused" ? Color.secondary : Color.primary)
           .multilineTextAlignment(.trailing)
           .frame(maxWidth: 110, alignment: .trailing)
       }
@@ -141,7 +166,8 @@ struct SprigLiveActivity: Widget {
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           PhaseIcon(state: state, stale: stale, green: green, soil: soil)
-            .frame(width: 46, height: 46)
+            .frame(width: 52, height: 52)
+            .frame(maxHeight: .infinity)
             .padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
@@ -149,7 +175,7 @@ struct SprigLiveActivity: Widget {
             .font(.system(.title2, design: .rounded).weight(.semibold))
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
-            .foregroundStyle(green)
+            .foregroundStyle(state.phase == "paused" ? Color.secondary : green)
             .frame(maxWidth: 96, maxHeight: .infinity, alignment: .trailing)
             .padding(.trailing, 4)
         }
@@ -172,12 +198,12 @@ struct SprigLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        PhaseIcon(state: state, stale: stale, green: green, soil: soil)
-          .frame(width: 24, height: 24)
+        PhaseSymbol(state: state, stale: stale, green: green)
+          .padding(.leading, 2)
       } compactTrailing: {
         Group {
           if state.phase == "paused" {
-            Image(systemName: "pause.fill")
+            Image(systemName: "pause.fill").foregroundStyle(.secondary)
           } else if state.isLive && !stale {
             TimerText(state: state, stale: stale)
           } else if state.isWilted(stale: stale) {
@@ -192,8 +218,7 @@ struct SprigLiveActivity: Widget {
         .foregroundStyle(green)
         .frame(maxWidth: 48, alignment: .trailing)
       } minimal: {
-        PhaseIcon(state: state, stale: stale, green: green, soil: soil)
-          .frame(width: 22, height: 22)
+        PhaseSymbol(state: state, stale: stale, green: green)
       }
       .keylineTint(green)
     }
