@@ -9,7 +9,7 @@ import Slider from '@react-native-community/slider';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import {
     CheckCircle2,
     ChevronRight,
@@ -18,6 +18,7 @@ import {
     FileMusic,
     Folder as FolderIcon,
     FolderInput,
+    FolderPlus,
     MoreVertical,
     Music,
     Pause,
@@ -47,7 +48,7 @@ import { Input } from '@/components/ui/Input';
 
 export default function AudioPlayerScreen() {
     const insets = useSafeAreaInsets();
-    const { width: windowWidth, windowControlsInset } = useAdaptiveLayout();
+    const { width: windowWidth } = useAdaptiveLayout();
     const columns = gridColumns(windowWidth, 190, 2);
     // The floating player stays phone-sized and centred on wide windows
     const playerInset = Math.max(16, (windowWidth - READABLE_MAX_WIDTH) / 2);
@@ -533,56 +534,26 @@ export default function AudioPlayerScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, gridColumn, { paddingTop: insets.top + 20 + windowControlsInset }]}>
-                <View style={styles.headerTitleContainer}>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
-                        <Text style={[styles.title, { color: textColor }]}>{t('audioLibrary')}</Text>
-                    </TouchableOpacity>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <TouchableOpacity
-                        style={[styles.addButton, { backgroundColor: secondaryBg }]}
-                        onPress={() => setNewFolderSheetVisible(true)}
-                        activeOpacity={0.9}
-                        accessibilityLabel={t('a11yNewFolder')}
-                        accessibilityRole="button"
-                    >
-                        <FolderIcon size={24} color={accentColor} strokeWidth={3} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.addButton, { backgroundColor: secondaryBg }]}
-                        onPress={() => setMixerVisible(true)}
-                        activeOpacity={0.9}
-                        accessibilityLabel={t('a11yOpenSoundMixer')}
-                        accessibilityRole="button"
-                    >
-                        <SlidersHorizontal size={24} color={accentColor} strokeWidth={3} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.addButton, { backgroundColor: accentColor }]}
-                        onPress={handlePickAudio}
-                        activeOpacity={0.9}
-                        accessibilityLabel={t('a11yAddAudioFile')}
-                        accessibilityRole="button"
-                    >
-                        <Plus size={24} color={accentForeground} strokeWidth={3} />
-                    </TouchableOpacity>
-                </View>
-            </View>
+            <Stack.Screen
+                options={{
+                    title: t('audioLibrary'),
+                    headerRight: () => (
+                        <View style={styles.headerButtons}>
+                            <TouchableOpacity onPress={() => setNewFolderSheetVisible(true)} hitSlop={8} accessibilityLabel={t('a11yNewFolder')} accessibilityRole="button">
+                                <FolderPlus size={22} color={textColor} strokeWidth={2} />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => setMixerVisible(true)} hitSlop={8} accessibilityLabel={t('a11yOpenSoundMixer')} accessibilityRole="button">
+                                <SlidersHorizontal size={22} color={textColor} strokeWidth={2} />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={handlePickAudio} hitSlop={8} accessibilityLabel={t('a11yAddAudioFile')} accessibilityRole="button">
+                                <Plus size={24} color={textColor} strokeWidth={2} />
+                            </TouchableOpacity>
+                        </View>
+                    ),
+                }}
+            />
 
             <SoundMixer visible={mixerVisible} onClose={() => setMixerVisible(false)} />
-
-            {currentFolderId !== null && (
-                <View style={[styles.breadcrumb, gridColumn]}>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)}>
-                        <Text style={[styles.breadcrumbText, { color: mutedForeground }]}>{t('root')}</Text>
-                    </TouchableOpacity>
-                    <ChevronRight size={14} color={mutedForeground} />
-                    <Text style={[styles.breadcrumbText, { color: textColor, fontWeight: '800' }]}>
-                        {folders.find(f => f.id === currentFolderId)?.name ?? t('folder')}
-                    </Text>
-                </View>
-            )}
 
             <FlatList
                 data={[
@@ -600,6 +571,23 @@ export default function AudioPlayerScreen() {
                 )}
                 keyExtractor={(item) => item.id}
                 numColumns={columns}
+                // Scrolls under the transparent navigation bar; the large title collapses
+                contentInsetAdjustmentBehavior="automatic"
+                ListHeaderComponent={
+                    <View>
+            {currentFolderId !== null && (
+                <View style={[styles.breadcrumb, gridColumn]}>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)}>
+                        <Text style={[styles.breadcrumbText, { color: mutedForeground }]}>{t('root')}</Text>
+                    </TouchableOpacity>
+                    <ChevronRight size={14} color={mutedForeground} />
+                    <Text style={[styles.breadcrumbText, { color: textColor, fontWeight: '800' }]}>
+                        {folders.find(f => f.id === currentFolderId)?.name ?? t('folder')}
+                    </Text>
+                </View>
+            )}
+                    </View>
+                }
                 contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: currentAudio ? 200 : insets.bottom + 24 }]}
                 initialNumToRender={8}
                 maxToRenderPerBatch={8}
@@ -932,6 +920,7 @@ export default function AudioPlayerScreen() {
 }
 
 const styles = StyleSheet.create({
+    headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
     container: {
         flex: 1,
     },

@@ -1,6 +1,7 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
 import { DeckDetailsView } from '@/app/deck-details';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -32,6 +33,9 @@ export default function DecksScreen() {
   // Wide windows: deck list on the left, the selected deck on the right.
   // Phones and narrow windows: the grid, and a tap pushes the deck screen.
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
+  // The detail pane isn't the screen's main scroll view, so it pads for the
+  // transparent navigation bar itself
+  const headerHeight = useHeaderHeight();
   // Two columns on phones, more as the window grows; in the split, what fits the list pane
   const columns = split ? gridColumns(listWidth, 170, 1, 2) : gridColumns(windowWidth, 190, 2);
   const { showToast } = useToast();
@@ -651,7 +655,7 @@ export default function DecksScreen() {
         <View style={styles.fill}>
           {shownDeckId ? (
             // key: a fresh detail pane per deck (scroll position, filters)
-            <DeckDetailsView key={shownDeckId} id={shownDeckId} embedded />
+            <DeckDetailsView key={shownDeckId} id={shownDeckId} embedded topInset={headerHeight} />
           ) : (
             <View style={[styles.fill, styles.splitEmpty]}>
               <SprigLogo size={72} />

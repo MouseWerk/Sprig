@@ -4,9 +4,9 @@ import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive
 import { useThemeColor } from '@/hooks/use-theme-color';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import * as Icons from 'lucide-react-native';
-import { ArrowUpDown, BookOpen, Check, CheckCircle2, ChevronRight, Circle, FileText, FileUp, Folder as FolderIcon, FolderInput, Library, MoreVertical, Plus, Trash2, X } from 'lucide-react-native';
+import { ArrowUpDown, BookOpen, Check, CheckCircle2, ChevronRight, Circle, FileText, FileUp, Folder as FolderIcon, FolderInput, FolderPlus, Library, MoreVertical, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -60,7 +60,7 @@ function sortItems<T extends { id: string; name: string; createdAt?: number }>(i
 export default function LibraryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, windowControlsInset } = useAdaptiveLayout();
+  const { width: windowWidth } = useAdaptiveLayout();
   // One list on phones and narrow windows, two columns of rows on wide ones
   const columns = gridColumns(windowWidth, 420, 1, 2, 40);
   const { t } = useLanguage();
@@ -442,40 +442,43 @@ export default function LibraryScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
-      <View style={gridColumn}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 + windowControlsInset }]}>
-        <View style={styles.headerTitleContainer}>
-          <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
-            <Text style={[styles.title, { color: textColor }]}>{t('library')}</Text>
-          </TouchableOpacity>
-          <View style={[styles.summaryBadge, { backgroundColor: secondaryBg }]}>
-            <Text style={[styles.subtitle, { color: mutedForeground }]}>
-              {pdfs.length} {pdfs.length === 1 ? t('doc') : t('docs')}
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: secondaryBg }]}
-            onPress={() => setNewFolderModalVisible(true)}
-            activeOpacity={0.9}
-            accessibilityLabel={t('a11yNewFolder')}
-            accessibilityRole="button"
-          >
-            <FolderIcon size={24} color={accentColor} strokeWidth={3} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: accentColor }]}
-            onPress={() => setImportModalVisible(true)}
-            accessibilityLabel={t('a11yAddPdfDocument')}
-            accessibilityRole="button"
-            activeOpacity={0.9}
-          >
-            <Plus size={24} color={primaryForeground} strokeWidth={3} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <Stack.Screen
+        options={{
+          title: t('library'),
+          headerRight: () => (
+            <View style={styles.headerButtons}>
+              <TouchableOpacity onPress={() => setNewFolderModalVisible(true)} hitSlop={8} accessibilityLabel={t('a11yNewFolder')} accessibilityRole="button">
+                <FolderPlus size={22} color={textColor} strokeWidth={2} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setImportModalVisible(true)} hitSlop={8} accessibilityLabel={t('a11yAddPdfDocument')} accessibilityRole="button">
+                <Plus size={24} color={textColor} strokeWidth={2} />
+              </TouchableOpacity>
+            </View>
+          ),
+        }}
+      />
 
+      <FlatList
+        // numColumns can't change on a mounted list: remount on resize
+        key={`cols-${columns}`}
+        numColumns={columns}
+        data={combinedData}
+        renderItem={({ item }) => (
+          <View style={columns > 1 ? { width: `${100 / columns}%`, paddingHorizontal: 6 } : undefined}>
+            {item.isFolder ? renderFolderItem(item as any) : renderDocItem(item as any)}
+          </View>
+        )}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={true}
+        showsVerticalScrollIndicator={false}
+        // Scrolls under the transparent navigation bar; the large title collapses
+        contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={
+          <View>
       {combinedData.length > 1 && (
         <View style={styles.sortRow}>
           <TouchableOpacity
@@ -514,27 +517,7 @@ export default function LibraryScreen() {
           ))}
         </View>
       )}
-      </View>
-
-      <FlatList
-        // numColumns can't change on a mounted list: remount on resize
-        key={`cols-${columns}`}
-        numColumns={columns}
-        data={combinedData}
-        renderItem={({ item }) => (
-          <View style={columns > 1 ? { width: `${100 / columns}%`, paddingHorizontal: 6 } : undefined}>
-            {item.isFolder ? renderFolderItem(item as any) : renderDocItem(item as any)}
-          </View>
-        )}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
-        initialNumToRender={10}
-        maxToRenderPerBatch={10}
-        windowSize={7}
-        removeClippedSubviews={true}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          continueDoc && continueProg ? (
+          {          continueDoc && continueProg ? (
             <TouchableOpacity
               style={[styles.continueCard, { backgroundColor: accentColor + '12', borderColor: accentColor + '30' }]}
               activeOpacity={0.8}
@@ -557,6 +540,8 @@ export default function LibraryScreen() {
               <ChevronRight size={18} color={accentColor} />
             </TouchableOpacity>
           ) : undefined
+          }
+          </View>
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
@@ -902,6 +887,7 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
   container: {
     flex: 1,
   },

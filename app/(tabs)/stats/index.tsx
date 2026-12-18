@@ -1,14 +1,14 @@
 import { ReviewHeatmap } from '@/components/ReviewHeatmap';
 import { LevelCard } from '@/components/LevelCard';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { readableColumn, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { ACHIEVEMENTS, unlockedCount } from '@/utils/Achievements';
 import { toDisplayText } from '@/utils/CardText';
 import { getLevelInfo, rankLabelKey } from '@/utils/Levels';
 import { getDecks, getHardestCards, getRecentReflections, getUserStats, HardCard, liveStreak, localDateKey, ReflectionEntry, UserStats } from '@/utils/Storage';
 import { startTodaySession, TodayDeckEntry } from '@/utils/TodayPlan';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { Award, BookOpen, Brain, ChevronRight, Clock, Database, Flame, Snowflake, TrendingUp, Zap } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -82,7 +82,6 @@ function SectionHeader({ title }: { title: string }) {
 
 export default function StatsScreen() {
     const insets = useSafeAreaInsets();
-    const { windowControlsInset } = useAdaptiveLayout();
 
     const backgroundColor = useThemeColor({}, 'background');
     const cardColor = useThemeColor({}, 'card');
@@ -168,15 +167,20 @@ export default function StatsScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 + windowControlsInset }]}>
-                <Text style={[styles.title, { color: textColor }]}>{t('stats')}</Text>
-                <View style={[styles.levelPill, { backgroundColor: accentColor + '18' }]}>
-                    <Zap size={13} color={accentColor} strokeWidth={2.5} fill={accentColor} />
-                    <Text style={[styles.levelPillText, { color: accentColor }]}>{t('statsLevel').replace('{n}', String(level.level))}</Text>
-                </View>
-            </View>
-
+            <Stack.Screen
+                options={{
+                    title: t('stats'),
+                    headerRight: () => (
+                        <View style={[styles.levelPill, { backgroundColor: accentColor + '18' }]}>
+                            <Zap size={13} color={accentColor} strokeWidth={2.5} fill={accentColor} />
+                            <Text style={[styles.levelPillText, { color: accentColor }]}>{t('statsLevel').replace('{n}', String(level.level))}</Text>
+                        </View>
+                    ),
+                }}
+            />
             <ScrollView
+                // Scrolls under the transparent navigation bar; the large title collapses
+                contentInsetAdjustmentBehavior="automatic"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[readableColumn, { paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }]}
             >

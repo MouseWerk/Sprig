@@ -90,7 +90,7 @@ export default function DeckDetailsScreen() {
  * Deck details. `embedded` renders it as the right-hand pane of the iPad
  * decks split view: no navigation-bar title of its own and no "go back".
  */
-export function DeckDetailsView({ id, embedded = false }: { id: string; embedded?: boolean }) {
+export function DeckDetailsView({ id, embedded = false, topInset = 0 }: { id: string; embedded?: boolean; topInset?: number }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { showToast } = useToast();
@@ -852,7 +852,8 @@ export function DeckDetailsView({ id, embedded = false }: { id: string; embedded
                         )}
                     </View>
                 }
-                contentContainerStyle={[styles.listContent, readableColumn, { paddingBottom: insets.bottom + 110 }]}
+                // In the iPad split it sits under the transparent navigation bar
+                contentContainerStyle={[styles.listContent, readableColumn, { paddingTop: topInset, paddingBottom: insets.bottom + 110 }]}
                 showsVerticalScrollIndicator={false}
                 initialNumToRender={8}
                 maxToRenderPerBatch={10}
