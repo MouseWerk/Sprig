@@ -64,6 +64,7 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@bacons/apple-targets": "^5.0.0",
     "@types/jest": "30.0.0",
     "@types/pako": "^2.0.4",
     "@types/papaparse": "^5.5.2",

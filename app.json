@@ -247,6 +247,8 @@
           ]
         }
       ],
+      "@bacons/apple-targets",
+      "./plugins/withLiveActivity",
       "./plugins/withoutPushEntitlement",
       "./plugins/withPodsDeploymentTarget",
       "./plugins/withSigning",

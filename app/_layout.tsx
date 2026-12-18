@@ -9,8 +9,9 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { TranslationKey } from '@/constants/translations';
 import { commitIncomingImport, DetectedIncomingFile, detectIncomingFile, discardIncomingFile, IncomingImportError, isFileUrl } from '@/utils/IncomingFile';
 import { plural } from '@/utils/AppLanguage';
-import { rearmStreakReminderOnLaunch } from '@/utils/Notifications';
-import { Stack, useRouter } from 'expo-router';
+import { listenForNotificationResponses, rearmStreakReminderOnLaunch, registerNotificationCategories } from '@/utils/Notifications';
+import { endAllLiveActivities } from '@/utils/LiveActivity';
+import { Href, Stack, useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -105,7 +106,8 @@ function useIncomingFiles() {
 }
 
 function RootLayoutNav() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const router = useRouter();
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
   // Screens only pad for top and bottom insets. The outer screen of a
@@ -121,7 +123,18 @@ function RootLayoutNav() {
 
   useEffect(() => {
     rearmStreakReminderOnLaunch().catch(() => { });
+    // No focus session survives a relaunch; clear a Live Activity a killed
+    // run may have left on the Lock Screen.
+    endAllLiveActivities().catch(() => { });
   }, []);
+
+  // Notification taps and action buttons ("Study now", "Remind me in an hour")
+  useEffect(() => listenForNotificationResponses(url => router.push(url as Href)), [router]);
+
+  // The action buttons carry localised titles
+  useEffect(() => {
+    registerNotificationCategories(language).catch(() => { });
+  }, [language]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor, paddingLeft: insetLeft, paddingRight: insetRight }}>
