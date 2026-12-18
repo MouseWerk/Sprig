@@ -103,7 +103,7 @@ interface GroveStripProps {
     decorations?: string[]; // equipped grove-wide backdrop ids, stacked bottom-up
 }
 
-export function GroveStrip({ plants, onPressPlant, large = false, decorations = [] }: GroveStripProps) {
+export function GroveStrip({ plants, onPressPlant, large: largeWanted = false, decorations = [] }: GroveStripProps) {
     const { t } = useLanguage();
     const textColor = useThemeColor({}, 'text');
     const mutedForeground = useThemeColor({}, 'mutedForeground');
@@ -112,6 +112,8 @@ export function GroveStrip({ plants, onPressPlant, large = false, decorations = 
     // On wide cards (iPad, the open foldable) the slots widen so the garden
     // spans the whole card instead of huddling on the left; plants keep their size
     const [available, setAvailable] = useState(0);
+    // Large plants only when the whole garden fits; otherwise the regular size
+    const large = largeWanted && (available === 0 || available - 16 >= plants.length * 104);
     const baseSlot = large ? 104 : 84;
     const slotWidth = plants.length > 0 ? Math.max(baseSlot, Math.min(160, (available - 16) / plants.length)) : baseSlot;
     const stripWidth = Math.max(320, plants.length * slotWidth);

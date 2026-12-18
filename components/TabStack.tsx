@@ -1,7 +1,7 @@
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { Stack } from 'expo-router';
 import React from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Keeps a tab's content clear of the iPad sidebar. When the system tab bar
@@ -16,7 +16,11 @@ function SidebarSafeArea({ children }: { children: React.ReactNode }) {
   return (
     <SafeAreaProvider style={{ flex: 1 }}>
       <SafeAreaView edges={['left', 'right']} style={{ flex: 1 }}>
-        <SafeAreaInsetsContext.Provider value={windowInsets}>{children}</SafeAreaInsetsContext.Provider>
+        {/* Inner box: absolutely placed panes (split views) measure from here,
+            inside the padding, not from the padded view's edge */}
+        <View style={{ flex: 1 }}>
+          <SafeAreaInsetsContext.Provider value={windowInsets}>{children}</SafeAreaInsetsContext.Provider>
+        </View>
       </SafeAreaView>
     </SafeAreaProvider>
   );

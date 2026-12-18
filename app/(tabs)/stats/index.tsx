@@ -104,7 +104,7 @@ export default function StatsScreen() {
             Promise.all([getUserStats(), getDecks(), getHardestCards(8), getRecentReflections(5)])
                 .then(([userStats, decks, hard, recentReflections]) => {
                     setStats(userStats);
-                    setDeckCount(decks.length);
+                    setDeckCount(decks.filter(d => d.type !== 'pdf').length); // PDFs live in the library, not among the decks
                     setHardest(hard);
                     setReflections(recentReflections);
                 })

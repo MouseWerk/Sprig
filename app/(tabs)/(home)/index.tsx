@@ -1,4 +1,5 @@
 import { GroveStrip } from '@/components/GroveStrip';
+import { ReviewHeatmap } from '@/components/ReviewHeatmap';
 import { LevelCard } from '@/components/LevelCard';
 import { SprigLogo } from '@/components/SprigLogo';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -116,7 +117,7 @@ export default function HomeScreen() {
                 </View>
                 <ChevronRight size={20} color={mutedForeground} />
               </TouchableOpacity>
-              <GroveStrip plants={plants} onPressPlant={() => router.push('/grove')} />
+              <GroveStrip plants={plants} large={wide} onPressPlant={() => router.push('/grove')} />
             </View>
           );
         }
@@ -190,6 +191,7 @@ export default function HomeScreen() {
   };
 
   const visibleSections = sectionOrder.filter(id => !sectionsHidden.includes(id));
+  const [activityWidth, setActivityWidth] = useState(0);
   const topCards = (
     <>
       {stats && <LevelCard stats={stats} displayStreak={displayStreak} />}
@@ -262,7 +264,19 @@ export default function HomeScreen() {
             {topCards}
             {visibleSections.filter(id => id !== 'grove').map(renderSection)}
           </View>
-          {visibleSections.includes('grove') && <View style={styles.dashCol}>{renderSection('grove')}</View>}
+          <View style={styles.dashCol}>
+            {visibleSections.includes('grove') && renderSection('grove')}
+            {stats && (
+              // The wide dashboard's second column also shows recent activity
+              <View
+                style={[styles.groveCard, styles.activityCard, { backgroundColor: secondaryBg }]}
+                onLayout={e => setActivityWidth(e.nativeEvent.layout.width)}
+              >
+                <Text style={[styles.rowTitle, styles.activityTitle, { color: textColor }]}>{t('statsActivity')}</Text>
+                <ReviewHeatmap data={stats.dailyReviews} weeks={Math.max(12, Math.min(52, Math.floor((activityWidth - 40) / 17)))} />
+              </View>
+            )}
+          </View>
         </View>
       ) : (
         <>
@@ -275,6 +289,8 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  activityCard: { paddingHorizontal: 16, alignItems: 'center' },
+  activityTitle: { alignSelf: 'flex-start', marginBottom: 12 },
   headerButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   dashboard: { width: '100%', maxWidth: 1400, alignSelf: 'center', paddingHorizontal: 8 },
   dashRow: { flexDirection: 'row', alignItems: 'flex-start' },
