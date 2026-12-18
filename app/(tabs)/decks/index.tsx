@@ -1,8 +1,7 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
 import { DeckDetailsView } from '@/app/deck-details';
-import { useHeaderHeight } from 'expo-router/react-navigation';
-import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
+import { gridColumn, gridColumns, useAdaptiveLayout, useNavBarHeight } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
@@ -35,7 +34,7 @@ export default function DecksScreen() {
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   // The detail pane isn't the screen's main scroll view, so it pads for the
   // transparent navigation bar itself
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useNavBarHeight();
   // Two columns on phones, more as the window grows; in the split, what fits the list pane
   const columns = split ? gridColumns(listWidth, 170, 1, 2) : gridColumns(windowWidth, 190, 2);
   const { showToast } = useToast();

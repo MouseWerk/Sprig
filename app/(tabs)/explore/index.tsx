@@ -1,6 +1,7 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
-import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
+import { PdfPreviewPane } from '@/components/PdfPreviewPane';
+import { gridColumn, gridColumns, useAdaptiveLayout, useNavBarHeight } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
@@ -60,9 +61,12 @@ function sortItems<T extends { id: string; name: string; createdAt?: number }>(i
 export default function LibraryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useAdaptiveLayout();
-  // One list on phones and narrow windows, two columns of rows on wide ones
-  const columns = gridColumns(windowWidth, 420, 1, 2, 40);
+  const { width: windowWidth, split, listWidth } = useAdaptiveLayout();
+  // Wide windows: document list left, the selected PDF readable on the right.
+  // Otherwise one list (two columns of rows on mid-size windows).
+  const columns = split ? 1 : gridColumns(windowWidth, 420, 1, 2, 40);
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const headerHeight = useNavBarHeight();
   const { t } = useLanguage();
   const { showToast } = useToast();
   const confirm = useConfirm();
@@ -342,6 +346,8 @@ export default function LibraryScreen() {
         { backgroundColor: secondaryBg },
         // Selected: a quiet ink tint plus the check icon, no frame
         selectMode && isSelected && { backgroundColor: accentColor + '1A' },
+        // Shown in the split's reading pane: the same tint
+        !selectMode && split && shownDoc?.id === item.id && { backgroundColor: accentColor + '1A' },
       ]}>
         <TouchableOpacity
           accessibilityRole="button"
@@ -349,6 +355,7 @@ export default function LibraryScreen() {
           activeOpacity={0.7}
           onPress={() => {
             if (selectMode) toggleSelected(item.id);
+            else if (split) setSelectedDocId(item.id);
             else router.push({ pathname: '/pdf-view', params: { id: item.id, uri: item.uri, name: item.name } });
           }}
           onLongPress={() => { if (!selectMode) openDocMenu(item); }}
@@ -411,6 +418,7 @@ export default function LibraryScreen() {
 
   const currentFolders = sortItems(folders.filter(f => (f.parentId || null) === currentFolderId), sortMode);
   const currentPdfs = sortItems(pdfs.filter(d => (d.folderId || null) === currentFolderId), sortMode);
+  const shownDoc = split ? (pdfs.find(d => d.id === selectedDocId) ?? currentPdfs[0] ?? null) : null;
   const combinedData = [...currentFolders.map(f => ({ ...f, isFolder: true })), ...currentPdfs.map(d => ({ ...d, isFolder: false }))];
 
   const activeSortLabel = SORT_OPTIONS.find(o => o.mode === sortMode);
@@ -441,7 +449,7 @@ export default function LibraryScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
+    <View style={[styles.container, { backgroundColor }, split && styles.splitRow]}>
       <Stack.Screen
         options={{
           title: t('library'),
@@ -458,6 +466,7 @@ export default function LibraryScreen() {
         }}
       />
 
+      <View style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}>
       <FlatList
         // numColumns can't change on a mounted list: remount on resize
         key={`cols-${columns}`}
@@ -560,6 +569,16 @@ export default function LibraryScreen() {
           </View>
         }
       />
+      </View>
+
+      {split && (shownDoc ? (
+        <PdfPreviewPane key={shownDoc.id} id={shownDoc.id} uri={shownDoc.uri} name={shownDoc.name} topInset={headerHeight} />
+      ) : (
+        <View style={[styles.fill, styles.splitEmpty]}>
+          <FileText size={48} color={mutedForeground} strokeWidth={1.5} />
+          <Text style={[styles.emptyText, { color: mutedForeground }]}>{t('pdfNoDocumentSelected')}</Text>
+        </View>
+      ))}
 
       {/* Sort Modal */}
       <BottomSheet
@@ -888,6 +907,10 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
+  fill: { flex: 1 },
+  splitRow: { flexDirection: 'row' },
+  listPane: { borderRightWidth: StyleSheet.hairlineWidth },
+  splitEmpty: { alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 40 },
   container: {
     flex: 1,
   },

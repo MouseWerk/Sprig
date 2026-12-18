@@ -584,6 +584,7 @@ const en = {
 
   // PDF Viewer
   pdfNoDocumentSelected: "No document selected",
+  pdfOpenFullScreen: "Open full screen",
   pdfShareFailed: "Failed to open document in external app",
   pdfResumedOnPage: "Resumed on page {n}",
   pdfLoadFailed: "Failed to load PDF. Try opening in an external viewer.",
@@ -1518,6 +1519,7 @@ const de: Record<keyof typeof en, string> = {
 
   // PDF Viewer
   pdfNoDocumentSelected: "Kein Dokument ausgewählt",
+  pdfOpenFullScreen: "Im Vollbild öffnen",
   pdfShareFailed: "Dokument konnte nicht in externer App geöffnet werden",
   pdfResumedOnPage: "Fortgesetzt auf Seite {n}",
   pdfLoadFailed:

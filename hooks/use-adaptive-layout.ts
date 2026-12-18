@@ -1,3 +1,5 @@
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { useContext } from 'react';
 import { Dimensions, Platform, useWindowDimensions, ViewStyle } from 'react-native';
 
 // One set of size rules for every screen, so iPad (full screen, split view,
@@ -82,4 +84,13 @@ export function useAdaptiveLayout() {
         /** Add to the top padding of a self-drawn header (see WINDOW_CONTROLS_INSET). */
         windowControlsInset: isWindowedIpad(width, height) ? WINDOW_CONTROLS_INSET : 0,
     };
+}
+
+/**
+ * Height of the screen's navigation bar, 0 outside a navigator. Panes of a
+ * split view that aren't the screen's main scroll view pad by this, since
+ * the bar is transparent and iOS only insets the main scroll view.
+ */
+export function useNavBarHeight(): number {
+    return useContext(HeaderHeightContext) ?? 0;
 }
