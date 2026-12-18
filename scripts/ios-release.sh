@@ -61,9 +61,13 @@ AUTH=(-allowProvisioningUpdates
 
 echo "==> Archiving (this takes a while)"
 rm -rf "$ARCHIVE"
+# DEVELOPMENT_TEAM for every target: the Live Activity widget target
+# (@bacons/apple-targets) only knows the team from ios.appleTeamId, which
+# stays out of the repository like every other identifier.
 xcodebuild archive \
   -workspace ios/Sprig.xcworkspace -scheme Sprig -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "${AUTH[@]}"
+  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "${AUTH[@]}" \
+  DEVELOPMENT_TEAM="$EXPO_APPLE_TEAM_ID"
 
 echo "==> Exporting .ipa"
 rm -rf "$EXPORT_DIR"

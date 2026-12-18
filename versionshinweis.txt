@@ -1,13 +1,13 @@
 <en-US>
 - Made for iPad: split views for decks, library and audio, a dashboard home, and settings in two columns; works in Split View, Stage Manager and resizable windows, in every orientation
-- New iOS navigation: the system tab bar (a sidebar on iPad), large titles and native search
+- New iOS navigation: the system tab bar (a sidebar on iPad), large titles and native search; on iPhone, Settings now opens from the gear on Home
 - Focus sessions in the Dynamic Island and on the Lock Screen
 - Smarter reminders: "Study now" and "Remind me in an hour" right from the notification
 - Fits foldables, inner and outer screen, and follows opening and closing live
 </en-US>
 <de-DE>
 - Fürs iPad gemacht: geteilte Ansichten für Decks, Bibliothek und Audio, eine Übersicht als Start und Einstellungen in zwei Spalten; läuft in Split View, Stage Manager und frei skalierbaren Fenstern, in jeder Ausrichtung
-- Neue iOS-Navigation: die System-Tableiste (auf dem iPad eine Seitenleiste), große Titel und native Suche
+- Neue iOS-Navigation: die System-Tableiste (auf dem iPad eine Seitenleiste), große Titel und native Suche; auf dem iPhone öffnest du die Einstellungen jetzt über das Zahnrad auf Start
 - Fokus-Sitzungen in der Dynamic Island und auf dem Sperrbildschirm
 - Klügere Erinnerungen: „Jetzt lernen“ und „In einer Stunde erinnern“ direkt in der Mitteilung
 - Passt auf faltbare Geräte, inneren und äußeren Bildschirm, auch beim Auf- und Zuklappen
