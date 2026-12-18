@@ -338,13 +338,14 @@ export function SoundMixer({ visible, onClose }: SoundMixerProps) {
     return (
         <Modal visible={mounted} animationType="none" transparent onRequestClose={onClose}>
             <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
-                <TouchableOpacity accessibilityRole="button" style={styles.dismiss} activeOpacity={1} onPress={onClose} />
+                {/* Tap-outside area; VoiceOver users close with the labelled X */}
+                <TouchableOpacity accessible={false} style={styles.dismiss} activeOpacity={1} onPress={onClose} />
                 <Animated.View style={[styles.sheet, { backgroundColor, paddingBottom: Math.max(insets.bottom, 20), transform: [{ translateY: sheetTranslateY }] }]}>
                     <View style={styles.header}>
                         <View>
                             <Text style={[styles.title, { color: textColor }]}>{t('soundMixerTitle')}</Text>
                             <Text style={[styles.subtitle, { color: mutedForeground }]}>
-                                {activeCount > 0 ? `${activeCount} playing` : 'Blend ambient sounds to focus'}
+                                {activeCount > 0 ? t('soundMixerPlaying').replace('{n}', String(activeCount)) : t('soundMixerHint')}
                             </Text>
                         </View>
                         <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel={t('a11yCloseSoundMixer')} accessibilityRole="button">
@@ -433,6 +434,10 @@ const styles = StyleSheet.create({
         borderTopRightRadius: 32,
         padding: 24,
         maxHeight: '86%',
+        // Phone-width and centred on iPad and open foldables
+        width: '100%',
+        maxWidth: 600,
+        alignSelf: 'center',
     },
     header: {
         flexDirection: 'row',

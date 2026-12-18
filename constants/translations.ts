@@ -745,6 +745,8 @@ const en = {
   soundThunder: "Thunder",
   soundCouldNotPlay: "Couldn't play {name}. Try again.",
   soundMixerTitle: "Sound Mixer",
+  soundMixerPlaying: "{n} playing",
+  soundMixerHint: "Blend ambient sounds to focus",
   soundStopAll: "Stop All",
 
   // Root layout
@@ -1667,6 +1669,8 @@ const de: Record<keyof typeof en, string> = {
   soundCouldNotPlay:
     "{name} konnte nicht abgespielt werden. Versuch es erneut.",
   soundMixerTitle: "Klang-Mixer",
+  soundMixerPlaying: "{n} aktiv",
+  soundMixerHint: "Mische Umgebungsklänge zum Konzentrieren",
   soundStopAll: "Alle stoppen",
 
   // Root layout
