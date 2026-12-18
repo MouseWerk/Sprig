@@ -58,6 +58,8 @@ jest.mock('expo-blur', () => ({ BlurView: ({ children }: { children?: React.Reac
 jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-router', () => ({
     useFocusEffect: (cb: () => void) => { jest.requireActual('react').useEffect(cb, [cb]); },
+    // The screen sets its native navigation bar; nothing to render in tests
+    Stack: { Screen: () => null },
 }));
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
