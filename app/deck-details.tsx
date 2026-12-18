@@ -80,8 +80,17 @@ function WordSplitter({ text, isFront, fontSize = 24, textColor, highlightColor,
     );
 }
 
+// Route screen: /deck-details?id=… (phones, narrow windows, deep links)
 export default function DeckDetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
+    return <DeckDetailsView id={id} />;
+}
+
+/**
+ * Deck details. `embedded` renders it as the right-hand pane of the iPad
+ * decks split view: no navigation-bar title of its own and no "go back".
+ */
+export function DeckDetailsView({ id, embedded = false }: { id: string; embedded?: boolean }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { showToast } = useToast();
@@ -398,7 +407,7 @@ export default function DeckDetailsScreen() {
         return (
             <View style={[styles.container, { backgroundColor }]}>
                 {/* Simplified placeholder for faster visual feedback */}
-                <Stack.Screen options={{ title: t('loading'), headerShadowVisible: false, headerStyle: { backgroundColor } }} />
+                {!embedded && <Stack.Screen options={{ title: t('loading'), headerShadowVisible: false, headerStyle: { backgroundColor } }} />}
                 <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
                     <ActivityIndicator size="large" color={accentColor} />
                     <Text style={{ marginTop: 12, fontSize: 13, color: mutedForeground, fontWeight: '600' }}>{t('deckDetailsPreparingCards')}</Text>
@@ -412,7 +421,7 @@ export default function DeckDetailsScreen() {
             <View style={[styles.container, { backgroundColor, padding: 24 }]}>
                 <FileWarning size={48} color={dangerColor} />
                 <Text style={[styles.errorText, { color: textColor }]}>{t(error ?? 'deckDetailsSomethingWrong')}</Text>
-                <Button title={t('swipeGoBack')} onPress={() => router.back()} />
+                {!embedded && <Button title={t('swipeGoBack')} onPress={() => router.back()} />}
             </View>
         );
     }
@@ -439,12 +448,12 @@ export default function DeckDetailsScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <Stack.Screen options={{
+            {!embedded && <Stack.Screen options={{
                 title: deck.name,
                 headerShadowVisible: false,
                 headerStyle: { backgroundColor },
                 headerTintColor: textColor,
-            }} />
+            }} />}
 
             <FlatList
                 data={visibleCards}

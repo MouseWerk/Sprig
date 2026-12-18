@@ -9,12 +9,12 @@ import { getPrefsSync, subscribePrefs } from '@/utils/Preferences';
 import { refreshAllPinnedWidgets } from '@/utils/PinnedDeck';
 import { Deck, getDecks, getGroveEconomy, getUserStats, liveStreak, UserStats } from '@/utils/Storage';
 import { buildTodayPlan, startTodaySession, TodayPlan } from '@/utils/TodayPlan';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { CalendarCheck, ChevronRight, Layers, Leaf, Play } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../../components/ui/Button';
+import { Button } from '../../../components/ui/Button';
 
 function greetingKey(): 'greetingLateNight' | 'greetingMorning' | 'greetingAfternoon' | 'greetingEvening' {
   const h = new Date().getHours();
@@ -27,7 +27,7 @@ function greetingKey(): 'greetingLateNight' | 'greetingMorning' | 'greetingAfter
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { windowControlsInset } = useAdaptiveLayout();
+  const { split: wide } = useAdaptiveLayout();
   const { t } = useLanguage();
 
   const backgroundColor = useThemeColor({}, 'background');
@@ -94,53 +94,8 @@ export default function HomeScreen() {
 
   const totalDue = plants.reduce((sum, p) => sum + p.dueCards, 0);
 
-  return (
-    <ScrollView
-      style={[styles.container, { backgroundColor }]}
-      contentContainerStyle={[readableColumn, { paddingBottom: insets.bottom + 32 }]}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={[styles.header, { paddingTop: insets.top + 20 + windowControlsInset }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.greeting, { color: mutedForeground }]}>{t(greetingKey())}</Text>
-          <Text style={[styles.title, { color: textColor }]}>Sprig</Text>
-        </View>
-        <SprigLogo size={46} />
-      </View>
-
-      {stats && <LevelCard stats={stats} displayStreak={displayStreak} />}
-
-      {todayPlan && todayPlan.totalCards > 0 && (
-        <TouchableOpacity
-          style={[styles.rowCard, { backgroundColor: secondaryBg }]}
-          onPress={handleStartToday}
-          activeOpacity={0.85}
-          accessibilityLabel={t('a11yStartToday').replace('{n}', String(todayPlan.totalCards))}
-          accessibilityRole="button"
-        >
-          <View style={[styles.rowIcon, { backgroundColor: accentColor + '15' }]}>
-            <CalendarCheck size={22} color={accentColor} strokeWidth={2.5} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.rowTitle, { color: textColor }]}>
-              {t('homeTodayTitle').replace('{n}', String(todayPlan.totalCards))}
-            </Text>
-            <Text style={[styles.rowSub, { color: mutedForeground }]} numberOfLines={1}>
-              {[
-                todayPlan.dueCount > 0 ? t('homeDueCount').replace('{n}', String(todayPlan.dueCount)) : null,
-                todayPlan.examCount > 0 ? t('homeExamPrepCount').replace('{n}', String(todayPlan.examCount)) : null,
-                todayPlan.trickyCount > 0 ? t('homeTrickyCount').replace('{n}', String(todayPlan.trickyCount)) : null,
-              ].filter(Boolean).join(' · ') || t('homeReadyWhenYouAre')}
-              {todayPlan.entries.length > 1 ? t('homeDecksSuffix').replace('{n}', String(todayPlan.entries.length)) : ''}
-            </Text>
-          </View>
-          <View style={[styles.goButton, { backgroundColor: accentColor }]}>
-            <Play size={16} color={primaryForeground} fill={primaryForeground} />
-          </View>
-        </TouchableOpacity>
-      )}
-
-      {sectionOrder.filter(id => !sectionsHidden.includes(id)).map(id => {
+  // A section of the home screen, in the order the user picked in Settings
+  const renderSection = (id: (typeof sectionOrder)[number]) => {
         if (id === 'grove') {
           return plants.length === 0 ? null : (
             <View key="grove" style={[styles.groveCard, { backgroundColor: secondaryBg }]}>
@@ -232,12 +187,85 @@ export default function HomeScreen() {
             )}
           </View>
         );
-      })}
+  };
+
+  const visibleSections = sectionOrder.filter(id => !sectionsHidden.includes(id));
+  const topCards = (
+    <>
+      {stats && <LevelCard stats={stats} displayStreak={displayStreak} />}
+
+      {todayPlan && todayPlan.totalCards > 0 && (
+        <TouchableOpacity
+          style={[styles.rowCard, { backgroundColor: secondaryBg }]}
+          onPress={handleStartToday}
+          activeOpacity={0.85}
+          accessibilityLabel={t('a11yStartToday').replace('{n}', String(todayPlan.totalCards))}
+          accessibilityRole="button"
+        >
+          <View style={[styles.rowIcon, { backgroundColor: accentColor + '15' }]}>
+            <CalendarCheck size={22} color={accentColor} strokeWidth={2.5} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>
+              {t('homeTodayTitle').replace('{n}', String(todayPlan.totalCards))}
+            </Text>
+            <Text style={[styles.rowSub, { color: mutedForeground }]} numberOfLines={1}>
+              {[
+                todayPlan.dueCount > 0 ? t('homeDueCount').replace('{n}', String(todayPlan.dueCount)) : null,
+                todayPlan.examCount > 0 ? t('homeExamPrepCount').replace('{n}', String(todayPlan.examCount)) : null,
+                todayPlan.trickyCount > 0 ? t('homeTrickyCount').replace('{n}', String(todayPlan.trickyCount)) : null,
+              ].filter(Boolean).join(' · ') || t('homeReadyWhenYouAre')}
+              {todayPlan.entries.length > 1 ? t('homeDecksSuffix').replace('{n}', String(todayPlan.entries.length)) : ''}
+            </Text>
+          </View>
+          <View style={[styles.goButton, { backgroundColor: accentColor }]}>
+            <Play size={16} color={primaryForeground} fill={primaryForeground} />
+          </View>
+        </TouchableOpacity>
+      )}
+
+    </>
+  );
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor }]}
+      // Scrolls under the transparent navigation bar; the large title collapses
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[wide ? styles.dashboard : readableColumn, { paddingBottom: insets.bottom + 32 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <Stack.Screen
+        options={{
+          title: 'Sprig',
+          headerRight: () => <SprigLogo size={32} />,
+        }}
+      />
+      <Text style={[styles.greeting, { color: mutedForeground }]}>{t(greetingKey())}</Text>
+      {wide ? (
+        // iPad and the open foldable: a two-column dashboard over the full
+        // width: progress, today and shortcuts on the left, the Grove on the right
+        <View style={styles.dashRow}>
+          <View style={styles.dashCol}>
+            {topCards}
+            {visibleSections.filter(id => id !== 'grove').map(renderSection)}
+          </View>
+          {visibleSections.includes('grove') && <View style={styles.dashCol}>{renderSection('grove')}</View>}
+        </View>
+      ) : (
+        <>
+          {topCards}
+          {visibleSections.map(renderSection)}
+        </>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  dashboard: { width: '100%', maxWidth: 1400, alignSelf: 'center', paddingHorizontal: 8 },
+  dashRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  dashCol: { flex: 1 },
   container: {
     flex: 1,
   },
@@ -248,9 +276,10 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   greeting: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
+    fontSize: 15,
+    fontWeight: '600',
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
   title: {
     fontSize: 32,

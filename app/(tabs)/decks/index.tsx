@@ -1,35 +1,39 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
+import { DeckDetailsView } from '@/app/deck-details';
 import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Icons from 'lucide-react-native';
-import { CalendarDays, ChevronRight, ClipboardPaste, FileUp, Folder as FolderIcon, MoreVertical, Package, Plus, Search, Trash2, X } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, ClipboardPaste, FileUp, Folder as FolderIcon, FolderPlus, MoreVertical, Package, Plus, Search, Trash2, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FolderCard } from '../../components/FolderCard';
-import { IconPicker } from '../../components/IconPicker';
-import { BottomSheet } from '../../components/ui/BottomSheet';
-import { SprigLogo } from '../../components/SprigLogo';
-import { Button } from '../../components/ui/Button';
-import { useConfirm } from '../../components/ui/ConfirmDialog';
-import { Input } from '../../components/ui/Input';
-import { useToast } from '../../components/ui/Toast';
+import { FolderCard } from '../../../components/FolderCard';
+import { IconPicker } from '../../../components/IconPicker';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
+import { SprigLogo } from '../../../components/SprigLogo';
+import { Button } from '../../../components/ui/Button';
+import { useConfirm } from '../../../components/ui/ConfirmDialog';
+import { Input } from '../../../components/ui/Input';
+import { useToast } from '../../../components/ui/Toast';
 import * as FileSystem from 'expo-file-system/legacy';
-import { importApkg } from '../../utils/AnkiImport';
-import { plural } from '../../utils/AppLanguage';
-import { parseFlashcardsText } from '../../utils/CsvParser';
-import { importSprigDeck, isSprigFileName } from '../../utils/SprigDeck';
-import { countDueCards, createEmptyDeck, Deck, deleteDeck, getCachedData, deleteFolder, Folder, getDecks, getExamPlan, getFolders, importCsvToDeck, saveFolder, updateDeck, updateFolder } from '../../utils/Storage';
+import { importApkg } from '../../../utils/AnkiImport';
+import { plural } from '../../../utils/AppLanguage';
+import { parseFlashcardsText } from '../../../utils/CsvParser';
+import { importSprigDeck, isSprigFileName } from '../../../utils/SprigDeck';
+import { countDueCards, createEmptyDeck, Deck, deleteDeck, getCachedData, deleteFolder, Folder, getDecks, getExamPlan, getFolders, importCsvToDeck, saveFolder, updateDeck, updateFolder } from '../../../utils/Storage';
 
 export default function DecksScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, windowControlsInset } = useAdaptiveLayout();
-  // Two columns on phones, more as the window grows (iPad, open foldable)
-  const columns = gridColumns(windowWidth, 190, 2);
+  const { width: windowWidth, split, listWidth } = useAdaptiveLayout();
+  // Wide windows: deck list on the left, the selected deck on the right.
+  // Phones and narrow windows: the grid, and a tap pushes the deck screen.
+  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
+  // Two columns on phones, more as the window grows; in the split, what fits the list pane
+  const columns = split ? gridColumns(listWidth, 170, 1, 2) : gridColumns(windowWidth, 190, 2);
   const { showToast } = useToast();
   const confirm = useConfirm();
   const { t } = useLanguage();
@@ -84,6 +88,7 @@ export default function DecksScreen() {
   const mutedForeground = useThemeColor({}, 'mutedForeground');
   const secondaryBg = useThemeColor({}, 'secondary');
   const accentColor = useThemeColor({}, 'primary');
+  const borderColor = useThemeColor({}, 'border');
   const primaryForeground = useThemeColor({}, 'primaryForeground');
   const successColor = useThemeColor({}, 'success');
   const warningColor = useThemeColor({}, 'warning');
@@ -394,9 +399,11 @@ export default function DecksScreen() {
 
     return (
       <TouchableOpacity
-        style={[styles.deckCard, { backgroundColor: secondaryBg }]}
+        // Selected in the split: a quiet ink tint, no frame (design rules)
+        style={[styles.deckCard, { backgroundColor: split && item.id === shownDeckId ? accentColor + '1F' : secondaryBg }]}
         activeOpacity={0.8}
-        onPress={() => router.push({ pathname: '/deck-details', params: { id: item.id } })}
+        accessibilityState={split ? { selected: item.id === shownDeckId } : undefined}
+        onPress={() => split ? setSelectedDeckId(item.id) : router.push({ pathname: '/deck-details', params: { id: item.id } })}
         onLongPress={() => handleEditDeck(item)}
         accessibilityRole="button"
         accessibilityLabel={[item.name, plural(t, totalCount, 'cardsCountOne', 'deckDetailsCardsCount'), dueCount > 0 ? t('homeDueCount').replace('{n}', String(dueCount)) : null].filter(Boolean).join(', ')}
@@ -500,6 +507,10 @@ export default function DecksScreen() {
   const currentDecks = searching
     ? decks.filter(d => d.name.toLowerCase().includes(query))
     : decks.filter(d => (d.folderId || null) === currentFolderId);
+  // In the split, show the tapped deck, else the first one in view
+  const shownDeckId = split
+    ? (selectedDeckId && decks.some(d => d.id === selectedDeckId) ? selectedDeckId : currentDecks[0]?.id ?? null)
+    : null;
   const combinedData = [...currentFolders.map(f => ({ ...f, isFolder: true })), ...currentDecks.map(d => ({ ...d, isFolder: false }))];
 
   const folderPath = [];
@@ -513,36 +524,47 @@ export default function DecksScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
-      <View style={gridColumn}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 + windowControlsInset }]}>
-        <View style={styles.headerTitleContainer}>
-          <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
-            <Text style={[styles.title, { color: textColor }]}>{t('myDecks')}</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: secondaryBg }]}
-            onPress={() => setNewFolderModalVisible(true)}
-            activeOpacity={0.9}
-            accessibilityLabel={t('a11yNewFolder')}
-            accessibilityRole="button"
-          >
-            <FolderIcon size={24} color={accentColor} strokeWidth={3} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: accentColor }]}
-            onPress={() => setImportModalVisible(true)}
-            activeOpacity={0.9}
-            accessibilityLabel={t('a11yCreateNewDeck')}
-            accessibilityRole="button"
-          >
-            <Plus size={24} color={primaryForeground} strokeWidth={3} />
-          </TouchableOpacity>
-        </View>
-      </View>
+    <View style={[styles.container, { backgroundColor }, split && styles.splitRow]}>
+      <View style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}>
+      <Stack.Screen
+        options={{
+          title: t('myDecks'),
+          // Native search field in the navigation bar on iOS; Android keeps
+          // the search bar in the content below
+          headerSearchBarOptions: Platform.OS === 'ios' ? {
+            placeholder: t('decksSearchPlaceholder'),
+            onChangeText: e => setSearchQuery(e.nativeEvent.text),
+            onCancelButtonPress: () => setSearchQuery(''),
+            hideWhenScrolling: false,
+          } : undefined,
+          headerRight: () => (
+            <View style={styles.headerButtons}>
+              <TouchableOpacity onPress={() => setNewFolderModalVisible(true)} hitSlop={8} accessibilityLabel={t('a11yNewFolder')} accessibilityRole="button">
+                <FolderPlus size={22} color={textColor} strokeWidth={2} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setImportModalVisible(true)} hitSlop={8} accessibilityLabel={t('a11yCreateNewDeck')} accessibilityRole="button">
+                <Plus size={24} color={textColor} strokeWidth={2} />
+              </TouchableOpacity>
+            </View>
+          ),
+        }}
+      />
 
+      <FlatList
+        // numColumns can't change on a mounted list; remount when the
+        // window gets wider or narrower (rotation, split view, foldable)
+        key={`cols-${columns}`}
+        data={combinedData}
+        renderItem={({ item }) => (
+          <View style={{ width: `${100 / columns}%` }}>
+            {item.isFolder ? renderFolderItem(item as any) : renderDeckItem(item as any)}
+          </View>
+        )}
+        keyExtractor={(item) => item.id}
+        numColumns={columns}
+        ListHeaderComponent={
+          <View>
+      {Platform.OS !== 'ios' && (
       <View style={[styles.searchBar, { backgroundColor: secondaryBg }]}>
         <Search size={18} color={mutedForeground} />
         <TextInput
@@ -560,6 +582,7 @@ export default function DecksScreen() {
           </TouchableOpacity>
         )}
       </View>
+      )}
 
       {!searching && folderPath.length > 0 && (
         <View style={styles.breadcrumb}>
@@ -583,20 +606,10 @@ export default function DecksScreen() {
           ))}
         </View>
       )}
-      </View>
-
-      <FlatList
-        // numColumns can't change on a mounted list; remount when the
-        // window gets wider or narrower (rotation, split view, foldable)
-        key={`cols-${columns}`}
-        data={combinedData}
-        renderItem={({ item }) => (
-          <View style={{ width: `${100 / columns}%` }}>
-            {item.isFolder ? renderFolderItem(item as any) : renderDeckItem(item as any)}
           </View>
-        )}
-        keyExtractor={(item) => item.id}
-        numColumns={columns}
+        }
+        // Scrolls under the transparent navigation bar; the large title collapses
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
@@ -632,6 +645,21 @@ export default function DecksScreen() {
           )
         }
       />
+      </View>
+
+      {split && (
+        <View style={styles.fill}>
+          {shownDeckId ? (
+            // key: a fresh detail pane per deck (scroll position, filters)
+            <DeckDetailsView key={shownDeckId} id={shownDeckId} embedded />
+          ) : (
+            <View style={[styles.fill, styles.splitEmpty]}>
+              <SprigLogo size={72} />
+              <Text style={[styles.emptyText, { color: mutedForeground }]}>{t('decksImportCsvText')}</Text>
+            </View>
+          )}
+        </View>
+      )}
 
       {/* New Folder Modal */}
       <BottomSheet
@@ -910,6 +938,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  fill: { flex: 1 },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
+  splitRow: { flexDirection: 'row' },
+  listPane: { borderRightWidth: StyleSheet.hairlineWidth },
+  splitEmpty: { alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 40 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

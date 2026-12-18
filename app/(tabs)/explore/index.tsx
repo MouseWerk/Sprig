@@ -10,16 +10,16 @@ import { ArrowUpDown, BookOpen, Check, CheckCircle2, ChevronRight, Circle, FileT
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FolderCard } from '../../components/FolderCard';
-import { IconPicker } from '../../components/IconPicker';
-import { BottomSheet } from '../../components/ui/BottomSheet';
-import { Button } from '../../components/ui/Button';
-import { useConfirm } from '../../components/ui/ConfirmDialog';
-import { Input } from '../../components/ui/Input';
-import { useToast } from '../../components/ui/Toast';
-import { Deck, deleteDeck, deleteFolder, Folder, getAllPdfProgress, getDecks, getFolders, PdfProgress, saveDeck, saveFolder, updateDeck, updateFolder } from '../../utils/Storage';
-import { migrateKey } from '../../utils/StorageMigration';
-import { subscribeWebServerSaves } from '../../utils/WebServer';
+import { FolderCard } from '../../../components/FolderCard';
+import { IconPicker } from '../../../components/IconPicker';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
+import { Button } from '../../../components/ui/Button';
+import { useConfirm } from '../../../components/ui/ConfirmDialog';
+import { Input } from '../../../components/ui/Input';
+import { useToast } from '../../../components/ui/Toast';
+import { Deck, deleteDeck, deleteFolder, Folder, getAllPdfProgress, getDecks, getFolders, PdfProgress, saveDeck, saveFolder, updateDeck, updateFolder } from '../../../utils/Storage';
+import { migrateKey } from '../../../utils/StorageMigration';
+import { subscribeWebServerSaves } from '../../../utils/WebServer';
 
 type SortMode = 'nameAsc' | 'nameDesc' | 'newest' | 'oldest';
 

@@ -28,6 +28,18 @@ export function isWindowedIpad(width: number, height: number): boolean {
     return width < screen.width - 1 || height < screen.height - 1;
 }
 
+/**
+ * From this window width on, list screens become a split view: the list on
+ * the left, the selected item on the right (iPad full screen and wide
+ * windows, the open foldable). Narrower windows push a detail screen.
+ */
+export const SPLIT_BREAKPOINT = 800;
+
+/** Width of the list pane in a split view. */
+export function splitListWidth(windowWidth: number): number {
+    return Math.round(Math.min(440, Math.max(320, windowWidth * 0.4)));
+}
+
 /** Content column that stops at the readable width and stays centred. */
 export const readableColumn: ViewStyle = { width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' };
 /** Same for grids. */
@@ -59,6 +71,10 @@ export function useAdaptiveLayout() {
         fontScale,
         /** Window is wide enough for two panes or a sidebar. */
         wide: width >= WIDE_BREAKPOINT,
+        /** List screens show list and detail side by side. */
+        split: width >= SPLIT_BREAKPOINT,
+        /** Width of the list pane when `split`. */
+        listWidth: splitListWidth(width),
         /** Window is wider than tall (iPad landscape, an open foldable on its side). */
         landscape: width > height,
         /** Width the content actually gets inside a readable column. */
