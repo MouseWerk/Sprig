@@ -1,4 +1,5 @@
 import { useLanguage } from '@/contexts/LanguageContext';
+import { READABLE_MAX_WIDTH } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { FlashcardData, parseFlashcardsCsv } from '@/utils/CsvParser';
 import { getCachedData, setCachedData, updateCardInDeck, updateUserStats } from '@/utils/Storage';
@@ -328,6 +329,9 @@ const styles = StyleSheet.create({
     page: {
         padding: 16,
         paddingTop: 12,
+        width: '100%',
+        maxWidth: READABLE_MAX_WIDTH,
+        alignSelf: 'center',
     },
     card: {
         flex: 1,

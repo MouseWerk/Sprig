@@ -1,6 +1,7 @@
 import { useToast } from '@/components/ui/Toast';
 import { TranslationKey } from '@/constants/translations';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { FlashcardData, parseFlashcardsCsv } from '@/utils/CsvParser';
 import { ConfusionPair, countDueCards, Deck, StudyDirection, addCardToDeck, deleteCardFromDeck, getCachedData, getConfusionPairs, getDecks, importCsvToDeck, localDateKey, resetDeckProgress, setCachedData, updateCardInDeck, updateDeckExamDate, updateDeckProgress, updateDeckStudyDirection } from '@/utils/Storage';
@@ -842,7 +843,7 @@ export default function DeckDetailsScreen() {
                         )}
                     </View>
                 }
-                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
+                contentContainerStyle={[styles.listContent, readableColumn, { paddingBottom: insets.bottom + 110 }]}
                 showsVerticalScrollIndicator={false}
                 initialNumToRender={8}
                 maxToRenderPerBatch={10}

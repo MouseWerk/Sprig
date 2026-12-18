@@ -1,5 +1,6 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
+import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
@@ -59,6 +60,9 @@ function sortItems<T extends { id: string; name: string; createdAt?: number }>(i
 export default function LibraryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useAdaptiveLayout();
+  // One list on phones and narrow windows, two columns of rows on wide ones
+  const columns = gridColumns(windowWidth, 420, 1, 2, 40);
   const { t } = useLanguage();
   const { showToast } = useToast();
   const confirm = useConfirm();
@@ -438,6 +442,7 @@ export default function LibraryScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
+      <View style={gridColumn}>
       <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
         <View style={styles.headerTitleContainer}>
           <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
@@ -509,12 +514,20 @@ export default function LibraryScreen() {
           ))}
         </View>
       )}
+      </View>
 
       <FlatList
+        // numColumns can't change on a mounted list: remount on resize
+        key={`cols-${columns}`}
+        numColumns={columns}
         data={combinedData}
-        renderItem={({ item }) => item.isFolder ? renderFolderItem(item as any) : renderDocItem(item as any)}
+        renderItem={({ item }) => (
+          <View style={columns > 1 ? { width: `${100 / columns}%`, paddingHorizontal: 6 } : undefined}>
+            {item.isFolder ? renderFolderItem(item as any) : renderDocItem(item as any)}
+          </View>
+        )}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={7}

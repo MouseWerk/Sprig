@@ -1,6 +1,7 @@
 import { ReviewHeatmap } from '@/components/ReviewHeatmap';
 import { LevelCard } from '@/components/LevelCard';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { ACHIEVEMENTS, unlockedCount } from '@/utils/Achievements';
 import { toDisplayText } from '@/utils/CardText';
@@ -166,7 +167,7 @@ export default function StatsScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+            <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 }]}>
                 <Text style={[styles.title, { color: textColor }]}>{t('stats')}</Text>
                 <View style={[styles.levelPill, { backgroundColor: accentColor + '18' }]}>
                     <Zap size={13} color={accentColor} strokeWidth={2.5} fill={accentColor} />
@@ -176,7 +177,7 @@ export default function StatsScreen() {
 
             <ScrollView
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}
+                contentContainerStyle={[readableColumn, { paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }]}
             >
                 {stats && <LevelCard stats={stats} displayStreak={displayStreak} />}
 

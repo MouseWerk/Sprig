@@ -121,7 +121,10 @@ function RootLayoutNav() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* Status bar is view-controller based (react-native-screens), so each
           screen sets it — follow the in-app theme, which can differ from the system's. */}
-      <Stack screenOptions={{ statusBarStyle: theme === 'dark' ? 'light' : 'dark' }}>
+      {/* contentStyle: the scene behind every screen takes the theme color, so
+          the margins beside a centred column (iPad, open foldable) and the
+          gap during a resize never show white in dark mode. */}
+      <Stack screenOptions={{ statusBarStyle: theme === 'dark' ? 'light' : 'dark', contentStyle: { backgroundColor } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="study" options={{ headerShown: false }} />
         <Stack.Screen name="swipe" options={{

@@ -73,7 +73,7 @@ export function BottomSheet({ visible, onClose, sheetStyle, children }: BottomSh
             >
                 <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
                     <TouchableOpacity accessible={false} style={styles.dismiss} activeOpacity={1} onPress={onClose} />
-                    <Animated.View style={[sheetStyle, { transform: [{ translateY: sheetTranslateY }] }]}>
+                    <Animated.View style={[sheetStyle, styles.sheetWidth, { transform: [{ translateY: sheetTranslateY }] }]}>
                         {children}
                     </Animated.View>
                 </Animated.View>
@@ -90,5 +90,12 @@ const styles = StyleSheet.create({
     },
     dismiss: {
         flex: 1,
+    },
+    // Phone-width sheet, centred, on iPad and open foldables: a form that
+    // spans a 13-inch screen edge to edge is hard to read and reach
+    sheetWidth: {
+        width: '100%',
+        maxWidth: 600,
+        alignSelf: 'center',
     },
 });

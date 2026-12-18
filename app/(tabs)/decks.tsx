@@ -1,5 +1,6 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
+import { gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
@@ -26,6 +27,9 @@ import { countDueCards, createEmptyDeck, Deck, deleteDeck, getCachedData, delete
 export default function DecksScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useAdaptiveLayout();
+  // Two columns on phones, more as the window grows (iPad, open foldable)
+  const columns = gridColumns(windowWidth, 190, 2);
   const { showToast } = useToast();
   const confirm = useConfirm();
   const { t } = useLanguage();
@@ -510,6 +514,7 @@ export default function DecksScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
+      <View style={gridColumn}>
       <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
         <View style={styles.headerTitleContainer}>
           <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
@@ -578,13 +583,21 @@ export default function DecksScreen() {
           ))}
         </View>
       )}
+      </View>
 
       <FlatList
+        // numColumns can't change on a mounted list; remount when the
+        // window gets wider or narrower (rotation, split view, foldable)
+        key={`cols-${columns}`}
         data={combinedData}
-        renderItem={({ item }) => item.isFolder ? renderFolderItem(item as any) : renderDeckItem(item as any)}
+        renderItem={({ item }) => (
+          <View style={{ width: `${100 / columns}%` }}>
+            {item.isFolder ? renderFolderItem(item as any) : renderDeckItem(item as any)}
+          </View>
+        )}
         keyExtractor={(item) => item.id}
-        numColumns={2}
-        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+        numColumns={columns}
+        contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
         maxToRenderPerBatch={8}

@@ -1,4 +1,5 @@
 import { useLanguage } from '@/contexts/LanguageContext';
+import { READABLE_MAX_WIDTH } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import * as Haptics from '@/utils/AppHaptics';
 import { FlashcardData, parseFlashcardsCsv } from '@/utils/CsvParser';
@@ -328,11 +329,13 @@ export default function TypeScreen() {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     center: { alignItems: 'center', justifyContent: 'center' },
-    progressWrap: { paddingHorizontal: 20, paddingTop: 12, gap: 8 },
+    // Question, answers and buttons keep a readable width on iPad and open
+    // foldables instead of spanning the whole screen
+    progressWrap: { paddingHorizontal: 20, paddingTop: 12, gap: 8, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
     progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 4 },
     progressText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
-    scroll: { padding: 20, gap: 14 },
+    scroll: { padding: 20, gap: 14, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
     questionCard: { borderRadius: 22, padding: 22, borderWidth: 1.5 },
     qLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
     qLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
@@ -349,7 +352,7 @@ const styles = StyleSheet.create({
     answerLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 1 },
     overrideLink: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
     overrideText: { fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
-    footer: { paddingHorizontal: 20, paddingTop: 8 },
+    footer: { paddingHorizontal: 20, paddingTop: 8, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
     trophyWrap: { width: 110, height: 110, borderRadius: 55, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
     resultScore: { fontSize: 44, fontWeight: '900', letterSpacing: -1 },
     resultPct: { fontSize: 20, fontWeight: '800', marginTop: 4, marginBottom: 12 },

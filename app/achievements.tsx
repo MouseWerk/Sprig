@@ -1,4 +1,5 @@
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { getUserStats, UserStats } from '@/utils/Storage';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -95,7 +96,7 @@ export default function AchievementsScreen() {
 
             <ScrollView
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }}
+                contentContainerStyle={[readableColumn, { padding: 20, paddingBottom: insets.bottom + 40 }]}
             >
                 <View style={[styles.summary, { backgroundColor: secondaryBg }]}>
                     <View style={styles.summaryTop}>

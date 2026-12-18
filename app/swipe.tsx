@@ -973,6 +973,8 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         padding: 32,
         width: '100%',
+        maxWidth: 560,
+        alignSelf: 'center',
     },
     trophyContainer: {
         marginBottom: 20,

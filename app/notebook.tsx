@@ -1,5 +1,6 @@
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { READABLE_MAX_WIDTH } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { Deck, getDecks, updateDeckNotes } from '@/utils/Storage';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -183,6 +184,10 @@ const styles = StyleSheet.create({
         flex: 1,
         paddingHorizontal: 20,
         paddingTop: 16,
+        // Notes stay a readable column on iPad and open foldables
+        width: '100%',
+        maxWidth: READABLE_MAX_WIDTH,
+        alignSelf: 'center',
     },
     centered: {
         alignItems: 'center',

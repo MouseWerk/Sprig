@@ -2,6 +2,7 @@ import { GroveStrip } from '@/components/GroveStrip';
 import { LevelCard } from '@/components/LevelCard';
 import { SprigLogo } from '@/components/SprigLogo';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { buildGrovePlants, GrovePlant, pendingDew } from '@/utils/Grove';
 import { getPrefsSync, subscribePrefs } from '@/utils/Preferences';
@@ -95,7 +96,7 @@ export default function HomeScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor }]}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+      contentContainerStyle={[readableColumn, { paddingBottom: insets.bottom + 32 }]}
       showsVerticalScrollIndicator={false}
     >
       <View style={[styles.header, { paddingTop: insets.top + 20 }]}>

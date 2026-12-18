@@ -2,6 +2,7 @@ import { useCustomTheme } from '@/components/ThemeProvider';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { replayOnboarding } from '@/components/Onboarding';
 import { SprigLogo } from '@/components/SprigLogo';
@@ -327,16 +328,16 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+      <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 }]}>
         <Text style={[styles.title, { color: textColor }]}>{t('settings_title')}</Text>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
+        contentContainerStyle={[readableColumn, {
           paddingHorizontal: 20,
           paddingBottom: insets.bottom + 40,
-        }}
+        }]}
       >
         <View style={styles.brandHeader}>
           <SprigLogo size={56} />

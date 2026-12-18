@@ -1,6 +1,7 @@
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
+import { gridColumn, gridColumns, READABLE_MAX_WIDTH, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { AudioFile, deleteAudioFile, deleteFolder, Folder, getAudioFiles, getFolders, saveAudioFile, saveFolder, setAudioPosition, updateAudioFile, updateFolder } from '@/utils/Storage';
 import { subscribeWebServerSaves } from '@/utils/WebServer';
@@ -46,6 +47,10 @@ import { Input } from '@/components/ui/Input';
 
 export default function AudioPlayerScreen() {
     const insets = useSafeAreaInsets();
+    const { width: windowWidth } = useAdaptiveLayout();
+    const columns = gridColumns(windowWidth, 190, 2);
+    // The floating player stays phone-sized and centred on wide windows
+    const playerInset = Math.max(16, (windowWidth - READABLE_MAX_WIDTH) / 2);
     const { showToast } = useToast();
     const confirm = useConfirm();
     const { t } = useLanguage();
@@ -528,7 +533,7 @@ export default function AudioPlayerScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+            <View style={[styles.header, gridColumn, { paddingTop: insets.top + 20 }]}>
                 <View style={styles.headerTitleContainer}>
                     <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
                         <Text style={[styles.title, { color: textColor }]}>{t('audioLibrary')}</Text>
@@ -568,7 +573,7 @@ export default function AudioPlayerScreen() {
             <SoundMixer visible={mixerVisible} onClose={() => setMixerVisible(false)} />
 
             {currentFolderId !== null && (
-                <View style={styles.breadcrumb}>
+                <View style={[styles.breadcrumb, gridColumn]}>
                     <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)}>
                         <Text style={[styles.breadcrumbText, { color: mutedForeground }]}>{t('root')}</Text>
                     </TouchableOpacity>
@@ -584,12 +589,18 @@ export default function AudioPlayerScreen() {
                     ...(currentFolderId === null ? folders.map(f => ({ ...f, isFolder: true as const })) : []),
                     ...audios.filter(a => (a.folderId || null) === currentFolderId).map(a => ({ ...a, isFolder: false as const })),
                 ]}
-                renderItem={({ item }) => item.isFolder
-                    ? renderFolderItem(item as unknown as Folder)
-                    : renderAudioItem({ item: item as unknown as AudioFile })}
+                // numColumns can't change on a mounted list: remount on resize
+                key={`cols-${columns}`}
+                renderItem={({ item }) => (
+                    <View style={{ width: `${100 / columns}%` }}>
+                        {item.isFolder
+                            ? renderFolderItem(item as unknown as Folder)
+                            : renderAudioItem({ item: item as unknown as AudioFile })}
+                    </View>
+                )}
                 keyExtractor={(item) => item.id}
-                numColumns={2}
-                contentContainerStyle={[styles.listContent, { paddingBottom: currentAudio ? 200 : insets.bottom + 24 }]}
+                numColumns={columns}
+                contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: currentAudio ? 200 : insets.bottom + 24 }]}
                 initialNumToRender={8}
                 maxToRenderPerBatch={8}
                 windowSize={7}
@@ -609,7 +620,7 @@ export default function AudioPlayerScreen() {
             />
 
             {currentAudio && (
-                <View style={[styles.floatingPlayer, { bottom: insets.bottom + 10 }]}>
+                <View style={[styles.floatingPlayer, { bottom: insets.bottom + 10, left: playerInset, right: playerInset }]}>
                     <BlurView intensity={80} tint={backgroundColor === '#ffffff' ? 'light' : 'dark'} style={styles.playerBlur}>
                         <View style={[styles.playerInner, { backgroundColor: cardColor + 'F2' }]}>
                             <View style={styles.playerTitleRow}>
