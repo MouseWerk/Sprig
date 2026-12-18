@@ -241,7 +241,7 @@ export default function HomeScreen() {
           headerRight: () => <SprigLogo size={32} />,
         }}
       />
-      <Text style={[styles.greeting, { color: mutedForeground }]}>{t(greetingKey())}</Text>
+      <Text style={[styles.greeting, { color: mutedForeground }, wide && { paddingHorizontal: 12 }]}>{t(greetingKey())}</Text>
       {wide ? (
         // iPad and the open foldable: a two-column dashboard over the full
         // width: progress, today and shortcuts on the left, the Grove on the right

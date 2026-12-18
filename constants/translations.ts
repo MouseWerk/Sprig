@@ -133,6 +133,7 @@ const en = {
   playing: "Playing",
   audioTrack: "Audio Track",
   audioEmptyText: "Upload audio notes or lessons to listen while you learn",
+  audioPickTrack: "Choose a track to play it here",
   audioName: "Audio Name",
   audioNamePlaceholder: "e.g. Biology Lecture 3",
   audioEditTitle: "Edit Audio",
@@ -1064,6 +1065,7 @@ const de: Record<keyof typeof en, string> = {
   audioTrack: "Audiospur",
   audioEmptyText:
     "Lade Audionotizen oder Vorlesungen hoch, um sie beim Lernen zu hören",
+  audioPickTrack: "Wähle eine Aufnahme, um sie hier abzuspielen",
   audioName: "Audioname",
   audioNamePlaceholder: "z. B. Biologie-Vorlesung 3",
   audioEditTitle: "Audio bearbeiten",

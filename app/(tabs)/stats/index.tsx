@@ -1,7 +1,7 @@
 import { ReviewHeatmap } from '@/components/ReviewHeatmap';
 import { LevelCard } from '@/components/LevelCard';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { readableColumn } from '@/hooks/use-adaptive-layout';
+import { readableColumn, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { ACHIEVEMENTS, unlockedCount } from '@/utils/Achievements';
 import { toDisplayText } from '@/utils/CardText';
@@ -165,27 +165,20 @@ export default function StatsScreen() {
     const level = getLevelInfo(stats?.totalXp ?? 0);
     const unlocked = stats ? unlockedCount(stats) : 0;
 
-    return (
-        <View style={[styles.container, { backgroundColor }]}>
-            <Stack.Screen
-                options={{
-                    title: t('stats'),
-                    headerRight: () => (
-                        <View style={[styles.levelPill, { backgroundColor: accentColor + '18' }]}>
-                            <Zap size={13} color={accentColor} strokeWidth={2.5} fill={accentColor} />
-                            <Text style={[styles.levelPillText, { color: accentColor }]}>{t('statsLevel').replace('{n}', String(level.level))}</Text>
-                        </View>
-                    ),
-                }}
-            />
-            <ScrollView
-                // Scrolls under the transparent navigation bar; the large title collapses
-                contentInsetAdjustmentBehavior="automatic"
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={[readableColumn, { paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }]}
-            >
+    const { wide } = useAdaptiveLayout();
+    // Weeks of the activity calendar that fit its card (17 on phones), measured
+    // so an open iPad sidebar or a narrow window is accounted for
+    const [heatmapCardWidth, setHeatmapCardWidth] = useState(0);
+    const heatmapWeeks = Math.max(17, Math.min(52, Math.floor((heatmapCardWidth - 40) / 17)));
+    // Blocks of the screen: one column on phones, a two-column dashboard on
+    // iPad and the open foldable (progress on the left, cards and totals on the right)
+    const levelBlock = (
+        <>
                 {stats && <LevelCard stats={stats} displayStreak={displayStreak} />}
-
+        </>
+    );
+    const weekBlock = (
+        <>
                 {recap.thisWeek > 0 && (
                     <>
                         <SectionHeader title={t('statsThisWeek')} />
@@ -210,12 +203,18 @@ export default function StatsScreen() {
                         </View>
                     </>
                 )}
-
+        </>
+    );
+    const activityBlock = (
+        <>
                 <SectionHeader title={t('statsActivity')} />
-                <View style={[styles.heatmapCard, { backgroundColor: cardColor }]}>
-                    <ReviewHeatmap data={stats?.dailyReviews} />
+                <View style={[styles.heatmapCard, { backgroundColor: cardColor }]} onLayout={e => setHeatmapCardWidth(e.nativeEvent.layout.width)}>
+                    <ReviewHeatmap data={stats?.dailyReviews} weeks={heatmapWeeks} />
                 </View>
-
+        </>
+    );
+    const hardestBlock = (
+        <>
                 {hardest.length > 0 && (
                     <>
                         <View style={styles.hardHeaderRow}>
@@ -243,7 +242,10 @@ export default function StatsScreen() {
                         </View>
                     </>
                 )}
-
+        </>
+    );
+    const reflectionsBlock = (
+        <>
                 {reflections.length > 0 && (
                     <>
                         <SectionHeader title={t('statsReflectionsTitle')} />
@@ -265,7 +267,10 @@ export default function StatsScreen() {
                         </View>
                     </>
                 )}
-
+        </>
+    );
+    const lifetimeBlock = (
+        <>
                 <SectionHeader title={t('statsLifetime')} />
                 <View style={styles.group}>
                     <StatRow icon={Zap} label={t('statsLevelLabel')} value={t('statsLvlRank').replace('{n}', String(level.level)).replace('{rank}', t(rankLabelKey(level.rank)))} />
@@ -277,7 +282,10 @@ export default function StatsScreen() {
                     <StatRow icon={Snowflake} label={t('statsStreakFreezes')} value={`${stats?.streakFreezes ?? 0}`} />
                     <StatRow icon={Database} label={t('decks')} value={`${deckCount}`} />
                 </View>
-
+        </>
+    );
+    const achievementsBlock = (
+        <>
                 <SectionHeader title={t('statsAchievementsTitle')} />
                 <View style={styles.group}>
                     <StatRow
@@ -287,12 +295,47 @@ export default function StatsScreen() {
                         onPress={() => router.push('/achievements')}
                     />
                 </View>
+        </>
+    );
+    return (
+        <>
+            <Stack.Screen
+                options={{
+                    title: t('stats'),
+                    headerRight: () => (
+                        <View style={[styles.levelPill, { backgroundColor: accentColor + '18' }]}>
+                            <Zap size={13} color={accentColor} strokeWidth={2.5} fill={accentColor} />
+                            <Text style={[styles.levelPillText, { color: accentColor }]}>{t('statsLevel').replace('{n}', String(level.level))}</Text>
+                        </View>
+                    ),
+                }}
+            />
+            <ScrollView
+                // The scroll view is the screen's first view so the native large
+                // title tracks it and collapses into the bar
+                style={[styles.container, { backgroundColor }]}
+                // Scrolls under the transparent navigation bar; the large title collapses
+                contentInsetAdjustmentBehavior="automatic"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={[wide ? styles.dashboard : readableColumn, { paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }]}
+            >
+                {wide ? (
+                    <View style={styles.dashRow}>
+                        <View style={styles.dashCol}>{levelBlock}{weekBlock}{activityBlock}{achievementsBlock}</View>
+                        <View style={styles.dashCol}>{hardestBlock}{reflectionsBlock}{lifetimeBlock}</View>
+                    </View>
+                ) : (
+                    <>{levelBlock}{weekBlock}{activityBlock}{hardestBlock}{reflectionsBlock}{lifetimeBlock}{achievementsBlock}</>
+                )}
             </ScrollView>
-        </View>
+        </>
     );
 }
 
 const styles = StyleSheet.create({
+    dashboard: { width: '100%', maxWidth: 1240, alignSelf: 'center' },
+    dashRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
+    dashCol: { flex: 1, minWidth: 0 },
     container: {
         flex: 1,
     },

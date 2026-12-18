@@ -328,11 +328,14 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
+    <>
       <Stack.Screen options={{ title: t('settings_title') }} />
 
 
       <ScrollView
+        // The scroll view is the screen's first view so the native large title
+        // tracks it and collapses into the bar
+        style={[styles.container, { backgroundColor }]}
         // Scrolls under the transparent navigation bar; the large title collapses
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -672,7 +675,7 @@ export default function SettingsScreen() {
           <SprigLogo size={20} />
         </View>
       </ScrollView>
-    </View>
+    </>
   );
 }
 

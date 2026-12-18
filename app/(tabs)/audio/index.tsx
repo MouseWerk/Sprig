@@ -705,11 +705,20 @@ export default function AudioPlayerScreen() {
             </View>
 
             {split ? (
-                <View style={[styles.fill, styles.sidePane, { paddingTop: headerHeight + 16 }]}>
-                    {playerView ?? (
+                <View style={[styles.fill, styles.sidePane, { paddingTop: headerHeight + 16, paddingBottom: insets.bottom + 24 }]}>
+                    {currentAudio ? (
+                        <View style={styles.nowPlayingPanel}>
+                            <View style={[styles.artwork, { backgroundColor: accentColor + '10' }]}>
+                                <Music size={88} color={accentColor} strokeWidth={1.5} />
+                            </View>
+                            {playerView}
+                        </View>
+                    ) : (
                         <View style={styles.sideEmpty}>
                             <Music size={48} color={mutedForeground} strokeWidth={1.5} />
-                            <Text style={[styles.emptyText, { color: mutedForeground }]}>{t('audioEmptyText')}</Text>
+                            <Text style={[styles.emptyText, { color: mutedForeground }]}>
+                                {t(audios.length > 0 ? 'audioPickTrack' : 'audioEmptyText')}
+                            </Text>
                         </View>
                     )}
                 </View>
@@ -944,6 +953,8 @@ const styles = StyleSheet.create({
     listPane: { borderRightWidth: StyleSheet.hairlineWidth },
     sidePane: { paddingHorizontal: 32, alignItems: 'center' },
     sidePlayer: { width: '100%', maxWidth: 520, borderRadius: 32, overflow: 'hidden' },
+    nowPlayingPanel: { flex: 1, width: '100%', maxWidth: 520, alignItems: 'center', justifyContent: 'center', gap: 32 },
+    artwork: { width: 260, height: 260, borderRadius: 48, alignItems: 'center', justifyContent: 'center' },
     sideEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 24 },
     container: {
         flex: 1,

@@ -379,7 +379,7 @@ export default function LibraryScreen() {
             isSelected
               ? <CheckCircle2 size={22} color={accentColor} strokeWidth={2.5} />
               : <Circle size={22} color={mutedForeground} strokeWidth={2} />
-          ) : (
+          ) : split ? null : (
             <ChevronRight size={18} color={mutedForeground} />
           )}
         </TouchableOpacity>
@@ -393,14 +393,15 @@ export default function LibraryScreen() {
             >
               <MoreVertical size={18} color={mutedForeground} />
             </TouchableOpacity>
-            <TouchableOpacity
+            {/* The narrow split list keeps delete in the ⋯ menu */}
+            {!split && <TouchableOpacity
               style={styles.deleteButton}
               onPress={() => handleDelete(item.id, item.name)}
               accessibilityLabel={t('a11yDeleteItem').replace('{name}', item.name)}
               accessibilityRole="button"
             >
               <Trash2 size={18} color={dangerColor} />
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </>
         )}
       </View>
@@ -1040,7 +1041,6 @@ const styles = StyleSheet.create({
   },
   sortRow: {
     flexDirection: 'row',
-    paddingHorizontal: 24,
     paddingBottom: 12,
   },
   sortButton: {
