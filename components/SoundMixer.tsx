@@ -337,7 +337,8 @@ export function SoundMixer({ visible, onClose }: SoundMixerProps) {
 
     return (
         <Modal visible={mounted} animationType="none" transparent onRequestClose={onClose}>
-            <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+            {/* Own native window: keep clear of a side sensor column (foldable outer screen) */}
+            <Animated.View style={[styles.overlay, { opacity: overlayOpacity, paddingLeft: insets.left, paddingRight: insets.right }]}>
                 {/* Tap-outside area; VoiceOver users close with the labelled X */}
                 <TouchableOpacity accessible={false} style={styles.dismiss} activeOpacity={1} onPress={onClose} />
                 <Animated.View style={[styles.sheet, { backgroundColor, paddingBottom: Math.max(insets.bottom, 20), transform: [{ translateY: sheetTranslateY }] }]}>

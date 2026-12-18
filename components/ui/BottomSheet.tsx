@@ -1,5 +1,6 @@
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import React, { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, StyleProp, StyleSheet, TouchableOpacity, ViewStyle } from 'react-native';
 
 // Shared bottom-sheet with the SoundMixer's animation: the backdrop fades in
@@ -27,6 +28,9 @@ export function BottomSheet({ visible, onClose, sheetStyle, children }: BottomSh
     const [overlayOpacity] = useState(() => new Animated.Value(0));
     const [sheetTranslateY] = useState(() => new Animated.Value(CLOSED_TRANSLATE_Y));
     const reducedMotion = useReducedMotion();
+    // A Modal is its own native window, outside the root's side padding: keep
+    // the sheet clear of a side sensor column (foldable outer screen)
+    const { left: insetLeft, right: insetRight } = useSafeAreaInsets();
 
     // Mount as soon as the sheet opens, and with reduced motion unmount as
     // soon as it closes (adjusting state while rendering, not in the effect)
@@ -71,7 +75,7 @@ export function BottomSheet({ visible, onClose, sheetStyle, children }: BottomSh
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 style={{ flex: 1 }}
             >
-                <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+                <Animated.View style={[styles.overlay, { opacity: overlayOpacity, paddingLeft: insetLeft, paddingRight: insetRight }]}>
                     <TouchableOpacity accessible={false} style={styles.dismiss} activeOpacity={1} onPress={onClose} />
                     <Animated.View style={[sheetStyle, styles.sheetWidth, { transform: [{ translateY: sheetTranslateY }] }]}>
                         {children}

@@ -14,6 +14,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // "Open with Sprig": files launched from other apps arrive as the app's
 // launch URL (cold start) or a url event (already running). expo-router
@@ -107,6 +108,11 @@ function RootLayoutNav() {
   const { t } = useLanguage();
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
+  // Screens only pad for top and bottom insets. The outer screen of a
+  // foldable (iPhone Duo) has its camera and status icons in a column on the
+  // right edge and reports it as a right inset (84 pt), so the side insets are
+  // applied once here for every screen. They are 0 on other iPhones and iPads.
+  const { left: insetLeft, right: insetRight } = useSafeAreaInsets();
   const { pending, handleCancel, handleConfirm } = useIncomingFiles();
   const backTitle = t('layoutBack');
   // Follow the app's own theme (it can differ from the system's), so the clock
@@ -118,7 +124,7 @@ function RootLayoutNav() {
   }, []);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor, paddingLeft: insetLeft, paddingRight: insetRight }}>
       {/* Status bar is view-controller based (react-native-screens), so each
           screen sets it — follow the in-app theme, which can differ from the system's. */}
       {/* contentStyle: the scene behind every screen takes the theme color, so
