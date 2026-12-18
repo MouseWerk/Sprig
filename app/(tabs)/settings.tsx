@@ -2,7 +2,7 @@ import { useCustomTheme } from '@/components/ThemeProvider';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { readableColumn } from '@/hooks/use-adaptive-layout';
+import { readableColumn, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { replayOnboarding } from '@/components/Onboarding';
 import { SprigLogo } from '@/components/SprigLogo';
@@ -80,6 +80,7 @@ function SectionHeader({ title }: { title: string }) {
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const { windowControlsInset } = useAdaptiveLayout();
 
   // UI Colors
   const backgroundColor = useThemeColor({}, 'background');
@@ -328,7 +329,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
-      <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 }]}>
+      <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 + windowControlsInset }]}>
         <Text style={[styles.title, { color: textColor }]}>{t('settings_title')}</Text>
       </View>
 

@@ -1,4 +1,5 @@
 import { useLanguage } from '@/contexts/LanguageContext';
+import { READABLE_MAX_WIDTH } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { Tabs } from 'expo-router';
 import { BarChart3, Home, Layers, Library, Music, Settings } from 'lucide-react-native';
@@ -12,7 +13,11 @@ export default function TabLayout() {
   const backgroundColor = useThemeColor({}, 'background');
   const borderColor = useThemeColor({}, 'border');
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  // iPad and open foldables use the phone's tab bar: icon above label, the six
+  // items grouped in the centre column instead of spread over the whole width
+  // with the labels beside the icons.
+  const tabInset = Math.max(8, (width - READABLE_MAX_WIDTH) / 2);
   const { t } = useLanguage();
   // The labels grow with the system font size; a fixed bar height clipped
   // them at large text settings. 14 is the label line at 100 %.
@@ -31,8 +36,9 @@ export default function TabLayout() {
           height: 50 + labelHeight + insets.bottom,
           paddingBottom: insets.bottom + 8, // Proper bottom padding for modern devices
           paddingTop: 12,
-          paddingHorizontal: 8,
+          paddingHorizontal: tabInset,
         },
+        tabBarLabelPosition: 'below-icon',
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',

@@ -2,7 +2,7 @@ import { GroveStrip } from '@/components/GroveStrip';
 import { LevelCard } from '@/components/LevelCard';
 import { SprigLogo } from '@/components/SprigLogo';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { readableColumn } from '@/hooks/use-adaptive-layout';
+import { readableColumn, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { buildGrovePlants, GrovePlant, pendingDew } from '@/utils/Grove';
 import { getPrefsSync, subscribePrefs } from '@/utils/Preferences';
@@ -27,6 +27,7 @@ function greetingKey(): 'greetingLateNight' | 'greetingMorning' | 'greetingAfter
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { windowControlsInset } = useAdaptiveLayout();
   const { t } = useLanguage();
 
   const backgroundColor = useThemeColor({}, 'background');
@@ -99,7 +100,7 @@ export default function HomeScreen() {
       contentContainerStyle={[readableColumn, { paddingBottom: insets.bottom + 32 }]}
       showsVerticalScrollIndicator={false}
     >
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 20 + windowControlsInset }]}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.greeting, { color: mutedForeground }]}>{t(greetingKey())}</Text>
           <Text style={[styles.title, { color: textColor }]}>Sprig</Text>
@@ -303,6 +304,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyContainer: {
+    // Phone-width empty state: a full-width button on an iPad looks like a banner
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     alignItems: 'center',
     paddingHorizontal: 40,
     paddingTop: 32,

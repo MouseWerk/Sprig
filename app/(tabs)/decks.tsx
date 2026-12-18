@@ -27,7 +27,7 @@ import { countDueCards, createEmptyDeck, Deck, deleteDeck, getCachedData, delete
 export default function DecksScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useAdaptiveLayout();
+  const { width: windowWidth, windowControlsInset } = useAdaptiveLayout();
   // Two columns on phones, more as the window grows (iPad, open foldable)
   const columns = gridColumns(windowWidth, 190, 2);
   const { showToast } = useToast();
@@ -515,7 +515,7 @@ export default function DecksScreen() {
   return (
     <View style={[styles.container, { backgroundColor }]}>
       <View style={gridColumn}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 20 + windowControlsInset }]}>
         <View style={styles.headerTitleContainer}>
           <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
             <Text style={[styles.title, { color: textColor }]}>{t('myDecks')}</Text>
@@ -1081,6 +1081,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   emptyContainer: {
+    // Phone-width empty state: a full-width button on an iPad looks like a banner
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',

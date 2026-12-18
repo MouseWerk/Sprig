@@ -60,7 +60,7 @@ function sortItems<T extends { id: string; name: string; createdAt?: number }>(i
 export default function LibraryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useAdaptiveLayout();
+  const { width: windowWidth, windowControlsInset } = useAdaptiveLayout();
   // One list on phones and narrow windows, two columns of rows on wide ones
   const columns = gridColumns(windowWidth, 420, 1, 2, 40);
   const { t } = useLanguage();
@@ -443,7 +443,7 @@ export default function LibraryScreen() {
   return (
     <View style={[styles.container, { backgroundColor }]}>
       <View style={gridColumn}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 20 + windowControlsInset }]}>
         <View style={styles.headerTitleContainer}>
           <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
             <Text style={[styles.title, { color: textColor }]}>{t('library')}</Text>
@@ -1071,6 +1071,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   emptyContainer: {
+    // Phone-width empty state: a full-width button on an iPad looks like a banner
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',

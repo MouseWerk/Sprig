@@ -47,7 +47,7 @@ import { Input } from '@/components/ui/Input';
 
 export default function AudioPlayerScreen() {
     const insets = useSafeAreaInsets();
-    const { width: windowWidth } = useAdaptiveLayout();
+    const { width: windowWidth, windowControlsInset } = useAdaptiveLayout();
     const columns = gridColumns(windowWidth, 190, 2);
     // The floating player stays phone-sized and centred on wide windows
     const playerInset = Math.max(16, (windowWidth - READABLE_MAX_WIDTH) / 2);
@@ -533,7 +533,7 @@ export default function AudioPlayerScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, gridColumn, { paddingTop: insets.top + 20 }]}>
+            <View style={[styles.header, gridColumn, { paddingTop: insets.top + 20 + windowControlsInset }]}>
                 <View style={styles.headerTitleContainer}>
                     <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
                         <Text style={[styles.title, { color: textColor }]}>{t('audioLibrary')}</Text>
@@ -1152,6 +1152,10 @@ const styles = StyleSheet.create({
         letterSpacing: 0.5,
     },
     emptyContainer: {
+        // Phone-width empty state: a full-width button on an iPad looks like a banner
+        width: '100%',
+        maxWidth: 480,
+        alignSelf: 'center',
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',

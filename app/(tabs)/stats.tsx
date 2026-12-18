@@ -1,7 +1,7 @@
 import { ReviewHeatmap } from '@/components/ReviewHeatmap';
 import { LevelCard } from '@/components/LevelCard';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { readableColumn } from '@/hooks/use-adaptive-layout';
+import { readableColumn, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { ACHIEVEMENTS, unlockedCount } from '@/utils/Achievements';
 import { toDisplayText } from '@/utils/CardText';
@@ -82,6 +82,7 @@ function SectionHeader({ title }: { title: string }) {
 
 export default function StatsScreen() {
     const insets = useSafeAreaInsets();
+    const { windowControlsInset } = useAdaptiveLayout();
 
     const backgroundColor = useThemeColor({}, 'background');
     const cardColor = useThemeColor({}, 'card');
@@ -167,7 +168,7 @@ export default function StatsScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 }]}>
+            <View style={[styles.header, readableColumn, { paddingTop: insets.top + 20 + windowControlsInset }]}>
                 <Text style={[styles.title, { color: textColor }]}>{t('stats')}</Text>
                 <View style={[styles.levelPill, { backgroundColor: accentColor + '18' }]}>
                     <Zap size={13} color={accentColor} strokeWidth={2.5} fill={accentColor} />

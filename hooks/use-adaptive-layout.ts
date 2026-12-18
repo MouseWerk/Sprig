@@ -1,4 +1,4 @@
-import { useWindowDimensions, ViewStyle } from 'react-native';
+import { Dimensions, Platform, useWindowDimensions, ViewStyle } from 'react-native';
 
 // One set of size rules for every screen, so iPad (full screen, split view,
 // Stage Manager windows) and both screens of a foldable get layouts made for
@@ -13,6 +13,20 @@ export const READABLE_MAX_WIDTH = 720;
 export const GRID_MAX_WIDTH = 1120;
 /** From this window width on, screens may show two panes side by side. */
 export const WIDE_BREAKPOINT = 700;
+/**
+ * Extra top space for screens that draw their own header, when the app runs
+ * in a resizable iPad window: the window controls (the three dots) sit in the
+ * top-left corner and the safe-area inset doesn't cover them. Native stack
+ * headers make room on their own.
+ */
+export const WINDOW_CONTROLS_INSET = 22;
+
+/** True when an iPad app runs in a window smaller than the screen. */
+export function isWindowedIpad(width: number, height: number): boolean {
+    if (Platform.OS !== 'ios' || !Platform.isPad) return false;
+    const screen = Dimensions.get('screen');
+    return width < screen.width - 1 || height < screen.height - 1;
+}
 
 /** Content column that stops at the readable width and stays centred. */
 export const readableColumn: ViewStyle = { width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' };
@@ -49,5 +63,7 @@ export function useAdaptiveLayout() {
         landscape: width > height,
         /** Width the content actually gets inside a readable column. */
         readableWidth: Math.min(width, READABLE_MAX_WIDTH),
+        /** Add to the top padding of a self-drawn header (see WINDOW_CONTROLS_INSET). */
+        windowControlsInset: isWindowedIpad(width, height) ? WINDOW_CONTROLS_INSET : 0,
     };
 }
