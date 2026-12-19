@@ -4,6 +4,7 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { GRID_MAX_WIDTH, gridColumn, gridColumns, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import {
     buildGrovePlants, canHarvest, collectDew, detectStageUps, dewRatePerHour,
@@ -40,6 +41,10 @@ function formatOneDecimal(n: number, language: string): string {
 export default function GroveScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    const { width: windowWidth } = useAdaptiveLayout();
+    const columns = gridColumns(windowWidth, 170, 2);
+    // Same width for every pot, also in a half-filled last row (12 = row gap)
+    const plantWidth = (Math.min(windowWidth, GRID_MAX_WIDTH) - 32 - 12 * (columns - 1)) / columns;
     const { showToast } = useToast();
     const { t, language } = useLanguage();
     const dec = (n: number) => formatOneDecimal(n, language);
@@ -219,7 +224,7 @@ export default function GroveScreen() {
 
     const renderPlant = ({ item }: { item: GrovePlant }) => (
         <TouchableOpacity
-            style={[styles.plantCard, { backgroundColor: secondaryBg }]}
+            style={[styles.plantCard, { backgroundColor: secondaryBg, maxWidth: plantWidth }]}
             activeOpacity={0.85}
             onPress={() => setSelected(item)}
             accessibilityRole="button"
@@ -298,9 +303,11 @@ export default function GroveScreen() {
                 data={plants}
                 renderItem={renderPlant}
                 keyExtractor={item => item.deckId}
-                numColumns={2}
+                // numColumns can't change on a mounted list: remount on resize
+                key={`cols-${columns}`}
+                numColumns={columns}
                 columnWrapperStyle={styles.row}
-                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+                contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
                 showsVerticalScrollIndicator={false}
                 ListHeaderComponent={
                     plants.length > 0 ? (

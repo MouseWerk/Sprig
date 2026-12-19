@@ -61,11 +61,14 @@ export const FlashcardSwipe: React.FC<FlashcardSwipeProps> = ({
     const frontTitle = frontLabel ?? t('swipeQuestion');
     const backTitle = backLabel ?? t('swipeAnswer');
     const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
-    const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.25;
-    const SWIPE_THRESHOLD_Y = SCREEN_HEIGHT * 0.15;
-
-    const cardWidth = SCREEN_WIDTH * 0.85;
+    // A phone-sized card on wide windows (iPad, open foldable): 85 % of an
+    // iPad screen is a wall of white with one line of text in it.
+    const cardWidth = Math.min(SCREEN_WIDTH * 0.85, 560);
     const cardHeight = Math.min(SCREEN_HEIGHT * 0.6, 500);
+    // Thresholds follow the card, not the window, so a swipe on an iPad is as
+    // short as on a phone
+    const SWIPE_THRESHOLD = Math.min(SCREEN_WIDTH * 0.25, cardWidth * 0.3);
+    const SWIPE_THRESHOLD_Y = Math.min(SCREEN_HEIGHT * 0.15, 140);
 
     const [isFlipped, setIsFlipped] = useState(false);
     const reducedMotion = useReducedMotion();

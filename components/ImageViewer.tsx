@@ -40,7 +40,7 @@ export function ImageViewerHost() {
                         />
                     )}
                     <TouchableOpacity
-                        style={[styles.closeBtn, { top: insets.top + 14 }]}
+                        style={[styles.closeBtn, { top: insets.top + 14, right: insets.right + 20 }]}
                         onPress={close}
                         hitSlop={10}
                         accessibilityLabel={t('a11yCloseImagePreview')}

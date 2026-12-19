@@ -1,6 +1,7 @@
 import { useToast } from '@/components/ui/Toast';
 import { TranslationKey } from '@/constants/translations';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { FlashcardData, parseFlashcardsCsv } from '@/utils/CsvParser';
 import { ConfusionPair, countDueCards, Deck, StudyDirection, addCardToDeck, deleteCardFromDeck, getCachedData, getConfusionPairs, getDecks, importCsvToDeck, localDateKey, resetDeckProgress, setCachedData, updateCardInDeck, updateDeckExamDate, updateDeckProgress, updateDeckStudyDirection } from '@/utils/Storage';
@@ -79,8 +80,17 @@ function WordSplitter({ text, isFront, fontSize = 24, textColor, highlightColor,
     );
 }
 
+// Route screen: /deck-details?id=… (phones, narrow windows, deep links)
 export default function DeckDetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
+    return <DeckDetailsView id={id} />;
+}
+
+/**
+ * Deck details. `embedded` renders it as the right-hand pane of the iPad
+ * decks split view: no navigation-bar title of its own and no "go back".
+ */
+export function DeckDetailsView({ id, embedded = false, topInset = 0 }: { id: string; embedded?: boolean; topInset?: number }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { showToast } = useToast();
@@ -397,7 +407,7 @@ export default function DeckDetailsScreen() {
         return (
             <View style={[styles.container, { backgroundColor }]}>
                 {/* Simplified placeholder for faster visual feedback */}
-                <Stack.Screen options={{ title: t('loading'), headerShadowVisible: false, headerStyle: { backgroundColor } }} />
+                {!embedded && <Stack.Screen options={{ title: t('loading'), headerShadowVisible: false, headerStyle: { backgroundColor } }} />}
                 <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
                     <ActivityIndicator size="large" color={accentColor} />
                     <Text style={{ marginTop: 12, fontSize: 13, color: mutedForeground, fontWeight: '600' }}>{t('deckDetailsPreparingCards')}</Text>
@@ -411,7 +421,7 @@ export default function DeckDetailsScreen() {
             <View style={[styles.container, { backgroundColor, padding: 24 }]}>
                 <FileWarning size={48} color={dangerColor} />
                 <Text style={[styles.errorText, { color: textColor }]}>{t(error ?? 'deckDetailsSomethingWrong')}</Text>
-                <Button title={t('swipeGoBack')} onPress={() => router.back()} />
+                {!embedded && <Button title={t('swipeGoBack')} onPress={() => router.back()} />}
             </View>
         );
     }
@@ -438,12 +448,12 @@ export default function DeckDetailsScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor }]}>
-            <Stack.Screen options={{
+            {!embedded && <Stack.Screen options={{
                 title: deck.name,
                 headerShadowVisible: false,
                 headerStyle: { backgroundColor },
                 headerTintColor: textColor,
-            }} />
+            }} />}
 
             <FlatList
                 data={visibleCards}
@@ -842,7 +852,8 @@ export default function DeckDetailsScreen() {
                         )}
                     </View>
                 }
-                contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 110 }]}
+                // In the iPad split it sits under the transparent navigation bar
+                contentContainerStyle={[styles.listContent, readableColumn, { paddingTop: topInset, paddingBottom: insets.bottom + 110 }]}
                 showsVerticalScrollIndicator={false}
                 initialNumToRender={8}
                 maxToRenderPerBatch={10}

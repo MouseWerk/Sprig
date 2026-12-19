@@ -1,4 +1,5 @@
 import { useLanguage } from '@/contexts/LanguageContext';
+import { READABLE_MAX_WIDTH } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { toDisplayText } from '@/utils/CardText';
 import { FlashcardData, parseFlashcardsCsv } from '@/utils/CsvParser';
@@ -299,11 +300,13 @@ export default function QuizScreen() {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     center: { alignItems: 'center', justifyContent: 'center' },
-    progressWrap: { paddingHorizontal: 20, paddingTop: 12, gap: 8 },
+    // Question, answers and buttons keep a readable width on iPad and open
+    // foldables instead of spanning the whole screen
+    progressWrap: { paddingHorizontal: 20, paddingTop: 12, gap: 8, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
     progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 4 },
     progressText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
-    scroll: { padding: 20 },
+    scroll: { padding: 20, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
     questionCard: {
         borderRadius: 22, padding: 22, borderWidth: 1.5, minHeight: 120,
     } as any,
@@ -312,7 +315,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', gap: 10,
         borderRadius: 18, padding: 18, borderWidth: 2,
     },
-    footer: { paddingHorizontal: 20, paddingTop: 8 },
+    footer: { paddingHorizontal: 20, paddingTop: 8, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
     trophyWrap: {
         width: 110, height: 110, borderRadius: 55, alignItems: 'center', justifyContent: 'center', marginBottom: 20,
     },

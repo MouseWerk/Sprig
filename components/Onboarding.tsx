@@ -23,8 +23,8 @@ import {
     Zap,
 } from 'lucide-react-native';
 import { DiscordIcon } from './DiscordIcon';
-import React, { useEffect, useRef, useState } from 'react';
-import { Dimensions, Linking, Modal, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Linking, Modal, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GrowingPlant } from './GrowingPlant';
 import { SprigLogo } from './SprigLogo';
@@ -287,7 +287,19 @@ export function Onboarding() {
     const [visible, setVisible] = useState(false);
     const [index, setIndex] = useState(0);
     const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-    const width = Dimensions.get('window').width;
+    // Live window width: a one-time Dimensions read left the slides at the old
+    // size after an iPad rotation, a split-view resize or a foldable opening
+    const { width: windowWidth } = useWindowDimensions();
+    // Page width = what's left beside a side sensor column (foldable outer screen)
+    const width = windowWidth - insets.left - insets.right;
+    // ...and the pager has to land on the current slide again at the new width
+    const indexRef = useRef(0);
+    useLayoutEffect(() => {
+        indexRef.current = index;
+    }, [index]);
+    useEffect(() => {
+        scrollRef.current?.scrollTo({ x: indexRef.current * width, animated: false });
+    }, [width]);
 
     const backgroundColor = useThemeColor({}, 'background');
     const textColor = useThemeColor({}, 'text');
@@ -336,7 +348,7 @@ export function Onboarding() {
 
     return (
         <Modal visible={visible} animationType="fade" onRequestClose={finish}>
-            <View style={[styles.container, { backgroundColor, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+            <View style={[styles.container, { backgroundColor, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
                 <View style={styles.topBar}>
                     <Text style={[styles.stepLabel, { color: mutedForeground }]}>
                         {index + 1} / {SLIDES.length}
@@ -621,6 +633,9 @@ const styles = StyleSheet.create({
     footer: {
         paddingHorizontal: 24,
         paddingBottom: 12,
+        width: '100%',
+        maxWidth: 480,
+        alignSelf: 'center',
     },
     nextBtn: {
         height: 58,

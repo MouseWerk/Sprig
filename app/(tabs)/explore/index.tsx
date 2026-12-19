@@ -1,24 +1,26 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
+import { PdfPreviewPane } from '@/components/PdfPreviewPane';
+import { gridColumn, gridColumns, useAdaptiveLayout, useNavBarHeight } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import * as Icons from 'lucide-react-native';
-import { ArrowUpDown, BookOpen, Check, CheckCircle2, ChevronRight, Circle, FileText, FileUp, Folder as FolderIcon, FolderInput, Library, MoreVertical, Plus, Trash2, X } from 'lucide-react-native';
+import { ArrowUpDown, BookOpen, Check, CheckCircle2, ChevronRight, Circle, FileText, FileUp, Folder as FolderIcon, FolderInput, FolderPlus, Library, MoreVertical, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FolderCard } from '../../components/FolderCard';
-import { IconPicker } from '../../components/IconPicker';
-import { BottomSheet } from '../../components/ui/BottomSheet';
-import { Button } from '../../components/ui/Button';
-import { useConfirm } from '../../components/ui/ConfirmDialog';
-import { Input } from '../../components/ui/Input';
-import { useToast } from '../../components/ui/Toast';
-import { Deck, deleteDeck, deleteFolder, Folder, getAllPdfProgress, getDecks, getFolders, PdfProgress, saveDeck, saveFolder, updateDeck, updateFolder } from '../../utils/Storage';
-import { migrateKey } from '../../utils/StorageMigration';
-import { subscribeWebServerSaves } from '../../utils/WebServer';
+import { FolderCard } from '../../../components/FolderCard';
+import { IconPicker } from '../../../components/IconPicker';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
+import { Button } from '../../../components/ui/Button';
+import { useConfirm } from '../../../components/ui/ConfirmDialog';
+import { Input } from '../../../components/ui/Input';
+import { useToast } from '../../../components/ui/Toast';
+import { Deck, deleteDeck, deleteFolder, Folder, getAllPdfProgress, getDecks, getFolders, PdfProgress, saveDeck, saveFolder, updateDeck, updateFolder } from '../../../utils/Storage';
+import { migrateKey } from '../../../utils/StorageMigration';
+import { subscribeWebServerSaves } from '../../../utils/WebServer';
 
 type SortMode = 'nameAsc' | 'nameDesc' | 'newest' | 'oldest';
 
@@ -59,6 +61,12 @@ function sortItems<T extends { id: string; name: string; createdAt?: number }>(i
 export default function LibraryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, split, listWidth } = useAdaptiveLayout();
+  // Wide windows: document list left, the selected PDF readable on the right.
+  // Otherwise one list (two columns of rows on mid-size windows).
+  const columns = split ? 1 : gridColumns(windowWidth, 420, 1, 2, 40);
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const headerHeight = useNavBarHeight();
   const { t } = useLanguage();
   const { showToast } = useToast();
   const confirm = useConfirm();
@@ -338,6 +346,8 @@ export default function LibraryScreen() {
         { backgroundColor: secondaryBg },
         // Selected: a quiet ink tint plus the check icon, no frame
         selectMode && isSelected && { backgroundColor: accentColor + '1A' },
+        // Shown in the split's reading pane: the same tint
+        !selectMode && split && shownDoc?.id === item.id && { backgroundColor: accentColor + '1A' },
       ]}>
         <TouchableOpacity
           accessibilityRole="button"
@@ -345,6 +355,7 @@ export default function LibraryScreen() {
           activeOpacity={0.7}
           onPress={() => {
             if (selectMode) toggleSelected(item.id);
+            else if (split) setSelectedDocId(item.id);
             else router.push({ pathname: '/pdf-view', params: { id: item.id, uri: item.uri, name: item.name } });
           }}
           onLongPress={() => { if (!selectMode) openDocMenu(item); }}
@@ -368,7 +379,7 @@ export default function LibraryScreen() {
             isSelected
               ? <CheckCircle2 size={22} color={accentColor} strokeWidth={2.5} />
               : <Circle size={22} color={mutedForeground} strokeWidth={2} />
-          ) : (
+          ) : split ? null : (
             <ChevronRight size={18} color={mutedForeground} />
           )}
         </TouchableOpacity>
@@ -382,14 +393,15 @@ export default function LibraryScreen() {
             >
               <MoreVertical size={18} color={mutedForeground} />
             </TouchableOpacity>
-            <TouchableOpacity
+            {/* The narrow split list keeps delete in the ⋯ menu */}
+            {!split && <TouchableOpacity
               style={styles.deleteButton}
               onPress={() => handleDelete(item.id, item.name)}
               accessibilityLabel={t('a11yDeleteItem').replace('{name}', item.name)}
               accessibilityRole="button"
             >
               <Trash2 size={18} color={dangerColor} />
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </>
         )}
       </View>
@@ -407,6 +419,7 @@ export default function LibraryScreen() {
 
   const currentFolders = sortItems(folders.filter(f => (f.parentId || null) === currentFolderId), sortMode);
   const currentPdfs = sortItems(pdfs.filter(d => (d.folderId || null) === currentFolderId), sortMode);
+  const shownDoc = split ? (pdfs.find(d => d.id === selectedDocId) ?? currentPdfs[0] ?? null) : null;
   const combinedData = [...currentFolders.map(f => ({ ...f, isFolder: true })), ...currentPdfs.map(d => ({ ...d, isFolder: false }))];
 
   const activeSortLabel = SORT_OPTIONS.find(o => o.mode === sortMode);
@@ -437,40 +450,47 @@ export default function LibraryScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
-        <View style={styles.headerTitleContainer}>
-          <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
-            <Text style={[styles.title, { color: textColor }]}>{t('library')}</Text>
-          </TouchableOpacity>
-          <View style={[styles.summaryBadge, { backgroundColor: secondaryBg }]}>
-            <Text style={[styles.subtitle, { color: mutedForeground }]}>
-              {pdfs.length} {pdfs.length === 1 ? t('doc') : t('docs')}
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: secondaryBg }]}
-            onPress={() => setNewFolderModalVisible(true)}
-            activeOpacity={0.9}
-            accessibilityLabel={t('a11yNewFolder')}
-            accessibilityRole="button"
-          >
-            <FolderIcon size={24} color={accentColor} strokeWidth={3} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: accentColor }]}
-            onPress={() => setImportModalVisible(true)}
-            accessibilityLabel={t('a11yAddPdfDocument')}
-            accessibilityRole="button"
-            activeOpacity={0.9}
-          >
-            <Plus size={24} color={primaryForeground} strokeWidth={3} />
-          </TouchableOpacity>
-        </View>
-      </View>
+    // The list is the screen's first view so the native large title tracks it
+    // and collapses on scroll; on wide windows the second pane sits beside it
+    <>
+      <Stack.Screen
+        options={{
+          title: t('library'),
+          headerRight: () => (
+            <View style={styles.headerButtons}>
+              <TouchableOpacity onPress={() => setNewFolderModalVisible(true)} hitSlop={8} accessibilityLabel={t('a11yNewFolder')} accessibilityRole="button">
+                <FolderPlus size={22} color={textColor} strokeWidth={2} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setImportModalVisible(true)} hitSlop={8} accessibilityLabel={t('a11yAddPdfDocument')} accessibilityRole="button">
+                <Plus size={24} color={textColor} strokeWidth={2} />
+              </TouchableOpacity>
+            </View>
+          ),
+        }}
+      />
 
+      <FlatList
+        style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}
+        // numColumns can't change on a mounted list: remount on resize
+        key={`cols-${columns}`}
+        numColumns={columns}
+        data={combinedData}
+        renderItem={({ item }) => (
+          <View style={columns > 1 ? { width: `${100 / columns}%`, paddingHorizontal: 6 } : undefined}>
+            {item.isFolder ? renderFolderItem(item as any) : renderDocItem(item as any)}
+          </View>
+        )}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: insets.bottom + 24 }]}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={true}
+        showsVerticalScrollIndicator={false}
+        // Scrolls under the transparent navigation bar; the large title collapses
+        contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={
+          <View>
       {combinedData.length > 1 && (
         <View style={styles.sortRow}>
           <TouchableOpacity
@@ -509,19 +529,7 @@ export default function LibraryScreen() {
           ))}
         </View>
       )}
-
-      <FlatList
-        data={combinedData}
-        renderItem={({ item }) => item.isFolder ? renderFolderItem(item as any) : renderDocItem(item as any)}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
-        initialNumToRender={10}
-        maxToRenderPerBatch={10}
-        windowSize={7}
-        removeClippedSubviews={true}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          continueDoc && continueProg ? (
+          {          continueDoc && continueProg ? (
             <TouchableOpacity
               style={[styles.continueCard, { backgroundColor: accentColor + '12', borderColor: accentColor + '30' }]}
               activeOpacity={0.8}
@@ -544,6 +552,8 @@ export default function LibraryScreen() {
               <ChevronRight size={18} color={accentColor} />
             </TouchableOpacity>
           ) : undefined
+          }
+          </View>
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
@@ -562,6 +572,15 @@ export default function LibraryScreen() {
           </View>
         }
       />
+
+      {split && <View style={[styles.detailPane, { left: listWidth }]}>{shownDoc ? (
+        <PdfPreviewPane key={shownDoc.id} id={shownDoc.id} uri={shownDoc.uri} name={shownDoc.name} topInset={headerHeight} />
+      ) : (
+        <View style={[styles.fill, styles.splitEmpty]}>
+          <FileText size={48} color={mutedForeground} strokeWidth={1.5} />
+          <Text style={[styles.emptyText, { color: mutedForeground }]}>{t('pdfNoDocumentSelected')}</Text>
+        </View>
+      )}</View>}
 
       {/* Sort Modal */}
       <BottomSheet
@@ -884,11 +903,17 @@ export default function LibraryScreen() {
           </View>
         </View>
       )}
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
+  fill: { flex: 1 },
+  splitRow: { flexDirection: 'row' },
+  listPane: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth },
+  detailPane: { position: 'absolute', top: 0, bottom: 0, right: 0 },
+  splitEmpty: { alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 40 },
   container: {
     flex: 1,
   },
@@ -1018,7 +1043,6 @@ const styles = StyleSheet.create({
   },
   sortRow: {
     flexDirection: 'row',
-    paddingHorizontal: 24,
     paddingBottom: 12,
   },
   sortButton: {
@@ -1058,6 +1082,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   emptyContainer: {
+    // Phone-width empty state: a full-width button on an iPad looks like a banner
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',

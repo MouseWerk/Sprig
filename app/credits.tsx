@@ -1,5 +1,6 @@
 import { TranslationKey } from '@/constants/translations';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { Stack } from 'expo-router';
 import { ExternalLink } from 'lucide-react-native';
@@ -79,7 +80,7 @@ export default function CreditsScreen() {
 
             <ScrollView
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }}
+                contentContainerStyle={[readableColumn, { padding: 20, paddingBottom: insets.bottom + 40 }]}
             >
                 <Text style={[styles.intro, { color: mutedForeground }]}>
                     {t('creditsIntro')}

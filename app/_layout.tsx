@@ -9,11 +9,13 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { TranslationKey } from '@/constants/translations';
 import { commitIncomingImport, DetectedIncomingFile, detectIncomingFile, discardIncomingFile, IncomingImportError, isFileUrl } from '@/utils/IncomingFile';
 import { plural } from '@/utils/AppLanguage';
-import { rearmStreakReminderOnLaunch } from '@/utils/Notifications';
-import { Stack, useRouter } from 'expo-router';
+import { listenForNotificationResponses, rearmStreakReminderOnLaunch, registerNotificationCategories } from '@/utils/Notifications';
+import { endAllLiveActivities } from '@/utils/LiveActivity';
+import { Href, Stack, useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // "Open with Sprig": files launched from other apps arrive as the app's
 // launch URL (cold start) or a url event (already running). expo-router
@@ -104,9 +106,15 @@ function useIncomingFiles() {
 }
 
 function RootLayoutNav() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const router = useRouter();
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
+  // Screens only pad for top and bottom insets. The outer screen of a
+  // foldable (iPhone Duo) has its camera and status icons in a column on the
+  // right edge and reports it as a right inset (84 pt), so the side insets are
+  // applied once here for every screen. They are 0 on other iPhones and iPads.
+  const { left: insetLeft, right: insetRight } = useSafeAreaInsets();
   const { pending, handleCancel, handleConfirm } = useIncomingFiles();
   const backTitle = t('layoutBack');
   // Follow the app's own theme (it can differ from the system's), so the clock
@@ -115,13 +123,27 @@ function RootLayoutNav() {
 
   useEffect(() => {
     rearmStreakReminderOnLaunch().catch(() => { });
+    // No focus session survives a relaunch; clear a Live Activity a killed
+    // run may have left on the Lock Screen.
+    endAllLiveActivities().catch(() => { });
   }, []);
 
+  // Notification taps and action buttons ("Study now", "Remind me in an hour")
+  useEffect(() => listenForNotificationResponses(url => router.push(url as Href)), [router]);
+
+  // The action buttons carry localised titles
+  useEffect(() => {
+    registerNotificationCategories(language).catch(() => { });
+  }, [language]);
+
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor, paddingLeft: insetLeft, paddingRight: insetRight }}>
       {/* Status bar is view-controller based (react-native-screens), so each
           screen sets it — follow the in-app theme, which can differ from the system's. */}
-      <Stack screenOptions={{ statusBarStyle: theme === 'dark' ? 'light' : 'dark' }}>
+      {/* contentStyle: the scene behind every screen takes the theme color, so
+          the margins beside a centred column (iPad, open foldable) and the
+          gap during a resize never show white in dark mode. */}
+      <Stack screenOptions={{ statusBarStyle: theme === 'dark' ? 'light' : 'dark', contentStyle: { backgroundColor } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="study" options={{ headerShown: false }} />
         <Stack.Screen name="swipe" options={{
@@ -165,6 +187,14 @@ function RootLayoutNav() {
           headerTintColor: textColor,
           headerStyle: { backgroundColor },
           headerTitleStyle: { fontWeight: '600' }
+        }} />
+        <Stack.Screen name="preferences" options={{
+          headerBackTitle: backTitle,
+          headerTintColor: textColor,
+          headerLargeTitle: true,
+          headerTransparent: true,
+          headerShadowVisible: false,
+          headerLargeStyle: { backgroundColor: 'transparent' },
         }} />
         <Stack.Screen name="credits" options={{
           headerBackTitle: backTitle,

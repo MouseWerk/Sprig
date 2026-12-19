@@ -3,6 +3,7 @@ import { SoundMixer, anySoundPlaying, stopAllSounds } from '@/components/SoundMi
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useFocusLiveActivity } from '@/hooks/use-focus-live-activity';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import * as Haptics from '@/utils/AppHaptics';
 import { FOCUS_MINUTES_OPTIONS, getPrefsSync, setPref } from '@/utils/Preferences';
@@ -15,7 +16,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { cancelNotification, ensureNotificationPermissions, scheduleFocusWarning } from '../utils/Notifications';
+import { cancelNotification, ensureNotificationPermissions, scheduleBreakOver, scheduleFocusWarning } from '../utils/Notifications';
 
 const GRACE_MS = 10_000;
 const DURATIONS = FOCUS_MINUTES_OPTIONS;
@@ -73,7 +74,10 @@ export default function FocusScreen() {
         secondsLeftRef.current = secondsLeft;
     }, [secondsLeft]);
     const awayStartRef = useRef<number | null>(null);
+    // The same moment as state, for the Live Activity's "come back" countdown
+    const [awayStartedAt, setAwayStartedAt] = useState<number | null>(null);
     const warningIdRef = useRef<string | null>(null);
+    const breakOverIdRef = useRef<string | null>(null);
     const finishedRef = useRef(false);
     const phaseRef = useRef<Phase>('setup');
     useLayoutEffect(() => {
@@ -143,23 +147,38 @@ export default function FocusScreen() {
     }, [secondsLeft, phase]);
 
     // Leave-to-wilt: minimizing during a running session kills the plant.
+    // Leaving during a break is fine; a notification says when it is over.
     useEffect(() => {
         const handle = (next: AppStateStatus) => {
             if (next === 'active') {
                 const start = awayStartRef.current;
                 awayStartRef.current = null;
+                setAwayStartedAt(null);
                 cancelNotification(warningIdRef.current);
                 warningIdRef.current = null;
+                cancelNotification(breakOverIdRef.current);
+                breakOverIdRef.current = null;
                 if (start !== null && phaseRef.current === 'running' && Date.now() - start > GRACE_MS) {
                     setPhase('dead');
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
                 }
             } else if (phaseRef.current === 'running' && awayStartRef.current === null) {
-                awayStartRef.current = Date.now();
+                const now = Date.now();
+                awayStartRef.current = now;
+                setAwayStartedAt(now);
                 scheduleFocusWarning(GRACE_MS / 1000).then(id => {
                     if (awayStartRef.current === null) cancelNotification(id);
                     else warningIdRef.current = id;
                 });
+            } else if (phaseRef.current === 'break' && breakOverIdRef.current === null) {
+                const left = (endAtRef.current - performance.now()) / 1000;
+                if (left >= 1) {
+                    breakOverIdRef.current = 'pending';
+                    scheduleBreakOver(left).then(id => {
+                        if (breakOverIdRef.current === 'pending') breakOverIdRef.current = id;
+                        else cancelNotification(id);
+                    });
+                }
             }
         };
         const sub = AppState.addEventListener('change', handle);
@@ -167,8 +186,15 @@ export default function FocusScreen() {
     }, []);
 
     useEffect(() => {
-        return () => { cancelNotification(warningIdRef.current); };
+        return () => {
+            cancelNotification(warningIdRef.current);
+            if (breakOverIdRef.current !== 'pending') cancelNotification(breakOverIdRef.current);
+            breakOverIdRef.current = null;
+        };
     }, []);
+
+    // Lock Screen / Dynamic Island
+    useFocusLiveActivity({ phase, secondsLeft, total, minutes, awayStartedAt, graceMs: GRACE_MS });
 
     // Leaving mid-session (back button, swipe-back) would silently kill the plant —
     // confirm first. usePreventRemove also covers iOS's native back button and
@@ -206,6 +232,7 @@ export default function FocusScreen() {
 
     const giveUp = () => {
         awayStartRef.current = null;
+        setAwayStartedAt(null);
         finishedRef.current = false;
         cancelNotification(warningIdRef.current);
         setPhase('setup');
@@ -217,6 +244,7 @@ export default function FocusScreen() {
         setPhase('setup');
         setSecondsLeft(minutes * 60);
         awayStartRef.current = null;
+        setAwayStartedAt(null);
     };
 
     const startBreak = () => {

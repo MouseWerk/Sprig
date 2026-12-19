@@ -1,5 +1,6 @@
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { buildDeckStudySession } from '@/utils/PinnedDeck';
+import { buildTodayPlan, startTodaySession } from '@/utils/TodayPlan';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -10,8 +11,11 @@ import { ActivityIndicator, View } from 'react-native';
 // "Unmatched Route" flash and no race against a separate Linking listener
 // that could leave the user on the Decks tab instead of in the session.
 // This screen only resolves what's due right now and hands off to /swipe.
+//
+// `/study?today=1` is the study reminder's "Study now" button: today's plan,
+// as the Home tab's Today card starts it.
 export default function StudyRedirectScreen() {
-    const { deckId } = useLocalSearchParams<{ deckId?: string }>();
+    const { deckId, today } = useLocalSearchParams<{ deckId?: string; today?: string }>();
     const router = useRouter();
     const backgroundColor = useThemeColor({}, 'background');
     const primaryColor = useThemeColor({}, 'primary');
@@ -19,6 +23,28 @@ export default function StudyRedirectScreen() {
     useEffect(() => {
         let cancelled = false;
         (async () => {
+            if (today === '1') {
+                const plan = await buildTodayPlan().catch(() => null);
+                if (cancelled) return;
+                const first = plan && plan.totalCards > 0 ? startTodaySession(plan) : null;
+                if (first) {
+                    router.replace({
+                        pathname: '/swipe',
+                        params: {
+                            id: first.deckId,
+                            uri: first.uri,
+                            name: first.deckName,
+                            mode: 'all',
+                            cards: first.cardIndices.join(','),
+                            today: '1',
+                        },
+                    });
+                } else {
+                    // Nothing due: Home shows the streak and what's next.
+                    router.replace('/');
+                }
+                return;
+            }
             const session = deckId ? await buildDeckStudySession(deckId).catch(() => null) : null;
             if (cancelled) return;
             if (session) {
@@ -41,7 +67,7 @@ export default function StudyRedirectScreen() {
             }
         })();
         return () => { cancelled = true; };
-    }, [deckId, router]);
+    }, [deckId, today, router]);
 
     return (
         <View style={{ flex: 1, backgroundColor, alignItems: 'center', justifyContent: 'center' }}>

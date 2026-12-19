@@ -2,6 +2,7 @@ import { useCustomTheme } from '@/components/ThemeProvider';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { readableColumn, useAdaptiveLayout } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { replayOnboarding } from '@/components/Onboarding';
 import { SprigLogo } from '@/components/SprigLogo';
@@ -15,7 +16,7 @@ import { STORE_URLS } from '@/constants/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { Bell, ChevronDown, ChevronRight, ChevronUp, Clock, Coffee, Database, DownloadCloud, Eye, EyeOff, Github, Globe, Hash, Info, KeyRound, Layers, Leaf, Monitor, Moon, PlayCircle, ScrollText, Sprout, ShieldCheck, Smartphone, Star, Sun, Target, Timer, Trash2, UploadCloud, Vibrate, Wifi } from 'lucide-react-native';
 import { DiscordIcon } from '@/components/DiscordIcon';
@@ -79,6 +80,7 @@ function SectionHeader({ title }: { title: string }) {
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const { split: wide } = useAdaptiveLayout();
 
   // UI Colors
   const backgroundColor = useThemeColor({}, 'background');
@@ -326,17 +328,21 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
-        <Text style={[styles.title, { color: textColor }]}>{t('settings_title')}</Text>
-      </View>
+    <>
+      <Stack.Screen options={{ title: t('settings_title') }} />
+
 
       <ScrollView
+        // The scroll view is the screen's first view so the native large title
+        // tracks it and collapses into the bar
+        style={[styles.container, { backgroundColor }]}
+        // Scrolls under the transparent navigation bar; the large title collapses
+        contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
+        contentContainerStyle={[wide ? styles.wideContent : readableColumn, {
           paddingHorizontal: 20,
           paddingBottom: insets.bottom + 40,
-        }}
+        }]}
       >
         <View style={styles.brandHeader}>
           <SprigLogo size={56} />
@@ -345,6 +351,9 @@ export default function SettingsScreen() {
           </Text>
         </View>
 
+        {/* Wide windows: two columns of settings over the full width */}
+        <View style={wide ? styles.cols : undefined}>
+        <View style={wide ? styles.col : undefined}>
         <SectionHeader title={t('language').toUpperCase()} />
         <View style={styles.group}>
           <View style={[styles.item, { backgroundColor: cardColor }]}>
@@ -568,6 +577,8 @@ export default function SettingsScreen() {
           })}
         </View>
 
+        </View>
+        <View style={wide ? styles.col : undefined}>
         <SectionHeader title={t('settingsWebUpload')} />
         <View style={styles.group}>
           <SettingItem
@@ -647,6 +658,9 @@ export default function SettingsScreen() {
           <SettingItem icon={Info} label={t('settingsVersion')} value={Constants.expoConfig?.version ?? '1.0.0'} />
         </View>
 
+        </View>
+        </View>
+
         <View style={styles.footer}>
           <Text style={[styles.footerText, { color: mutedForeground }]}>
             {t('settingsMadeBy')}
@@ -661,7 +675,7 @@ export default function SettingsScreen() {
           <SprigLogo size={20} />
         </View>
       </ScrollView>
-    </View>
+    </>
   );
 }
 
@@ -669,6 +683,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  wideContent: { width: '100%', maxWidth: 1240, alignSelf: 'center' },
+  cols: { flexDirection: 'row', gap: 32, alignItems: 'flex-start' },
+  col: { flex: 1 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

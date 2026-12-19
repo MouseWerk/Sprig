@@ -133,6 +133,7 @@ const en = {
   playing: "Playing",
   audioTrack: "Audio Track",
   audioEmptyText: "Upload audio notes or lessons to listen while you learn",
+  audioPickTrack: "Choose a track to play it here",
   audioName: "Audio Name",
   audioNamePlaceholder: "e.g. Biology Lecture 3",
   audioEditTitle: "Edit Audio",
@@ -584,6 +585,7 @@ const en = {
 
   // PDF Viewer
   pdfNoDocumentSelected: "No document selected",
+  pdfOpenFullScreen: "Open full screen",
   pdfShareFailed: "Failed to open document in external app",
   pdfResumedOnPage: "Resumed on page {n}",
   pdfLoadFailed: "Failed to load PDF. Try opening in an external viewer.",
@@ -745,6 +747,8 @@ const en = {
   soundThunder: "Thunder",
   soundCouldNotPlay: "Couldn't play {name}. Try again.",
   soundMixerTitle: "Sound Mixer",
+  soundMixerPlaying: "{n} playing",
+  soundMixerHint: "Blend ambient sounds to focus",
   soundStopAll: "Stop All",
 
   // Root layout
@@ -772,6 +776,20 @@ const en = {
   notifStreakTitle: "Keep your streak alive!",
   notifStreakBody: "A few cards today keeps your streak growing. Ready for a quick session?",
   notifChannelName: "Study reminders",
+  notifChannelFocusName: "Focus sessions",
+  notifActionStudyNow: "Study now",
+  notifActionSnooze: "Remind me in an hour",
+  notifActionBackToPlant: "Back to my plant",
+  notifActionStartFocus: "Start focusing",
+  notifBreakOverTitle: "Break's over",
+  notifBreakOverBody: "Ready to grow another plant?",
+
+  // Live Activity (Lock Screen and Dynamic Island)
+  liveAwayTitle: "Come back to your plant",
+  liveAwayDetail: "It wilts if you stay away",
+  liveBreakTitle: "Break",
+  liveDoneDetail: "{n} focused minutes",
+  liveWiltedDetail: "Open Sprig to replant",
   cardsCountOne: "1 card",
   widgetEmpty: "Pin a deck in Sprig to see it here",
   widgetAllCaughtUp: "All caught up",
@@ -1047,6 +1065,7 @@ const de: Record<keyof typeof en, string> = {
   audioTrack: "Audiospur",
   audioEmptyText:
     "Lade Audionotizen oder Vorlesungen hoch, um sie beim Lernen zu hören",
+  audioPickTrack: "Wähle eine Aufnahme, um sie hier abzuspielen",
   audioName: "Audioname",
   audioNamePlaceholder: "z. B. Biologie-Vorlesung 3",
   audioEditTitle: "Audio bearbeiten",
@@ -1502,6 +1521,7 @@ const de: Record<keyof typeof en, string> = {
 
   // PDF Viewer
   pdfNoDocumentSelected: "Kein Dokument ausgewählt",
+  pdfOpenFullScreen: "Im Vollbild öffnen",
   pdfShareFailed: "Dokument konnte nicht in externer App geöffnet werden",
   pdfResumedOnPage: "Fortgesetzt auf Seite {n}",
   pdfLoadFailed:
@@ -1667,6 +1687,8 @@ const de: Record<keyof typeof en, string> = {
   soundCouldNotPlay:
     "{name} konnte nicht abgespielt werden. Versuch es erneut.",
   soundMixerTitle: "Klang-Mixer",
+  soundMixerPlaying: "{n} aktiv",
+  soundMixerHint: "Mische Umgebungsklänge zum Konzentrieren",
   soundStopAll: "Alle stoppen",
 
   // Root layout
@@ -1694,6 +1716,20 @@ const de: Record<keyof typeof en, string> = {
   notifStreakTitle: "Halte deine Serie am Leben!",
   notifStreakBody: "Ein paar Karten heute halten deine Serie am Wachsen. Bereit für eine kurze Sitzung?",
   notifChannelName: "Lernerinnerungen",
+  notifChannelFocusName: "Fokus-Sitzungen",
+  notifActionStudyNow: "Jetzt lernen",
+  notifActionSnooze: "In einer Stunde erinnern",
+  notifActionBackToPlant: "Zurück zur Pflanze",
+  notifActionStartFocus: "Fokus starten",
+  notifBreakOverTitle: "Die Pause ist vorbei",
+  notifBreakOverBody: "Bereit für die nächste Pflanze?",
+
+  // Live-Aktivität (Sperrbildschirm und Dynamic Island)
+  liveAwayTitle: "Komm zurück zu deiner Pflanze",
+  liveAwayDetail: "Bleibst du weg, welkt sie",
+  liveBreakTitle: "Pause",
+  liveDoneDetail: "{n} Minuten fokussiert",
+  liveWiltedDetail: "Öffne Sprig, um neu zu pflanzen",
   cardsCountOne: "1 Karte",
   widgetEmpty: "Hefte in Sprig ein Deck an, um es hier zu sehen",
   widgetAllCaughtUp: "Alles erledigt",

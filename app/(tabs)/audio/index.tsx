@@ -1,6 +1,7 @@
 import { useToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTabPressReset } from '@/hooks/use-tab-press-reset';
+import { gridColumn, gridColumns, READABLE_MAX_WIDTH, useAdaptiveLayout, useNavBarHeight } from '@/hooks/use-adaptive-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { AudioFile, deleteAudioFile, deleteFolder, Folder, getAudioFiles, getFolders, saveAudioFile, saveFolder, setAudioPosition, updateAudioFile, updateFolder } from '@/utils/Storage';
 import { subscribeWebServerSaves } from '@/utils/WebServer';
@@ -8,7 +9,7 @@ import Slider from '@react-native-community/slider';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import {
     CheckCircle2,
     ChevronRight,
@@ -17,6 +18,7 @@ import {
     FileMusic,
     Folder as FolderIcon,
     FolderInput,
+    FolderPlus,
     MoreVertical,
     Music,
     Pause,
@@ -46,6 +48,12 @@ import { Input } from '@/components/ui/Input';
 
 export default function AudioPlayerScreen() {
     const insets = useSafeAreaInsets();
+    const { width: windowWidth, split, listWidth } = useAdaptiveLayout();
+    // Wide windows: the library on the left, the player on the right
+    const columns = split ? gridColumns(listWidth, 170, 1, 2) : gridColumns(windowWidth, 190, 2);
+    const headerHeight = useNavBarHeight();
+    // The floating player stays phone-sized and centred on wide windows
+    const playerInset = Math.max(16, (windowWidth - READABLE_MAX_WIDTH) / 2);
     const { showToast } = useToast();
     const confirm = useConfirm();
     const { t } = useLanguage();
@@ -97,6 +105,7 @@ export default function AudioPlayerScreen() {
     const cardColor = useThemeColor({}, 'card');
     const textColor = useThemeColor({}, 'text');
     const mutedForeground = useThemeColor({}, 'mutedForeground');
+    const borderColor = useThemeColor({}, 'border');
     const accentColor = useThemeColor({}, 'primary');
     const accentForeground = useThemeColor({}, 'primaryForeground');
     const secondaryBg = useThemeColor({}, 'secondary');
@@ -526,49 +535,146 @@ export default function AudioPlayerScreen() {
         );
     };
 
-    return (
-        <View style={[styles.container, { backgroundColor }]}>
-            <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
-                <View style={styles.headerTitleContainer}>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)} disabled={!currentFolderId}>
-                        <Text style={[styles.title, { color: textColor }]}>{t('audioLibrary')}</Text>
-                    </TouchableOpacity>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <TouchableOpacity
-                        style={[styles.addButton, { backgroundColor: secondaryBg }]}
-                        onPress={() => setNewFolderSheetVisible(true)}
-                        activeOpacity={0.9}
-                        accessibilityLabel={t('a11yNewFolder')}
-                        accessibilityRole="button"
-                    >
-                        <FolderIcon size={24} color={accentColor} strokeWidth={3} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.addButton, { backgroundColor: secondaryBg }]}
-                        onPress={() => setMixerVisible(true)}
-                        activeOpacity={0.9}
-                        accessibilityLabel={t('a11yOpenSoundMixer')}
-                        accessibilityRole="button"
-                    >
-                        <SlidersHorizontal size={24} color={accentColor} strokeWidth={3} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.addButton, { backgroundColor: accentColor }]}
-                        onPress={handlePickAudio}
-                        activeOpacity={0.9}
-                        accessibilityLabel={t('a11yAddAudioFile')}
-                        accessibilityRole="button"
-                    >
-                        <Plus size={24} color={accentForeground} strokeWidth={3} />
-                    </TouchableOpacity>
-                </View>
+    // Mini player floating over the list on phones; on wide windows the
+    // "now playing" panel of the split
+    const playerView = currentAudio ? (
+            <View style={split ? styles.sidePlayer : [styles.floatingPlayer, { bottom: insets.bottom + 10, left: playerInset, right: playerInset }]}>
+                <BlurView intensity={80} tint={backgroundColor === '#ffffff' ? 'light' : 'dark'} style={styles.playerBlur}>
+                    <View style={[styles.playerInner, { backgroundColor: cardColor + 'F2' }]}>
+                        <View style={styles.playerTitleRow}>
+                            <Text style={[styles.nowPlaying, { color: textColor }]} numberOfLines={1}>
+                                {currentAudio.name}
+                            </Text>
+                            <TouchableOpacity
+                                onPress={stopPlayback}
+                                hitSlop={8}
+                                accessibilityLabel={t('a11yClosePlayer')}
+                                accessibilityRole="button"
+                            >
+                                <X size={18} color={mutedForeground} strokeWidth={2.5} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Slider
+                            style={styles.seekSlider}
+                            minimumValue={0}
+                            maximumValue={duration > 0 ? duration : 1}
+                            value={Math.min(position, duration > 0 ? duration : 1)}
+                            minimumTrackTintColor={accentColor}
+                            maximumTrackTintColor={secondaryBg}
+                            thumbTintColor={accentColor}
+                            onSlidingStart={() => { seekingRef.current = true; }}
+                            onValueChange={(v) => { if (seekingRef.current) setPosition(v); }}
+                            onSlidingComplete={(v) => {
+                                seekingRef.current = false;
+                                seekTo(v);
+                            }}
+                            accessibilityLabel={t('a11ySeekPosition')}
+                        />
+
+                        <View style={styles.playerMain}>
+                            <Text style={[styles.timeText, styles.timeEdge, { color: accentColor }]}>
+                                {formatTime(position)}
+                            </Text>
+                            <View style={styles.playerControls}>
+                                <TouchableOpacity
+                                    onPress={cyclePlaybackRate}
+                                    style={[styles.rateChip, { backgroundColor: playbackRate !== 1 ? accentColor : secondaryBg }]}
+                                    activeOpacity={0.8}
+                                    accessibilityLabel={t('a11yPlaybackSpeed').replace('{n}', String(playbackRate))}
+                                    accessibilityRole="button"
+                                >
+                                    <Text style={[styles.rateChipText, { color: playbackRate !== 1 ? accentForeground : textColor }]}>
+                                        {playbackRate}×
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => skipBy(-15)}
+                                    hitSlop={6}
+                                    accessibilityLabel={t('a11yBack15')}
+                                    accessibilityRole="button"
+                                >
+                                    <Rewind size={26} color={textColor} strokeWidth={2.25} />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={togglePlayback}
+                                    style={[styles.floatingPlayBtn, { backgroundColor: accentColor }]}
+                                    activeOpacity={0.8}
+                                    accessibilityLabel={t(isPlaying ? 'a11yPause' : 'a11yPlay')}
+                                    accessibilityRole="button"
+                                >
+                                    {isPlaying ? (
+                                        <Pause size={24} color={accentForeground} fill={accentForeground} />
+                                    ) : (
+                                        <Play size={24} color={accentForeground} fill={accentForeground} style={{ marginLeft: 2 }} />
+                                    )}
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => skipBy(15)}
+                                    hitSlop={6}
+                                    accessibilityLabel={t('a11yForward15')}
+                                    accessibilityRole="button"
+                                >
+                                    <FastForward size={26} color={textColor} strokeWidth={2.25} />
+                                </TouchableOpacity>
+                            </View>
+                            <Text style={[styles.timeText, styles.timeEdge, styles.timeRight, { color: mutedForeground }]}>
+                                {formatTime(duration)}
+                            </Text>
+                        </View>
+                    </View>
+                </BlurView>
             </View>
+    ) : null;
+
+    return (
+        // The list is the screen's first view so the native large title tracks it
+        // and collapses on scroll; on wide windows the second pane sits beside it
+        <>
+            <Stack.Screen
+                options={{
+                    title: t('audioLibrary'),
+                    headerRight: () => (
+                        <View style={styles.headerButtons}>
+                            <TouchableOpacity onPress={() => setNewFolderSheetVisible(true)} hitSlop={8} accessibilityLabel={t('a11yNewFolder')} accessibilityRole="button">
+                                <FolderPlus size={22} color={textColor} strokeWidth={2} />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => setMixerVisible(true)} hitSlop={8} accessibilityLabel={t('a11yOpenSoundMixer')} accessibilityRole="button">
+                                <SlidersHorizontal size={22} color={textColor} strokeWidth={2} />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={handlePickAudio} hitSlop={8} accessibilityLabel={t('a11yAddAudioFile')} accessibilityRole="button">
+                                <Plus size={24} color={textColor} strokeWidth={2} />
+                            </TouchableOpacity>
+                        </View>
+                    ),
+                }}
+            />
 
             <SoundMixer visible={mixerVisible} onClose={() => setMixerVisible(false)} />
 
+            <FlatList
+                style={split ? [styles.listPane, { width: listWidth, borderRightColor: borderColor }] : styles.fill}
+                data={[
+                    ...(currentFolderId === null ? folders.map(f => ({ ...f, isFolder: true as const })) : []),
+                    ...audios.filter(a => (a.folderId || null) === currentFolderId).map(a => ({ ...a, isFolder: false as const })),
+                ]}
+                // numColumns can't change on a mounted list: remount on resize
+                key={`cols-${columns}`}
+                renderItem={({ item }) => (
+                    <View style={{ width: `${100 / columns}%` }}>
+                        {item.isFolder
+                            ? renderFolderItem(item as unknown as Folder)
+                            : renderAudioItem({ item: item as unknown as AudioFile })}
+                    </View>
+                )}
+                keyExtractor={(item) => item.id}
+                numColumns={columns}
+                // Scrolls under the transparent navigation bar; the large title collapses
+                contentInsetAdjustmentBehavior="automatic"
+                ListHeaderComponent={
+                    <View>
             {currentFolderId !== null && (
-                <View style={styles.breadcrumb}>
+                <View style={[styles.breadcrumb, gridColumn]}>
                     <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFolderId(null)}>
                         <Text style={[styles.breadcrumbText, { color: mutedForeground }]}>{t('root')}</Text>
                     </TouchableOpacity>
@@ -578,18 +684,9 @@ export default function AudioPlayerScreen() {
                     </Text>
                 </View>
             )}
-
-            <FlatList
-                data={[
-                    ...(currentFolderId === null ? folders.map(f => ({ ...f, isFolder: true as const })) : []),
-                    ...audios.filter(a => (a.folderId || null) === currentFolderId).map(a => ({ ...a, isFolder: false as const })),
-                ]}
-                renderItem={({ item }) => item.isFolder
-                    ? renderFolderItem(item as unknown as Folder)
-                    : renderAudioItem({ item: item as unknown as AudioFile })}
-                keyExtractor={(item) => item.id}
-                numColumns={2}
-                contentContainerStyle={[styles.listContent, { paddingBottom: currentAudio ? 200 : insets.bottom + 24 }]}
+                    </View>
+                }
+                contentContainerStyle={[styles.listContent, gridColumn, { paddingBottom: currentAudio ? 200 : insets.bottom + 24 }]}
                 initialNumToRender={8}
                 maxToRenderPerBatch={8}
                 windowSize={7}
@@ -608,95 +705,25 @@ export default function AudioPlayerScreen() {
                 }
             />
 
-            {currentAudio && (
-                <View style={[styles.floatingPlayer, { bottom: insets.bottom + 10 }]}>
-                    <BlurView intensity={80} tint={backgroundColor === '#ffffff' ? 'light' : 'dark'} style={styles.playerBlur}>
-                        <View style={[styles.playerInner, { backgroundColor: cardColor + 'F2' }]}>
-                            <View style={styles.playerTitleRow}>
-                                <Text style={[styles.nowPlaying, { color: textColor }]} numberOfLines={1}>
-                                    {currentAudio.name}
-                                </Text>
-                                <TouchableOpacity
-                                    onPress={stopPlayback}
-                                    hitSlop={8}
-                                    accessibilityLabel={t('a11yClosePlayer')}
-                                    accessibilityRole="button"
-                                >
-                                    <X size={18} color={mutedForeground} strokeWidth={2.5} />
-                                </TouchableOpacity>
+            {split ? (
+                <View style={[styles.detailPane, { left: listWidth }, styles.sidePane, { paddingTop: headerHeight + 16, paddingBottom: insets.bottom + 24 }]}>
+                    {currentAudio ? (
+                        <View style={styles.nowPlayingPanel}>
+                            <View style={[styles.artwork, { backgroundColor: accentColor + '10' }]}>
+                                <Music size={88} color={accentColor} strokeWidth={1.5} />
                             </View>
-
-                            <Slider
-                                style={styles.seekSlider}
-                                minimumValue={0}
-                                maximumValue={duration > 0 ? duration : 1}
-                                value={Math.min(position, duration > 0 ? duration : 1)}
-                                minimumTrackTintColor={accentColor}
-                                maximumTrackTintColor={secondaryBg}
-                                thumbTintColor={accentColor}
-                                onSlidingStart={() => { seekingRef.current = true; }}
-                                onValueChange={(v) => { if (seekingRef.current) setPosition(v); }}
-                                onSlidingComplete={(v) => {
-                                    seekingRef.current = false;
-                                    seekTo(v);
-                                }}
-                                accessibilityLabel={t('a11ySeekPosition')}
-                            />
-
-                            <View style={styles.playerMain}>
-                                <Text style={[styles.timeText, styles.timeEdge, { color: accentColor }]}>
-                                    {formatTime(position)}
-                                </Text>
-                                <View style={styles.playerControls}>
-                                    <TouchableOpacity
-                                        onPress={cyclePlaybackRate}
-                                        style={[styles.rateChip, { backgroundColor: playbackRate !== 1 ? accentColor : secondaryBg }]}
-                                        activeOpacity={0.8}
-                                        accessibilityLabel={t('a11yPlaybackSpeed').replace('{n}', String(playbackRate))}
-                                        accessibilityRole="button"
-                                    >
-                                        <Text style={[styles.rateChipText, { color: playbackRate !== 1 ? accentForeground : textColor }]}>
-                                            {playbackRate}×
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        onPress={() => skipBy(-15)}
-                                        hitSlop={6}
-                                        accessibilityLabel={t('a11yBack15')}
-                                        accessibilityRole="button"
-                                    >
-                                        <Rewind size={26} color={textColor} strokeWidth={2.25} />
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        onPress={togglePlayback}
-                                        style={[styles.floatingPlayBtn, { backgroundColor: accentColor }]}
-                                        activeOpacity={0.8}
-                                        accessibilityLabel={t(isPlaying ? 'a11yPause' : 'a11yPlay')}
-                                        accessibilityRole="button"
-                                    >
-                                        {isPlaying ? (
-                                            <Pause size={24} color={accentForeground} fill={accentForeground} />
-                                        ) : (
-                                            <Play size={24} color={accentForeground} fill={accentForeground} style={{ marginLeft: 2 }} />
-                                        )}
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        onPress={() => skipBy(15)}
-                                        hitSlop={6}
-                                        accessibilityLabel={t('a11yForward15')}
-                                        accessibilityRole="button"
-                                    >
-                                        <FastForward size={26} color={textColor} strokeWidth={2.25} />
-                                    </TouchableOpacity>
-                                </View>
-                                <Text style={[styles.timeText, styles.timeEdge, styles.timeRight, { color: mutedForeground }]}>
-                                    {formatTime(duration)}
-                                </Text>
-                            </View>
+                            {playerView}
                         </View>
-                    </BlurView>
+                    ) : (
+                        <View style={styles.sideEmpty}>
+                            <Music size={48} color={mutedForeground} strokeWidth={1.5} />
+                            <Text style={[styles.emptyText, { color: mutedForeground }]}>
+                                {t(audios.length > 0 ? 'audioPickTrack' : 'audioEmptyText')}
+                            </Text>
+                        </View>
+                    )}
                 </View>
-            )}
+            ) : playerView}
 
             {/* Audio context sheet (long-press) */}
             <BottomSheet
@@ -916,11 +943,21 @@ export default function AudioPlayerScreen() {
                     </View>
                 </View>
             )}
-        </View>
+        </>
     );
 }
 
 const styles = StyleSheet.create({
+    headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 6 },
+    fill: { flex: 1 },
+    splitRow: { flexDirection: 'row' },
+    listPane: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth },
+    detailPane: { position: 'absolute', top: 0, bottom: 0, right: 0 },
+    sidePane: { paddingHorizontal: 32, alignItems: 'center' },
+    sidePlayer: { width: '100%', maxWidth: 520, borderRadius: 32, overflow: 'hidden' },
+    nowPlayingPanel: { flex: 1, width: '100%', maxWidth: 520, alignItems: 'center', justifyContent: 'center', gap: 32 },
+    artwork: { width: 260, height: 260, borderRadius: 48, alignItems: 'center', justifyContent: 'center' },
+    sideEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 24 },
     container: {
         flex: 1,
     },
@@ -1141,6 +1178,10 @@ const styles = StyleSheet.create({
         letterSpacing: 0.5,
     },
     emptyContainer: {
+        // Phone-width empty state: a full-width button on an iPad looks like a banner
+        width: '100%',
+        maxWidth: 480,
+        alignSelf: 'center',
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',

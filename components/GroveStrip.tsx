@@ -2,7 +2,7 @@ import { GrowingPlant } from '@/components/GrowingPlant';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { GrovePlant } from '@/utils/Grove';
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Circle, Path, Svg } from 'react-native-svg';
 
@@ -103,23 +103,30 @@ interface GroveStripProps {
     decorations?: string[]; // equipped grove-wide backdrop ids, stacked bottom-up
 }
 
-export function GroveStrip({ plants, onPressPlant, large = false, decorations = [] }: GroveStripProps) {
+export function GroveStrip({ plants, onPressPlant, large: largeWanted = false, decorations = [] }: GroveStripProps) {
     const { t } = useLanguage();
     const textColor = useThemeColor({}, 'text');
     const mutedForeground = useThemeColor({}, 'mutedForeground');
     const accentColor = useThemeColor({}, 'primary');
     const borderColor = useThemeColor({}, 'border');
-    const stripWidth = Math.max(320, plants.length * (large ? 104 : 84));
+    // On wide cards (iPad, the open foldable) the slots widen so the garden
+    // spans the whole card instead of huddling on the left; plants keep their size
+    const [available, setAvailable] = useState(0);
+    // Large plants only when the whole garden fits; otherwise the regular size
+    const large = largeWanted && (available === 0 || available - 16 >= plants.length * 104);
+    const baseSlot = large ? 104 : 84;
+    const slotWidth = plants.length > 0 ? Math.max(baseSlot, Math.min(160, (available - 16) / plants.length)) : baseSlot;
+    const stripWidth = Math.max(320, plants.length * slotWidth);
 
     const minSize = large ? 76 : 60;
     const growSpan = large ? 56 : 44;
-    const slotWidth = large ? 104 : 84;
 
     return (
         <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
+            onLayout={e => setAvailable(e.nativeEvent.layout.width)}
         >
             <View>
                 <View style={styles.row}>

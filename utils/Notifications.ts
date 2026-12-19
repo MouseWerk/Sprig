@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
+import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
 import { Platform } from 'react-native';
-import { TranslationKey } from '../constants/translations';
+import { Language, TranslationKey } from '../constants/translations';
 import { getAppLanguage, translate } from './AppLanguage';
 import { getPrefs } from './Preferences';
 import { getUserStats, localDateKey, subscribeStatsSaved, type UserStats } from './Storage';
@@ -19,6 +19,20 @@ const STREAK_REMINDER_AT_KEY = 'sprig_streak_reminder_at';
 const LEGACY_STREAK_REMINDER_ID_KEY = 'csvtudyapp_streak_reminder_id';
 let handlerConfigured = false;
 let permissionGranted: boolean | null = null;
+
+// Categories carry the action buttons (long-press a notification on iOS,
+// expand it on Android). Threads group Sprig's notifications by topic in
+// Notification Center; Android channels do the same job there.
+export const STUDY_REMINDER_CATEGORY = 'sprig-study-reminder';
+export const ACTION_STUDY_NOW = 'study-now';
+export const ACTION_SNOOZE = 'snooze';
+export const REMINDER_THREAD = 'sprig-reminders';
+export const FOCUS_THREAD = 'sprig-focus';
+const REMINDER_CHANNEL = 'default';
+const FOCUS_CHANNEL = 'focus';
+export const SNOOZE_MINUTES = 60;
+// Opens today's plan straight into a study session (see app/study.tsx).
+export const STUDY_NOW_URL = '/study?today=1';
 
 // Scheduled notifications fire outside any component tree, so there's no
 // LanguageProvider to pull `t()` from. getAppLanguage applies the same rule
@@ -43,13 +57,86 @@ function configureHandler() {
     } catch {
         // ignore
     }
+    registerNotificationCategories().catch(() => { });
 }
 
+// Button titles are localised, so the categories are (re)registered with the
+// app's language on launch and whenever the user switches it.
+export async function registerNotificationCategories(language?: Language): Promise<void> {
+    if (Platform.OS === 'web') return;
+    try {
+        const lang = language ?? await getAppLanguage();
+        await Notifications.setNotificationCategoryAsync(STUDY_REMINDER_CATEGORY, [
+            {
+                identifier: ACTION_STUDY_NOW,
+                buttonTitle: translate(lang, 'notifActionStudyNow'),
+                options: { opensAppToForeground: true },
+            },
+            {
+                identifier: ACTION_SNOOZE,
+                buttonTitle: translate(lang, 'notifActionSnooze'),
+                // Handled without bringing the app forward.
+                options: { opensAppToForeground: false },
+            },
+        ]);
+    } catch {
+        // ignore — the reminder still works without its buttons
+    }
+}
+
+// Android: a notification aimed at a channel that doesn't exist is dropped,
+// so every scheduling path makes sure both exist first (creating a channel
+// needs no permission and is idempotent).
+let channelsReady: Promise<void> | null = null;
+function ensureAndroidChannels(): Promise<void> {
+    if (Platform.OS !== 'android') return Promise.resolve();
+    channelsReady ??= (async () => {
+        await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL, {
+            name: await tNotif('notifChannelName'),
+            importance: AndroidImportance.DEFAULT,
+        });
+        await Notifications.setNotificationChannelAsync(FOCUS_CHANNEL, {
+            name: await tNotif('notifChannelFocusName'),
+            importance: AndroidImportance.HIGH,
+        });
+    })().catch(() => { channelsReady = null; });
+    return channelsReady;
+}
+
+// What iOS calls provisional: delivered quietly to Notification Center, with
+// Keep / Turn Off buttons, without ever having shown the permission dialog.
+// expo-notifications reports it as 'undetermined', so look at the iOS detail.
+function isProvisional(perm: Notifications.NotificationPermissionsStatus): boolean {
+    return Platform.OS === 'ios' && perm.ios?.status === IosAuthorizationStatus.PROVISIONAL;
+}
+
+// Allowed to schedule at all: a full grant or a provisional one.
 async function hasNotificationPermission(): Promise<boolean> {
     if (permissionGranted === true) return true;
     try {
-        const { status } = await Notifications.getPermissionsAsync();
-        return status === 'granted';
+        const perm = await Notifications.getPermissionsAsync();
+        return perm.status === 'granted' || isProvisional(perm);
+    } catch {
+        return false;
+    }
+}
+
+// iOS only, never shows a dialog: when the user hasn't been asked yet, ask
+// for provisional delivery so the daily reminder can arrive quietly and let
+// them decide from the notification itself. The full dialog stays with the
+// moments that need banners (a focus session) or that the user chose
+// (finishing a session, turning the reminder on).
+export async function requestProvisionalNotifications(): Promise<boolean> {
+    if (Platform.OS !== 'ios') return false;
+    try {
+        const perm = await Notifications.getPermissionsAsync();
+        if (perm.status === 'granted' || isProvisional(perm)) return true;
+        if (perm.ios?.status !== IosAuthorizationStatus.NOT_DETERMINED) return false;
+        configureHandler();
+        const req = await Notifications.requestPermissionsAsync({
+            ios: { allowAlert: true, allowSound: true, allowBadge: false, allowProvisional: true },
+        });
+        return req.status === 'granted' || isProvisional(req);
     } catch {
         return false;
     }
@@ -66,16 +153,15 @@ export async function ensureNotificationPermissions(): Promise<boolean> {
         configureHandler();
         const current = await Notifications.getPermissionsAsync();
         let status = current.status;
+        // Provisional counts as not yet asked: this is the contextual moment
+        // to show the real dialog. No badge — Sprig never sets one.
         if (status !== 'granted') {
-            const req = await Notifications.requestPermissionsAsync();
+            const req = await Notifications.requestPermissionsAsync({
+                ios: { allowAlert: true, allowSound: true, allowBadge: false },
+            });
             status = req.status;
         }
-        if (Platform.OS === 'android') {
-            await Notifications.setNotificationChannelAsync('default', {
-                name: await tNotif('notifChannelName'),
-                importance: AndroidImportance.DEFAULT,
-            });
-        }
+        await ensureAndroidChannels();
         permissionGranted = status === 'granted';
     } catch {
         permissionGranted = false;
@@ -83,23 +169,55 @@ export async function ensureNotificationPermissions(): Promise<boolean> {
     return permissionGranted;
 }
 
+function inSeconds(seconds: number, channelId: string): Notifications.TimeIntervalTriggerInput {
+    return {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: Math.max(1, Math.round(seconds)),
+        repeats: false,
+        channelId,
+    };
+}
+
 // Fire a notification after `seconds` warning that the focus plant wilted.
 // Returns the scheduled id so it can be cancelled on a timely return.
+// Time-sensitive: it is about a running session that just ended, so it may
+// break through a Focus mode — the one Sprig notification that justifies it.
 export async function scheduleFocusWarning(seconds: number): Promise<string | null> {
     if (Platform.OS === 'web') return null;
     try {
-        const granted = await ensureNotificationPermissions();
-        if (!granted) return null;
+        if (!(await hasNotificationPermission())) return null;
+        await ensureAndroidChannels();
         return await Notifications.scheduleNotificationAsync({
             content: {
                 title: await tNotif('notifFocusWiltedTitle'),
                 body: await tNotif('notifFocusWiltedBody'),
+                threadIdentifier: FOCUS_THREAD,
+                interruptionLevel: 'timeSensitive',
+                data: { kind: 'focus-wilted' },
             },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-                seconds: Math.max(1, Math.round(seconds)),
-                repeats: false,
+            trigger: inSeconds(seconds, FOCUS_CHANNEL),
+        });
+    } catch {
+        return null;
+    }
+}
+
+// The end of a focus break, for when the user put the phone down meanwhile.
+// Plain 'active': a break running out is no reason to break through a Focus.
+export async function scheduleBreakOver(seconds: number): Promise<string | null> {
+    if (Platform.OS === 'web') return null;
+    try {
+        if (!(await hasNotificationPermission())) return null;
+        await ensureAndroidChannels();
+        return await Notifications.scheduleNotificationAsync({
+            content: {
+                title: await tNotif('notifBreakOverTitle'),
+                body: await tNotif('notifBreakOverBody'),
+                threadIdentifier: FOCUS_THREAD,
+                interruptionLevel: 'active',
+                data: { kind: 'break-over' },
             },
+            trigger: inSeconds(seconds, FOCUS_CHANNEL),
         });
     } catch {
         return null;
@@ -166,14 +284,17 @@ export function nextStreakReminderDate(
 //
 // The reminder is a one-shot (see scheduleStreakReminder), so it needs the
 // same re-arm on iOS too once it has fired.
+//
+// On iOS a user who was never asked gets provisional (quiet) delivery here,
+// which shows no dialog either.
 export async function rearmStreakReminderOnLaunch(): Promise<void> {
     if (Platform.OS === 'web') return;
     try {
+        configureHandler();
         const prefs = await getPrefs();
         if (!prefs.streakReminderEnabled) return;
-        const { status } = await Notifications.getPermissionsAsync();
-        if (status !== 'granted') return;
-        await scheduleStreakReminder();
+        if (!(await hasNotificationPermission()) && !(await requestProvisionalNotifications())) return;
+        await armStreakReminder({ prompt: false });
     } catch {
         // ignore — nice-to-have
     }
@@ -215,20 +336,89 @@ async function armStreakReminder({ prompt, stats, onlyIfChanged = false }: { pro
             await cancelNotification(prevId);
         }
 
-        const id = await Notifications.scheduleNotificationAsync({
-            content: {
-                title: await tNotif('notifStreakTitle'),
-                body: await tNotif('notifStreakBody'),
-            },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.DATE,
-                date: at,
-            },
-        });
-        await AsyncStorage.setItem(STREAK_REMINDER_ID_KEY, id);
-        await AsyncStorage.setItem(STREAK_REMINDER_AT_KEY, String(at.getTime()));
+        await scheduleReminderAt(at);
     } catch {
         // ignore
+    }
+}
+
+async function scheduleReminderAt(at: Date): Promise<void> {
+    await ensureAndroidChannels();
+    const id = await Notifications.scheduleNotificationAsync({
+        content: {
+            title: await tNotif('notifStreakTitle'),
+            body: await tNotif('notifStreakBody'),
+            categoryIdentifier: STUDY_REMINDER_CATEGORY,
+            threadIdentifier: REMINDER_THREAD,
+            interruptionLevel: 'active',
+            data: { kind: 'streak-reminder', url: STUDY_NOW_URL },
+        },
+        trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: at,
+            channelId: REMINDER_CHANNEL,
+        },
+    });
+    await AsyncStorage.setItem(STREAK_REMINDER_ID_KEY, id);
+    await AsyncStorage.setItem(STREAK_REMINDER_AT_KEY, String(at.getTime()));
+}
+
+// "Remind me in an hour": the same reminder, SNOOZE_MINUTES from now. It
+// replaces the stored one; the next stats save or launch moves it back to
+// the regular hour once the user has studied.
+export async function snoozeStreakReminder(now: Date = new Date()): Promise<void> {
+    if (Platform.OS === 'web') return;
+    try {
+        const prevId = await migrateKey(LEGACY_STREAK_REMINDER_ID_KEY, STREAK_REMINDER_ID_KEY);
+        if (prevId) await cancelNotification(prevId);
+        await scheduleReminderAt(new Date(now.getTime() + SNOOZE_MINUTES * 60_000));
+    } catch {
+        // ignore
+    }
+}
+
+export type NotificationRoute = { kind: 'navigate'; url: string } | { kind: 'snooze' } | { kind: 'none' };
+
+// Pure: what a tap or an action button on one of Sprig's notifications does.
+// Tapping the focus notifications only needs to bring the app back, where
+// the focus screen is still open.
+export function routeForNotificationResponse(actionIdentifier: string, data: Record<string, unknown> | undefined): NotificationRoute {
+    if (actionIdentifier === ACTION_SNOOZE) return { kind: 'snooze' };
+    if (actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER || actionIdentifier === ACTION_STUDY_NOW) {
+        const url = typeof data?.url === 'string' ? data.url : null;
+        if (url && url.startsWith('/')) return { kind: 'navigate', url };
+    }
+    return { kind: 'none' };
+}
+
+const handledResponses = new Set<string>();
+
+// Wires up notification taps and action buttons; call once from the root
+// layout. `navigate` is the router's push. Also replays the response that
+// cold-started the app, which fires before any listener exists.
+export function listenForNotificationResponses(navigate: (url: string) => void): () => void {
+    if (Platform.OS === 'web') return () => { };
+    const handle = (response: Notifications.NotificationResponse | null) => {
+        if (!response) return;
+        const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+        if (handledResponses.has(key)) return;
+        handledResponses.add(key);
+        const route = routeForNotificationResponse(response.actionIdentifier, response.notification.request.content.data);
+        if (route.kind === 'snooze') {
+            snoozeStreakReminder().catch(() => { });
+            Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => { });
+        } else if (route.kind === 'navigate') {
+            navigate(route.url);
+        }
+        try { Notifications.clearLastNotificationResponse(); } catch { /* ignore */ }
+    };
+    try {
+        configureHandler();
+        const sub = Notifications.addNotificationResponseReceivedListener(handle);
+        handle(Notifications.getLastNotificationResponse());
+        return () => sub.remove();
+    } catch {
+        return () => { };
     }
 }
 
