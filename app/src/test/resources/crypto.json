@@ -1,0 +1,7 @@
+{
+  "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "nonce": "000102030405060708090a0b",
+  "aad": "sprig1|req|/sync/v1/exchange|6f1c2c0e-0f0a-4b7e-9d57-2f3f5c3f1a11",
+  "plain": "{\"hello\":\"Grüße\"}",
+  "sealed": "AAECAwQFBgcICQoLY6OBFXFltmtNkKLuIeSvZYQey4GeFkzLXayXTUF3f5c9R5c="
+}

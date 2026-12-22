@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class com.github.luben.zstd.** { *; }
+-dontwarn com.google.errorprone.**

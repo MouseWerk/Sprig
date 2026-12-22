@@ -1,0 +1,395 @@
+{
+ "about": "First sync: no base, nothing is deleted, progress goes to the later review.",
+ "base": null,
+ "host": {
+  "decks": [
+   {
+    "id": "A",
+    "name": "A",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": null
+   },
+   {
+    "id": "C",
+    "name": "Host name",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": null
+   }
+  ],
+  "cards": [
+   {
+    "uid": "a1",
+    "deckID": "A",
+    "index": 0,
+    "question": "q a1",
+    "answer": "a a1",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   },
+   {
+    "uid": "c1",
+    "deckID": "C",
+    "index": 0,
+    "question": "q c1",
+    "answer": "a c1",
+    "srs": {
+     "interval": 10,
+     "repetition": 3,
+     "easeFactor": 2.5,
+     "nextReview": "2026-12-20T10:00:00.000Z"
+    },
+    "learned": true,
+    "unsure": false
+   },
+   {
+    "uid": "c2",
+    "deckID": "C",
+    "index": 1,
+    "question": "q c2",
+    "answer": "a c2",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   }
+  ],
+  "folders": [],
+  "documents": [],
+  "tracks": [],
+  "confusions": [],
+  "reflections": [],
+  "stats": {
+   "totalCardsReviewed": 0,
+   "totalStudyTime": 0,
+   "lastStudyDate": "2026-12-01",
+   "currentStreak": 3,
+   "longestStreak": 4,
+   "achievements": [
+    "b"
+   ],
+   "dailyReviews": {
+    "2026-12-01": 5
+   },
+   "totalXp": 100,
+   "streakFreezes": 0,
+   "focusSessions": 0,
+   "quizzesCompleted": 0,
+   "perfectSessions": 0,
+   "earlySessions": 0,
+   "lateSessions": 0,
+   "questsClaimed": 0,
+   "harvests": 0,
+   "sunshineBought": 0,
+   "freezesUsed": 0,
+   "decksCreated": 0,
+   "cardsAdded": 0,
+   "highlights": 0,
+   "readAlouds": 0,
+   "typedCorrect": 0
+  },
+  "grove": {
+   "dew": 5,
+   "lastCollectedAt": "2026-12-01T10:00:00.000Z",
+   "collectedDay": "",
+   "burstDate": "",
+   "burstDewToday": 0,
+   "boostUntil": "0001-01-01T00:00:00.000Z",
+   "seeds": 0,
+   "harvests": {},
+   "lastStages": {},
+   "questDay": "",
+   "questsClaimed": [],
+   "planters": {},
+   "ownedPlanters": {
+    "A": [
+     1,
+     2
+    ]
+   },
+   "speciesOverrides": {},
+   "ownedDecorations": [],
+   "shownDecorations": []
+  },
+  "files": []
+ },
+ "guest": {
+  "decks": [
+   {
+    "id": "B",
+    "name": "B",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": "gone"
+   },
+   {
+    "id": "C",
+    "name": "Guest name",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": null
+   }
+  ],
+  "cards": [
+   {
+    "uid": "b1",
+    "deckID": "B",
+    "index": 0,
+    "question": "q b1",
+    "answer": "a b1",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   },
+   {
+    "uid": "c1",
+    "deckID": "C",
+    "index": 0,
+    "question": "q c1",
+    "answer": "a c1",
+    "srs": {
+     "interval": 2,
+     "repetition": 1,
+     "easeFactor": 2.5,
+     "nextReview": "2026-12-18T10:00:00.000Z"
+    },
+    "learned": false,
+    "unsure": true
+   },
+   {
+    "uid": "c3",
+    "deckID": "C",
+    "index": 1,
+    "question": "q c3",
+    "answer": "a c3",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   }
+  ],
+  "folders": [],
+  "documents": [],
+  "tracks": [],
+  "confusions": [],
+  "reflections": [],
+  "stats": {
+   "totalCardsReviewed": 0,
+   "totalStudyTime": 0,
+   "lastStudyDate": "2026-12-02",
+   "currentStreak": 1,
+   "longestStreak": 2,
+   "achievements": [
+    "a"
+   ],
+   "dailyReviews": {
+    "2026-12-01": 2,
+    "2026-12-02": 7
+   },
+   "totalXp": 40,
+   "streakFreezes": 0,
+   "focusSessions": 0,
+   "quizzesCompleted": 0,
+   "perfectSessions": 0,
+   "earlySessions": 0,
+   "lateSessions": 0,
+   "questsClaimed": 0,
+   "harvests": 0,
+   "sunshineBought": 0,
+   "freezesUsed": 0,
+   "decksCreated": 0,
+   "cardsAdded": 0,
+   "highlights": 0,
+   "readAlouds": 0,
+   "typedCorrect": 0
+  },
+  "grove": {
+   "dew": 9,
+   "lastCollectedAt": "2026-12-01T10:00:00.000Z",
+   "collectedDay": "",
+   "burstDate": "",
+   "burstDewToday": 0,
+   "boostUntil": "0001-01-01T00:00:00.000Z",
+   "seeds": 0,
+   "harvests": {},
+   "lastStages": {},
+   "questDay": "",
+   "questsClaimed": [],
+   "planters": {},
+   "ownedPlanters": {
+    "A": [
+     2,
+     3
+    ]
+   },
+   "speciesOverrides": {},
+   "ownedDecorations": [],
+   "shownDecorations": []
+  },
+  "files": []
+ },
+ "result": {
+  "decks": [
+   {
+    "id": "A",
+    "name": "A",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": null
+   },
+   {
+    "id": "B",
+    "name": "B",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": null
+   },
+   {
+    "id": "C",
+    "name": "Host name",
+    "icon": "book",
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "direction": "normal",
+    "examDate": null,
+    "notes": "",
+    "folderID": null
+   }
+  ],
+  "cards": [
+   {
+    "uid": "a1",
+    "deckID": "A",
+    "index": 0,
+    "question": "q a1",
+    "answer": "a a1",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   },
+   {
+    "uid": "b1",
+    "deckID": "B",
+    "index": 0,
+    "question": "q b1",
+    "answer": "a b1",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   },
+   {
+    "uid": "c1",
+    "deckID": "C",
+    "index": 0,
+    "question": "q c1",
+    "answer": "a c1",
+    "srs": {
+     "interval": 2,
+     "repetition": 1,
+     "easeFactor": 2.5,
+     "nextReview": "2026-12-18T10:00:00.000Z"
+    },
+    "learned": false,
+    "unsure": true
+   },
+   {
+    "uid": "c2",
+    "deckID": "C",
+    "index": 1,
+    "question": "q c2",
+    "answer": "a c2",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   },
+   {
+    "uid": "c3",
+    "deckID": "C",
+    "index": 2,
+    "question": "q c3",
+    "answer": "a c3",
+    "srs": null,
+    "learned": false,
+    "unsure": false
+   }
+  ],
+  "folders": [],
+  "documents": [],
+  "tracks": [],
+  "confusions": [],
+  "reflections": [],
+  "stats": {
+   "totalCardsReviewed": 0,
+   "totalStudyTime": 0,
+   "lastStudyDate": "2026-12-02",
+   "currentStreak": 1,
+   "longestStreak": 4,
+   "achievements": [
+    "a",
+    "b"
+   ],
+   "dailyReviews": {
+    "2026-12-01": 5,
+    "2026-12-02": 7
+   },
+   "totalXp": 100,
+   "streakFreezes": 0,
+   "focusSessions": 0,
+   "quizzesCompleted": 0,
+   "perfectSessions": 0,
+   "earlySessions": 0,
+   "lateSessions": 0,
+   "questsClaimed": 0,
+   "harvests": 0,
+   "sunshineBought": 0,
+   "freezesUsed": 0,
+   "decksCreated": 0,
+   "cardsAdded": 0,
+   "highlights": 0,
+   "readAlouds": 0,
+   "typedCorrect": 0
+  },
+  "grove": {
+   "dew": 9,
+   "lastCollectedAt": "2026-12-01T10:00:00.000Z",
+   "collectedDay": "",
+   "burstDate": "",
+   "burstDewToday": 0,
+   "boostUntil": "0001-01-01T00:00:00.000Z",
+   "seeds": 0,
+   "harvests": {},
+   "lastStages": {},
+   "questDay": "",
+   "questsClaimed": [],
+   "planters": {},
+   "ownedPlanters": {
+    "A": [
+     1,
+     2,
+     3
+    ]
+   },
+   "speciesOverrides": {},
+   "ownedDecorations": [],
+   "shownDecorations": []
+  },
+  "files": []
+ }
+}

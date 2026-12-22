@@ -1,0 +1,61 @@
+package com.mousewerk.sprig.data
+
+import com.mousewerk.sprig.domain.CardText
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Where imported files live. The database keeps plain file names, relative to these folders. */
+class FileStore(val root: File) {
+  val library = File(root, "library")
+  val audio = File(root, "audio")
+  val images = File(root, "cardimg")
+
+  /** The folder of a sync or backup kind. */
+  fun folder(kind: String): File? = when (kind) { "images" -> images; "library" -> library; "audio" -> audio; else -> null }
+
+  private val sequence = AtomicInteger()
+
+  /** Copies a stream into [folder] under a fresh name; returns it. */
+  fun add(input: InputStream, name: String, folder: File, fallback: String): String {
+    val file = "${UUID.randomUUID().toString().take(8).uppercase()}_${safeName(name, fallback)}"
+    write(File(folder, file), input)
+    return file
+  }
+
+  /** Saves a card image under a fresh name; returns it. */
+  fun addImage(data: ByteArray, originalName: String): String = addImage(data.inputStream(), originalName)
+
+  fun addImage(input: InputStream, originalName: String): String {
+    images.mkdirs()
+    val ext = originalName.substringAfterLast('.', "").lowercase().takeIf { it in imageExtensions } ?: "jpg"
+    var file: File
+    do { file = File(images, "${System.currentTimeMillis()}_${sequence.incrementAndGet()}.$ext") } while (file.exists())
+    write(file, input)
+    return file.name
+  }
+
+  companion object {
+    val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg")
+
+    /** Writes next to the target and moves into place, so a full disk or a crash never leaves half a file. */
+    fun write(target: File, input: InputStream) {
+      target.parentFile?.mkdirs()
+      val part = File(target.parentFile, ".${UUID.randomUUID()}.part")
+      try {
+        input.use { i -> part.outputStream().use { o -> i.copyTo(o); o.fd.sync() } }
+        if (!part.renameTo(target)) throw IOException("Could not move ${target.name} into place")
+      } finally { part.delete() }
+    }
+
+    /** Replaces characters file systems reject; at most 120 characters. */
+    fun safeName(name: String, fallback: String): String =
+      name.replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_").trimStart('.').let { if (it.length > 120) it.take(100) + it.takeLast(20) else it }.trim().ifEmpty { fallback }
+
+    fun isPlainName(name: String) = name.isNotEmpty() && '/' !in name && '\\' !in name && !name.startsWith(".") && '\u0000' !in name
+  }
+}
+
+fun Card.imageFiles(): List<String> = CardText.imageFiles(question) + CardText.imageFiles(answer)
