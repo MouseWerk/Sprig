@@ -58,3 +58,16 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 
 - **The APK is signed with this Mac's debug key.** Android refuses it as an update of the released Sprig 2.x, which has another key. To update without losing data it must be signed with the key of the old release (`keystore.properties`). Otherwise: back up in the old app, uninstall, install, restore.
 - Without that key, taking over the 2.x data has no effect for real users, because the update can't be installed.
+
+## Sync test between the iOS simulator and the Android emulator
+
+1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.0.apk`
+2. Start the only AVD without a window and with little memory; with the simulator running too this takes about 4 GB:
+   `/opt/homebrew/share/android-commandlinetools/emulator/emulator -avd DeinLotse_Pixel -no-window -no-audio -no-boot-anim -no-snapshot-save -memory 2048`
+3. `adb wait-for-device`, wait until `adb shell getprop sys.boot_completed` says 1, then `adb install -r <APK>` and `adb shell am start -n com.mousewerk.sprig/.MainActivity`
+   (adb: `/opt/homebrew/share/android-commandlinetools/platform-tools/adb`).
+4. **Let iOS show the code** (Settings > Sync, "Copy Code"; `xcrun simctl pbpaste <UDID>` reads it on the Mac). The emulator reaches the Mac's Wi-Fi address; the Mac doesn't reach the emulator's.
+5. `~/git/Sprig-Android/tools/paste_code.sh '<code>'` puts the code into the emulator's clipboard.
+6. In Sprig: Settings > Sync with Another Device > Scan Code > Paste Code (answer the camera question with "Don’t allow", then Paste Code; a code is valid only while the other device shows it). Screenshot: `adb exec-out screencap -p > shot.png`.
+7. If Android must show the code: `adb forward tcp:18766 tcp:<p of the code>`, then change `h=` to `127.0.0.1` and `p=` to `18766` in the code before pasting it on iOS.
+8. Afterwards: `adb emu kill`.
