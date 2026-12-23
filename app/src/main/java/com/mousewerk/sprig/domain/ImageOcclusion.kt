@@ -40,6 +40,25 @@ object ImageOcclusion {
     return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $width $height\">$rects</svg>"
   }
 
+  /** Which of a mask's shapes are asked: those of the class "qshape", or all when none is marked. */
+  fun asked(tags: List<String>): List<Boolean> {
+    val marked = tags.map { Regex("(?<![\\w-])class\\s*=\\s*[\"'][^\"']*qshape").containsMatchIn(it) }
+    return if (marked.any { it }) marked else marked.map { true }
+  }
+
+  /** What is left of the question, and the masks (by picture) of the pictures the answer shows again. */
+  data class Revealed(val front: String, val masks: Map<String, String>)
+
+  /** For the back of a picture card, which shows its picture once; null when the sides share none. */
+  fun revealed(front: String, back: String): Revealed? {
+    val masks = linkedMapOf<String, String>()
+    val rest = CardText.occlusionToken.replace(front) { m ->
+      val base = m.groupValues[1]
+      if ("![img](cardimg/$base)" !in back) m.value else { masks[base] = m.groupValues[2]; "" }
+    }
+    return if (masks.isEmpty()) null else Revealed(rest.trim(), masks)
+  }
+
   fun card(title: String, label: String, picture: String, mask: String) = CardPair(
     listOf(title.trim(), "![occl](cardimg/$picture|cardimg/$mask)").filter { it.isNotEmpty() }.joinToString("\n"),
     listOf(label.trim(), "![img](cardimg/$picture)").filter { it.isNotEmpty() }.joinToString("\n"))

@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.Toc
@@ -87,6 +88,8 @@ const val READER_SCROLL = "pref.readerScroll"
 const val READER_SOURCE = "pref.readerCardSource"
 const val READER_COLOR = "pref.readerHighlight"
 const val READER_CHAPTER = "pref.readerChapterProgress"
+const val READER_SPREAD = "pref.readerSpread"
+const val READER_COVER = "pref.readerCover"
 const val READER_SPEED = "pref.readerSpeechRate"
 private const val READER_DECK = "pref.readerCardDeck"
 
@@ -133,7 +136,12 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
 
   val document: Document? get() = app.store.document(id)
 
+  /** Where a jump came from and where it landed; gone after reading on a few pages from there. */
+  var back by mutableStateOf<Pair<Int, Int>?>(null)
+
   fun jump(to: Int) { goTo = to.coerceIn(0, doc.pages - 1) }
+  /** A jump far enough to want the way back. */
+  fun leap(to: Int) { val from = page; jump(to); back = if (kotlin.math.abs(to - from) > 1) from to to else null }
 
   /** Keeps the place; other changes to the document (name, bookmarks) stay untouched. */
   fun savePlace() { document?.let { if (it.page != page || it.totalPages != doc.pages || it.lastReadAt == null) app.store.save(it.copy(page = page, totalPages = doc.pages, lastReadAt = Instant.now())) } }
@@ -250,7 +258,7 @@ private fun Reader(s: ReaderState) {
   KeepAwake()
   LaunchedEffect(Unit) { if (s.page > 0) app.toast(L("pdfResumedOnPage", "n" to s.page + 1)); s.document?.let { app.store.save(it.copy(lastReadAt = Instant.now(), totalPages = s.doc.pages)) } }
   LaunchedEffect(s) { s.outline = withContext(Dispatchers.IO) { s.document?.let { PdfOutline.read(File(app.files.library, it.fileName)) } ?: emptyList() } }
-  LaunchedEffect(s.page) { delay(700); s.savePlace() }
+  LaunchedEffect(s.page) { s.back?.let { (_, to) -> if (s.goTo == null && kotlin.math.abs(s.page - to) > 3) s.back = null }; delay(700); s.savePlace() }
   androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { s.savePlace() }
   BackHandler(s.tool != null || s.area || s.picked != null || s.searching) {
     if (s.picked != null) s.picked = null else if (s.area) s.area = false else if (s.searching) { s.searching = false; s.hits = emptyList() } else s.tool = null
@@ -265,7 +273,7 @@ private fun Reader(s: ReaderState) {
           IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, L("back"), tint = C.text) { nav.popBackStack() }
           Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = L("pdfJumpToPage")) { ask = true }.padding(8.dp, 6.dp)) {
             Text(s.document?.name ?: "", style = T.head, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val left = remember(s.outline, s.page) { s.outline?.let { PdfOutline.pagesLeft(it, s.page, s.doc.pages) } }?.takeIf { app.prefs.chosen(READER_CHAPTER) != "false" }
+            val left = remember(s.outline, s.page) { s.outline?.let { PdfOutline.pagesLeft(it, s.page, s.doc.pages) } }?.takeIf { app.prefs.chosen(READER_CHAPTER) !in listOf("false", "0") }
             Text(L("readerPageOf", "page" to s.page + 1, "total" to s.doc.pages) + when (left) { null -> ""; 0 -> " · " + L("readerChapterLastShort"); else -> " · " + L("readerChapterLeftShort", "n" to left) }, style = T.foot, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           val marked = s.page in (s.document?.bookmarks ?: emptyList())
@@ -284,7 +292,7 @@ private fun Reader(s: ReaderState) {
               HorizontalDivider(color = C.line)
               for ((v, key) in listOf("continuous" to "readerContinuous", "paged" to "readerPageByPage")) MenuItem(L(key), if (paged == (v == "paged")) Icons.Rounded.Check else null) { menu = false; s.goTo = s.page; s.zoom = 1f; s.x = 0f; app.prefs.set(READER_SCROLL, v) }
               HorizontalDivider(color = C.line)
-              for ((v, key) in listOf("normal" to "readerNormal", "sepia" to "readerSepia", "night" to "readerNight")) MenuItem(L(key), if (look == v) Icons.Rounded.Check else null) { menu = false; app.prefs.set(Prefs.READER_APPEARANCE, if (v == "normal") "original" else v) }
+              for ((v, key) in listOf("normal" to "readerNormal", "sepia" to "readerSepia", "night" to "readerNight")) MenuItem(L(key), if (look == v) Icons.Rounded.Check else null) { menu = false; app.prefs.set(Prefs.READER_APPEARANCE, v) }
             }
           }
         }
@@ -293,6 +301,9 @@ private fun Reader(s: ReaderState) {
     Box(Modifier.weight(1f).fillMaxWidth().background(ground).clipToBounds()) {
       if (s.doc.pages > 0) { if (paged) PagedView(s, look) else ScrollView(s, look) }
       if (s.area) Text(L("readerAreaHint"), Modifier.align(Alignment.TopCenter).padding(12.dp).background(C.raised, CircleShape).padding(horizontal = 18.dp, vertical = 10.dp), style = T.subBold, color = C.text)
+      s.back?.let { (from, _) ->
+        if (s.chrome && s.picked == null && !s.reading && s.tool == null) QuietPill(L("readerBackToPage", "page" to from + 1), Modifier.align(Alignment.BottomStart).padding(12.dp)) { s.leap(from) }
+      }
       s.picked?.let { (page, sel) -> SelectionTools(Modifier.align(Alignment.BottomCenter).padding(12.dp), s, page, sel) }
       if (s.reading) Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).background(C.raised, CircleShape).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Wave(Modifier.size(22.dp)); Text(L("readerReadAloud"), style = T.subBold, color = C.text); IconBtn(Icons.Rounded.Stop, L("readerStopReading"), tint = C.sprig) { s.stopReading() }
@@ -306,7 +317,7 @@ private fun Reader(s: ReaderState) {
           val where = L("readerPageOf", "page" to (drag?.roundToInt() ?: s.page) + 1, "total" to s.doc.pages)
           val label = L("a11yPagePosition")
           if (drag != null) Text("${drag!!.roundToInt() + 1}", style = T.bodyBold, color = C.sprig)
-          if (s.doc.pages > 1) Slider(drag ?: s.page.toFloat(), { drag = it }, Modifier.weight(1f).semantics { contentDescription = label; stateDescription = where }, valueRange = 0f..(s.doc.pages - 1).toFloat(), onValueChangeFinished = { drag?.let { s.jump(it.roundToInt()) }; drag = null })
+          if (s.doc.pages > 1) Slider(drag ?: s.page.toFloat(), { drag = it }, Modifier.weight(1f).semantics { contentDescription = label; stateDescription = where }, valueRange = 0f..(s.doc.pages - 1).toFloat(), onValueChangeFinished = { drag?.let { s.leap(it.roundToInt()) }; drag = null })
           else Spacer(Modifier.weight(1f))
           IconBtn(Icons.Rounded.Draw, L("readerMarkup"), tint = C.sprig) { s.picked = null; s.area = false; s.tool = Tool.MARKER }
         }
@@ -317,7 +328,7 @@ private fun Reader(s: ReaderState) {
   if (ask) {
     var text by remember { mutableStateOf("") }
     val n = text.toIntOrNull()
-    Ask(L("pdfJumpToPage"), null, L("pdfGo"), close = { ask = false }, enabled = n != null && n in 1..s.doc.pages, content = { Field(text, { text = it.filter(Char::isDigit).take(6) }, "1 – ${s.doc.pages}", single = true, options = KeyboardOptions(keyboardType = KeyboardType.Number)) }) { s.jump(n!! - 1) }
+    Ask(L("pdfJumpToPage"), null, L("pdfGo"), close = { ask = false }, enabled = n != null && n in 1..s.doc.pages, content = { Field(text, { text = it.filter(Char::isDigit).take(6) }, "1 – ${s.doc.pages}", single = true, options = KeyboardOptions(keyboardType = KeyboardType.Number)) }) { s.leap(n!! - 1) }
   }
   s.card?.let { MakeCard(s, it) { s.card = null } }
   s.noting?.let { NoteEditor(s, it) { s.noting = null } }
@@ -374,18 +385,30 @@ private fun ScrollView(s: ReaderState, look: String) = BoxWithConstraints(Modifi
   }
 }
 
-/** One page at a time, turned like a book. */
+/** One page at a time, turned like a book; on a wide screen two, like an open one. */
 @Composable
 private fun PagedView(s: ReaderState, look: String) = BoxWithConstraints(Modifier.fillMaxSize()) {
   val wide = constraints.maxWidth.toFloat(); val high = constraints.maxHeight.toFloat()
-  val pager = rememberPagerState(s.page) { s.doc.pages }
+  val spread = s.app.prefs.string(READER_SPREAD).ifEmpty { "automatic" }
+  val two = isWide() && s.doc.pages > 1 && (spread == "always" || spread == "automatic" && wide > high)
+  val cover = s.app.prefs.chosen(READER_COVER) !in listOf("false", "0")
+  key(two, cover) { Spreads(s, look, wide, high, if (!two) 1 else 2, if (two && cover) 1 else 0) }
+}
+
+@Composable
+private fun Spreads(s: ReaderState, look: String, wide: Float, high: Float, side: Int, shift: Int) {
+  /** The pages that lie next to each other; the cover alone when [shift] is 1. */
+  fun together(i: Int) = (i * side - shift until i * side - shift + side).filter { it in 0 until s.doc.pages }
+  fun index(page: Int) = (page + shift) / side
+  val pager = rememberPagerState(index(s.page)) { index(s.doc.pages - 1) + 1 }
   val scope = rememberCoroutineScope()
   var y by remember { mutableFloatStateOf(0f) }
   val still = reduceMotion
-  LaunchedEffect(s.goTo) { s.goTo?.let { if (still || kotlin.math.abs(it - pager.currentPage) > 3) pager.scrollToPage(it) else pager.animateScrollToPage(it); s.page = it; s.goTo = null } }
-  LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (it != s.page || s.zoom != 1f) { s.zoom = 1f; s.x = 0f; y = 0f }; if (s.goTo == null) s.page = it } }
-  fun fit(i: Int) = minOf(wide, high / s.doc.ratio(i))
-  fun limit() { val w = fit(s.page) * s.zoom; val h = w * s.doc.ratio(s.page); val a = maxOf(0f, (w - wide) / 2); val b = maxOf(0f, (h - high) / 2); s.x = s.x.coerceIn(-a, a); y = y.coerceIn(-b, b) }
+  LaunchedEffect(s.goTo) { s.goTo?.let { val to = index(it); if (still || kotlin.math.abs(to - pager.currentPage) > 3) pager.scrollToPage(to) else pager.animateScrollToPage(to); s.page = it; s.goTo = null } }
+  LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { val here = together(it); if (s.page !in here || s.zoom != 1f) { s.zoom = 1f; s.x = 0f; y = 0f }; if (s.goTo == null && s.page !in here) here.firstOrNull()?.let { p -> s.page = p } } }
+  /** Width and height of the pages next to each other, all as high as the first. */
+  fun fit(i: Int): Size { val sum = together(i).sumOf { 1.0 / s.doc.ratio(it) }.toFloat(); val h = minOf(high, wide / maxOf(sum, 0.01f)); return Size(h * sum, h) }
+  fun limit() { val f = fit(index(s.page)); val w = f.width * s.zoom; val h = f.height * s.zoom; val a = maxOf(0f, (w - wide) / 2); val b = maxOf(0f, (h - high) / 2); s.x = s.x.coerceIn(-a, a); y = y.coerceIn(-b, b) }
   fun zoomBy(factor: Float, at: Offset, pan: Offset) {
     val new = (s.zoom * factor).coerceIn(1f, 5f); val f = new / s.zoom
     val cx = at.x - wide / 2; val cy = at.y - high / 2
@@ -401,20 +424,20 @@ private fun PagedView(s: ReaderState, look: String) = BoxWithConstraints(Modifie
         scope.launch { val a = Animatable(s.zoom); var last = s.zoom; a.animateTo(to, tween(260)) { zoomBy(value / last, at, Offset.Zero); last = value } }
       }, onTap = { at ->
         if (s.picked != null) s.picked = null
-        else if (s.zoom == 1f && at.x < size.width * 0.18f && s.page > 0) s.jump(s.page - 1)
-        else if (s.zoom == 1f && at.x > size.width * 0.82f && s.page < s.doc.pages - 1) s.jump(s.page + 1)
+        else if (s.zoom == 1f && at.x < size.width * 0.18f && pager.currentPage > 0) s.jump(together(pager.currentPage - 1).first())
+        else if (s.zoom == 1f && at.x > size.width * 0.82f && pager.currentPage < pager.pageCount - 1) s.jump(together(pager.currentPage + 1).first())
         else s.chrome = !s.chrome
       })
     }
     .then(if (s.zoom > 1f && s.tool == null && !s.area) Modifier.pointerInput(wide, high) { detectDragGestures { change, d -> change.consume(); s.x += d.x; y += d.y; limit() } } else Modifier),
     userScrollEnabled = s.zoom == 1f && s.tool == null && !s.area, key = { it }) { i ->
-    val here = i == s.page
+    val here = i == index(s.page)
     Box(Modifier.fillMaxSize().clipToBounds(), Alignment.Center) {
-      val w = fit(i) * if (here) s.zoom else 1f
-      PageView(s, i, w, look, Modifier.layout { m, k ->
+      val h = fit(i).height * if (here) s.zoom else 1f
+      Row(Modifier.layout { m, k ->
         val p = m.measure(Constraints())
         layout(k.maxWidth, k.maxHeight) { p.place(((k.maxWidth - p.width) / 2 + if (here) s.x else 0f).roundToInt(), ((k.maxHeight - p.height) / 2 + if (here) y else 0f).roundToInt()) }
-      })
+      }) { for (n in together(i)) key(n) { PageView(s, n, h / s.doc.ratio(n), look, Modifier) } }
     }
   }
 }
@@ -540,6 +563,11 @@ private fun Modifier.drawInk(s: ReaderState, i: Int, live: MutableList<Float>) =
 // Bars and sheets
 
 @Composable
+private fun QuietPill(text: String, modifier: Modifier, click: () -> Unit) = Row(modifier.clip(CircleShape).background(C.raised).border(1.dp, C.line, CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = click).heightIn(min = 48.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+  Icon(Icons.AutoMirrored.Rounded.Undo, null, Modifier.size(18.dp), C.sprig); Text(text, style = T.subBold, color = C.text)
+}
+
+@Composable
 private fun MarkupBar(s: ReaderState) = Column(Modifier.widthIn(max = Dim.readable).fillMaxWidth().padding(vertical = 6.dp)) {
   Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
     for ((t, icon, key) in listOf(Triple(Tool.MARKER, Icons.Rounded.BorderColor, "readerHighlight"), Triple(Tool.PEN, Icons.Rounded.Edit, "readerPen"), Triple(Tool.ERASER, Icons.Rounded.AutoFixNormal, "readerEraser"))) {
@@ -619,7 +647,7 @@ private fun Panels(s: ReaderState, close: () -> Unit) = Sheet(close, scroll = fa
     for ((i, key) in listOf("readerPages", "readerContents", "readerBookmarks", "readerNotes").withIndex()) Chip(L(key), tab == i) { tab = i }
   }
   val tall = Modifier.fillMaxWidth().heightIn(max = 560.dp)
-  val go = { page: Int -> close(); s.jump(page) }
+  val go = { page: Int -> close(); s.leap(page) }
   /** The chapter a page is in. */
   fun chapter(page: Int) = s.outline?.lastOrNull { it.page in 0..page }?.title
   when (tab) {
@@ -829,12 +857,17 @@ fun ReaderSettingsScreen() {
       Group(footer = L("readerSettingsFooter")) {
         ChoiceRow(L("readerScrolling"), listOf("continuous" to L("readerContinuous"), "paged" to L("readerPageByPage")), if (prefs.string(READER_SCROLL) == "paged") "paged" else "continuous", Icons.Rounded.SwipeVertical) { prefs.set(READER_SCROLL, it) }
         Line(56.dp)
-        ChoiceRow(L("readerPageColor"), listOf("normal" to L("readerNormal"), "sepia" to L("readerSepia"), "night" to L("readerNight")), prefs.string(Prefs.READER_APPEARANCE).let { if (it == "sepia" || it == "night") it else "normal" }, Icons.Rounded.InvertColors) { prefs.set(Prefs.READER_APPEARANCE, if (it == "normal") "original" else it) }
+        ChoiceRow(L("readerPageColor"), listOf("normal" to L("readerNormal"), "sepia" to L("readerSepia"), "night" to L("readerNight")), prefs.string(Prefs.READER_APPEARANCE).let { if (it == "sepia" || it == "night") it else "normal" }, Icons.Rounded.InvertColors) { prefs.set(Prefs.READER_APPEARANCE, it) }
         Line(56.dp)
         ChoiceRow(L("readerHighlightColor"), inkColors.map { it.first to L(colorKey(it.first)) }, prefs.string(READER_COLOR).ifEmpty { "green" }, Icons.Rounded.BorderColor) { prefs.set(READER_COLOR, it) }
         if (PdfDoc.hasText) { Line(56.dp); ChoiceRow(L("readerSpeechRate"), speeds.map { it.first to L(speedKey(it.first)) }, prefs.string(READER_SPEED).ifEmpty { "normal" }, Icons.Rounded.RecordVoiceOver) { prefs.set(READER_SPEED, it) } }
       }
-      Group(header = L("readerSettingsReading"), footer = L("readerSettingsReadingFooter")) { ToggleRow(L("readerShowChapterProgress"), prefs.chosen(READER_CHAPTER) != "false", Icons.AutoMirrored.Rounded.Toc) { prefs.set(READER_CHAPTER, it) } }
+      if (isWide()) Group(footer = L("readerSettingsIpadFooter")) {
+        ChoiceRow(L("readerTwoPages"), listOf("automatic" to L("readerSpreadAuto"), "always" to L("readerSpreadAlways"), "never" to L("readerSpreadNever")), prefs.string(READER_SPREAD).ifEmpty { "automatic" }, Icons.AutoMirrored.Rounded.MenuBook) { prefs.set(READER_SPREAD, it) }
+        Line(56.dp)
+        ToggleRow(L("readerCoverAlone"), prefs.chosen(READER_COVER) !in listOf("false", "0"), Icons.Rounded.Book) { prefs.set(READER_COVER, it) }
+      }
+      Group(header = L("readerSettingsReading"), footer = L("readerSettingsReadingFooter")) { ToggleRow(L("readerShowChapterProgress"), prefs.chosen(READER_CHAPTER) !in listOf("false", "0"), Icons.AutoMirrored.Rounded.Toc) { prefs.set(READER_CHAPTER, it) } }
       Group(header = L("readerSettingsCards")) { ToggleRow(L("readerIncludeSource"), prefs.chosen(READER_SOURCE)?.let { it == "true" || it == "1" } ?: true, Icons.Rounded.Link) { prefs.set(READER_SOURCE, it) } }
     }
   }

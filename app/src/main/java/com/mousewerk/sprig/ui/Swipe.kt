@@ -437,13 +437,18 @@ private fun BoxScope.Face(item: SwipeQueue.Item<Card>, card: Card, back: Boolean
           if (marking && visible) Highlightable(front, type.prompt, true, setText) else CardContent(front, type.prompt, center = true)
         } else {
           val long = CardText.display(rear).length > 140
+          // A picture card shows its picture once, with the asked part framed
+          val picture = remember(front, rear) { com.mousewerk.sprig.domain.ImageOcclusion.revealed(front, rear) }
+          val header = picture?.front ?: front
+          if (header.isNotEmpty()) {
           Text(frontName, Modifier.padding(bottom = 6.dp), style = T.smallBold, color = C.subtle)
-          CardContent(front, type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), center = true, color = C.subtle)
+          CardContent(header, type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), center = true, color = C.subtle)
           Box(Modifier.padding(top = 18.dp).size(44.dp, 4.dp).background(C.sprigFill, CircleShape))
+          }
           Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), Arrangement.spacedBy(14.dp), if (long) Alignment.Start else Alignment.CenterHorizontally) {
             Text(backName, style = T.footBold, color = C.sprig)
             val style = (if (long) type.answer else type.prompt).copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            if (marking && visible) Highlightable(rear, style, !long, setText) else CardContent(rear, style, center = !long)
+            if (marking && visible) Highlightable(rear, style, !long, setText) else CardContent(rear, style, center = !long, revealed = picture?.masks ?: emptyMap())
           }
         }
       }

@@ -28,6 +28,17 @@ class OcclusionTest {
     assertEquals(setOf("p.jpg", "m.svg"), CardText.imageFiles(c.question + c.answer).toSet())
   }
 
+  @Test fun theBackShowsTheSharedPictureOnce() {
+    val own = ImageOcclusion.revealed("Name it\n![occl](cardimg/a.jpg|cardimg/m.svg)", "Leaf\n![img](cardimg/a.jpg)")
+    assertEquals(ImageOcclusion.Revealed("Name it", mapOf("a.jpg" to "m.svg")), own)
+    assertEquals("", ImageOcclusion.revealed("![occl](cardimg/a.jpg|cardimg/m.svg)", "![img](cardimg/a.jpg)")?.front)
+    assertNull(ImageOcclusion.revealed("![occl](cardimg/a.jpg|cardimg/m.svg)", "![img](cardimg/b.jpg)")); assertNull(ImageOcclusion.revealed("a", "b"))
+  }
+
+  @Test fun withoutAMarkEveryAreaIsAsked() {
+    assertEquals(listOf(false, true), ImageOcclusion.asked(listOf("<rect x=\"1\"/>", "<ellipse class='a qshape'/>"))); assertEquals(listOf(true, true), ImageOcclusion.asked(listOf("<rect/>", "<circle/>")))
+  }
+
   @Test fun formulasAreSpokenInTheAppsLanguage() {
     val old = Strings.choice
     Strings.choice = "de"; assertEquals("a durch b zum Quadrat", MathText.spoken("\\frac{a}{b^2}")); Strings.choice = "en"; assertEquals("square root of x", CardText.speakable("$\\sqrt{x}$")); Strings.choice = old

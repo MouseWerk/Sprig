@@ -81,12 +81,12 @@ val cardType: CardType @Composable get() {
 
 /** Card text with its images: Markdown, highlights and formulas as text, image tokens as pictures. */
 @Composable
-fun CardContent(raw: String, style: TextStyle, modifier: Modifier = Modifier, center: Boolean = false, color: Color = C.text, zoom: Boolean = true) {
+fun CardContent(raw: String, style: TextStyle, modifier: Modifier = Modifier, center: Boolean = false, color: Color = C.text, zoom: Boolean = true, /** Pictures on which the asked part is framed, with their masks. */ revealed: Map<String, String> = emptyMap()) {
   val parts = remember(raw) { CardText.parts(raw) }
   Column(modifier, Arrangement.spacedBy(12.dp), if (center) Alignment.CenterHorizontally else Alignment.Start) {
     for (part in parts) when (part) {
       is CardText.Part.Text -> RichText(part.text, style, center, color)
-      is CardText.Part.Image -> CardImage(part.file, part.mask, zoom)
+      is CardText.Part.Image -> CardImage(part.file, part.mask ?: revealed[part.file], zoom, framed = part.mask == null)
     }
   }
 }
@@ -210,7 +210,7 @@ object Images {
 }
 
 @Composable
-fun CardImage(file: String, mask: String?, zoom: Boolean = true, maxHeight: Int = 360) {
+fun CardImage(file: String, mask: String?, zoom: Boolean = true, maxHeight: Int = 360, framed: Boolean = false) {
   val dir = LocalApp.current.files.images
   val f = remember(file) { File(dir, file) }
   val size = remember(file) { Images.size(f) }
@@ -225,13 +225,15 @@ fun CardImage(file: String, mask: String?, zoom: Boolean = true, maxHeight: Int 
   Box(Modifier.heightIn(max = maxHeight.dp).aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 0.8f).clip(RoundedCornerShape(12.dp)).background(C.fill)
     .then(if (zoom) Modifier.clickable(role = Role.Button) { full = true } else Modifier).semantics { contentDescription = label }) {
     bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-    if (mask != null) Mask(File(dir, mask))
+    if (mask != null) Mask(File(dir, mask), framed)
   }
-  if (full) ImageViewer(f, mask?.let { File(dir, it) }) { full = false }
+  if (full) ImageViewer(f, mask?.let { File(dir, it) }, framed) { full = false }
 }
 
 /** The covered areas of an Anki image occlusion: rectangles, ellipses, polygons and paths. */
-class MaskShapes(val width: Float, val height: Float, val shapes: List<Path>) {
+class MaskShapes(val width: Float, val height: Float, val shapes: List<Shape>) {
+  class Shape(val path: Path, val asked: Boolean)
+
   companion object {
     private val tag = Regex("<(rect|ellipse|circle|polygon|path)\\b[^>]*>", RegexOption.IGNORE_CASE)
 
@@ -243,9 +245,11 @@ class MaskShapes(val width: Float, val height: Float, val shapes: List<Path>) {
     fun parse(svg: String): MaskShapes {
       val head = Regex("<svg[^>]*>", RegexOption.IGNORE_CASE).find(svg)?.value ?: ""
       val box = attr(head, "viewBox")?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 4 }
-      val shapes = tag.findAll(svg).mapNotNull { m ->
+      val tags = tag.findAll(svg).toList()
+      val asked = ImageOcclusion.asked(tags.map { it.value })
+      val shapes = tags.mapIndexedNotNull { i, m ->
         val t = m.value
-        when (m.groupValues[1].lowercase()) {
+        val path = when (m.groupValues[1].lowercase()) {
           "rect" -> {
             val x = num(t, "x") ?: 0f; val y = num(t, "y") ?: 0f
             val w = num(t, "width"); val h = num(t, "height")
@@ -261,22 +265,32 @@ class MaskShapes(val width: Float, val height: Float, val shapes: List<Path>) {
           }
           else -> attr(t, "d")?.let { d -> runCatching { androidx.core.graphics.PathParser.createPathFromPathData(d).asComposePath() }.getOrNull() }
         }
-      }.toList()
+        path?.let { Shape(it, asked[i]) }
+      }
       return MaskShapes(box?.get(2) ?: num(head, "width") ?: 1f, box?.get(3) ?: num(head, "height") ?: 1f, shapes)
     }
   }
 }
 
+/** Covers the areas, the asked one in green; or, [framed], shows what was under it inside a green line with a white edge. */
 @Composable
-private fun Mask(file: File) {
+private fun Mask(file: File, framed: Boolean) {
   val m = remember(file) { MaskShapes.read(file) }
   val color = C.sprig
-  Canvas(Modifier.fillMaxSize()) { scale(size.width / m.width, size.height / m.height, Offset.Zero) { m.shapes.forEach { drawPath(it, color) } } }
+  Canvas(Modifier.fillMaxSize()) {
+    val sx = size.width / m.width; val sy = size.height / m.height
+    if (!framed) scale(sx, sy, Offset.Zero) { m.shapes.sortedBy { it.asked }.forEach { drawPath(it.path, if (it.asked) color else Color(0xFF9DB8AE)) } }
+    else for (s in m.shapes) if (s.asked) {
+      val b = s.path.getBounds(); val gap = 3.dp.toPx(); val round = CornerRadius(5.dp.toPx())
+      val at = Offset(b.left * sx - gap, b.top * sy - gap); val area = androidx.compose.ui.geometry.Size(b.width * sx + 2 * gap, b.height * sy + 2 * gap)
+      for ((c, w) in listOf(Color.White to 7.dp, color to 3.dp)) drawRoundRect(c, at, area, round, androidx.compose.ui.graphics.drawscope.Stroke(w.toPx()))
+    }
+  }
 }
 
 /** A card image over the whole screen: pinch or double-tap to zoom, drag to look around. */
 @Composable
-fun ImageViewer(file: File, mask: File?, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+fun ImageViewer(file: File, mask: File?, framed: Boolean = false, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
   val bitmap by produceState<Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { Images.load(file, 4096) } }
   var zoom by remember { mutableFloatStateOf(1f) }
   var at by remember { mutableStateOf(Offset.Zero) }
@@ -289,7 +303,7 @@ fun ImageViewer(file: File, mask: File?, close: () -> Unit) = Dialog(close, Dial
     if (b == null) CircularProgressIndicator(color = Color.White)
     else Box(Modifier.graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = at.x; translationY = at.y }.aspectRatio(b.width.toFloat() / b.height).semantics { contentDescription = label }) {
       Image(b.asImageBitmap(), null, Modifier.fillMaxSize())
-      if (mask != null) Mask(mask)
+      if (mask != null) Mask(mask, framed)
     }
     Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))) { IconBtn(Icons.Rounded.Close, L("close"), tint = Color.White, onClick = close) }
   }
