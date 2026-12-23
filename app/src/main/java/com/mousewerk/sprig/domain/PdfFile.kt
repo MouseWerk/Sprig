@@ -97,6 +97,8 @@ internal class PdfFile(val b: ByteBuffer) {
   val places = HashMap<Int, Pair<Int, Int>>()
   private val packed = HashMap<Int, Map<Int, Any?>>()
   private val opened = HashMap<Int, Any?>()
+  /** The packed streams [source] read last. */
+  private val plain = object : LinkedHashMap<Int, ByteArray>(16, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ByteArray>) = size > 8 }
   var root: Any? = null
   var encrypted = false
   /** The newest list of objects and whether it is packed. */
@@ -200,7 +202,7 @@ internal class PdfFile(val b: ByteBuffer) {
     val (kind, at) = places[o.number] ?: return null
     if (kind == 0) return PdfLexer(b, at).also { it.word(); it.word(); check(it.word() == "obj") }
     val s = value(PdfRef(at)) as? PdfStream ?: return null
-    val d = ByteBuffer.wrap(content(s)); val head = PdfLexer(d, 0)
+    val d = ByteBuffer.wrap(plain.getOrPut(at) { content(s) }); val head = PdfLexer(d, 0)
     repeat(int(s.dict["N"]) ?: 0) { val n = head.word().toInt(); val from = head.word().toInt(); if (n == o.number) return PdfLexer(d, int(s.dict["First"])!! + from) }
     return null
   }

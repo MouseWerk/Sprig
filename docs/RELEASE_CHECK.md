@@ -71,6 +71,13 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 - **Backups by the system**: Sprig keeps out of Google's cloud backup, as its privacy text promises. Moving to a new phone by cable or Wi-Fi still brings the data along (Android 12 or newer). Neither was tried.
 - With the new key, taking over the 2.x data has no effect for real users, because the update can't be installed over the old app.
 
+## Coming with 3.1.2 (40)
+
+Written, not built and not tried yet; the rows above still describe 3.1.1.
+
+- Marks in PDFs go along with the sync: they are added to the PDF at its end. **Older marks and notes stay in the bytes of the synced file**, also after they were deleted; no program shows them, but they can be dug out. Accepted for the sync, since both devices belong to the same person.
+- A shared PDF is a clean copy without such leftovers. Where that can't be done, the file is shared as before and the app says that removed marks may still be in it. Protected and damaged files are shared unchanged, without a word about marks.
+
 ## Sync test between the iOS simulator and the Android emulator
 
 1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.1.apk`

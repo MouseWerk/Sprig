@@ -18,7 +18,7 @@ class FileStore(val root: File) {
 
   /** Everything that belongs to one PDF: itself, the marks on it and its cover. */
   fun ofDocument(name: String): List<File> = if (!isPlainName(name)) emptyList()
-    else listOfNotNull(File(library, name), File(library, "$name.ink"), File(library, "$name.ink.damaged"), covers?.let { File(it, "$name.webp") })
+    else listOfNotNull(File(library, name), File(library, "$name.ink"), File(library, "$name.ink.next"), File(library, "$name.ink.damaged"), covers?.let { File(it, "$name.webp") })
 
   /** The folder of a sync or backup kind. */
   fun folder(kind: String): File? = when (kind) { "images" -> images; "library" -> library; "audio" -> audio; else -> null }
@@ -45,6 +45,12 @@ class FileStore(val root: File) {
   }
 
   companion object {
+    fun sha256(file: File): String {
+      val d = java.security.MessageDigest.getInstance("SHA-256")
+      file.inputStream().use { i -> val buf = ByteArray(1 shl 16); while (true) { val n = i.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
+      return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
     val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg")
 
     /** Writes next to the target and moves into place, so a full disk or a crash never leaves half a file. */

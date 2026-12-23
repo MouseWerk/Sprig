@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
@@ -29,13 +28,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.Covers
 import com.mousewerk.sprig.app.Imported
-import com.mousewerk.sprig.app.Ink
 import com.mousewerk.sprig.app.PdfDoc
 import com.mousewerk.sprig.app.photosToPdf
 import com.mousewerk.sprig.app.pickInto
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.L
-import com.mousewerk.sprig.domain.PdfMark
 import com.mousewerk.sprig.domain.PdfMarks
 import com.mousewerk.sprig.domain.plural
 import kotlinx.coroutines.Dispatchers
@@ -154,18 +151,26 @@ private fun DocumentRow(d: Document, pick: Picking) {
   if (delete) Ask(L("exploreDeleteDocument"), L("exploreDeleteDocumentMessage", "name" to d.name), L("delete"), true, { delete = false }) { app.store.delete(d); app.toast(L("exploreItemDeleted", "name" to d.name)) }
 }
 
-/** Shares a copy under the document's own name, with the marks written into it when wanted. */
+/** Shares a copy under the document's own name, with all marks in it or with none. */
 fun com.mousewerk.sprig.app.AppModel.sharePdf(c: android.content.Context, d: Document, marked: Boolean = false) {
   scope.launch {
     if (marked) busy = L("settingsWorking")
+    var clean = true
     val copy = withContext(Dispatchers.IO) { runCatching {
       val dir = File(context.cacheDir, "share/pdf").apply { deleteRecursively(); mkdirs() }
       val from = File(files.library, d.fileName)
       val to = File(dir, FileStore.safeName(d.name.removeSuffix(".pdf"), "document") + ".pdf")
-      if (!marked) from.copyTo(to, true)
+      val inside = PdfMarks.content(from)
+      if (inside == null) { check(!marked); from.copyTo(to, true) }
       else {
-        val marks = Ink.marks(from).mapValues { (_, list) -> list.map { PdfMark(it.kind, inkColor(it.color).toArgb() and 0xFFFFFF, it.width, it.points, it.note) } }
-        check(PdfMarks.write(from, marks, to))
+        // Marks that went through a sync are in the file already, removed ones perhaps in its older parts
+        val all = marks.get(d.fileName).adopt(inside).named()
+        // Marks nobody has looked at yet came with the file and belong to it
+        val with = marked || !File(files.library, "${d.fileName}.ink").isFile
+        val want = if (with) all else all.copy(pages = emptyMap(), gone = (all.pages.keys + all.gone.keys).associateWith { all.pages[it].orEmpty() + all.gone[it].orEmpty() })
+        val change = want.change(inside)
+        clean = PdfMarks.clean(from, want.pages.mapValues { (_, l) -> l.map { it.pdf() } }, change.remove, change.add, to)
+        if (!clean && (change.isEmpty || !PdfMarks.change(from, change.remove, change.add, to))) { check(!marked || change.isEmpty); from.copyTo(to, true) }
         // Never hand over a copy that doesn't open
         val pages = PdfDoc.open(from).let { p -> p.pages.also { p.close() } }
         check(PdfDoc.open(to).let { p -> p.pages.also { p.close() } } == pages)
@@ -173,6 +178,6 @@ fun com.mousewerk.sprig.app.AppModel.sharePdf(c: android.content.Context, d: Doc
       }
     }.getOrNull() }
     if (marked) busy = null
-    if (copy == null) notice = L(if (marked) "readerShareMarkedFailed" else "pdfShareFailed") else c.shareFile(copy, "application/pdf")
+    if (copy == null) notice = L(if (marked) "readerShareMarkedFailed" else "pdfShareFailed") else { if (!clean) notice = L("pdfShareNotClean"); c.shareFile(copy, "application/pdf") }
   }
 }

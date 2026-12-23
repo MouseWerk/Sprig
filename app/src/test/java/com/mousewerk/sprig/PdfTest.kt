@@ -98,6 +98,73 @@ class PdfTest {
     assertEquals(emptyMap<Int, Any>(), PdfMarks.read(file("%PDF".toByteArray()), true))
   }
 
+  /** Whether a text stands anywhere in a file, in any spelling, also in packed streams. */
+  private fun holds(f: File, text: String): Boolean {
+    val all = f.readBytes().toString(Charsets.ISO_8859_1); val parts = arrayListOf(all)
+    var at = all.indexOf("stream")
+    while (at >= 0) {
+      val from = at + 6 + all.drop(at + 6).takeWhile { it == '\r' || it == '\n' }.length
+      runCatching { java.util.zip.InflaterInputStream(all.substring(from).toByteArray(Charsets.ISO_8859_1).inputStream()).use { i -> val o = ByteArrayOutputStream(); runCatching { i.copyTo(o) }; parts += o.toString("ISO-8859-1") } }
+      at = all.indexOf("stream", at + 6)
+    }
+    val ways = listOf(Charsets.UTF_8, Charsets.ISO_8859_1, Charsets.UTF_16BE).map { text.toByteArray(it) }.flatMap { b -> listOf(b.toString(Charsets.ISO_8859_1), b.joinToString("") { "%02X".format(it) }, b.joinToString("") { "%02x".format(it) }) }
+    return parts.any { p -> ways.any { it in p } }
+  }
+
+  private val secret = "Geheimnis"
+  private fun note(id: String, y: Float, note: String) = PdfMark("rects", 0x3FA37C, 0f, listOf(0.1f, y, 0.6f, y + 0.05f), note, id)
+  private fun places(f: File, id: String) = PdfMarks.content(f)!!.own[0]!!.first { it.id == id }.at.toSet()
+
+  @Test fun aSharedCopyHoldsNothingThatWasRemoved() {
+    val pages = body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>"; it[2] = "<</Type/Page/Annots[ <</Subtype/Text/Contents(Fremd)>> ]/Parent 2 0 R>>" }
+    // One written by the iOS app, or packed by another program, is no update of ours
+    val foreign = pages.toMutableList().also { it[2] = "<</Type/Page/Annots[<</Subtype/Text/Contents(Fremd)>> <</Subtype/Highlight/SprigGroup(A)/Contents($secret)/C[0 1 0]/QuadPoints[20 200 120 200 20 190 120 190]>>]/Parent 2 0 R>>" }
+    for ((name, b) in listOf("plain" to plain(pages, ""), "packed" to packed(pages), "foreign" to plain(foreign, ""), "foreign packed" to packed(foreign))) {
+      val lib = file(b); val to = file(ByteArray(0)); val step = file(ByteArray(0)); val inside = name.startsWith("foreign")
+      // What two syncs leave: a note is written, then deleted, and another mark stays
+      if (!inside) { assertTrue(PdfMarks.write(lib, mapOf(0 to listOf(note("A", 0.3f, secret))), step)); step.copyTo(lib, true) }
+      assertTrue(name, holds(lib, secret))
+      assertTrue(PdfMarks.change(lib, mapOf(0 to places(lib, "A")), mapOf(0 to listOf(note("B", 0.6f, "Bleibt"))), step)); step.copyTo(lib, true)
+      assertTrue("$name: the older part still has it", holds(lib, secret))
+      val before = lib.readBytes()
+
+      val keep = mapOf(0 to listOf(note("B", 0.6f, "Bleibt")))
+      assertTrue(name, PdfMarks.clean(lib, keep, emptyMap(), emptyMap(), to))
+      assertFalse("$name, with marks", holds(to, secret)); assertTrue(holds(to, "Bleibt")); assertTrue("$name: other apps' notes stay", holds(to, "Fremd"))
+      assertEquals(listOf("B"), PdfMarks.content(to)!!.own[0]!!.map { it.id }); assertEquals(PdfOutline.read(lib), PdfOutline.read(to))
+
+      assertTrue(name, PdfMarks.clean(lib, emptyMap(), mapOf(0 to places(lib, "B")), emptyMap(), to))
+      for (t in listOf(secret, "Bleibt", "SprigGroup", "SprigFrom")) assertFalse("$name, without marks: $t", holds(to, t))
+      assertTrue(holds(to, "Fremd")); assertEquals(emptyMap<Int, Any>(), PdfMarks.content(to)!!.own); assertEquals(3, PdfOutline.read(to).size)
+      if (!inside) assertArrayEquals("$name: the very file from before", b, to.readBytes())
+      assertArrayEquals("the library's file isn't touched", before, lib.readBytes())
+      // Marks can go into such a copy again
+      assertTrue(PdfMarks.write(to, keep, step)); assertEquals(1, PdfMarks.content(step)!!.own[0]!!.size)
+    }
+  }
+
+  @Test fun anUpdateOfAnotherProgramOnTopIsKept() {
+    val pages = body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>" }
+    val lib = file(plain(pages, "")); val step = file(ByteArray(0)); val to = file(ByteArray(0))
+    assertTrue(PdfMarks.write(lib, mapOf(0 to listOf(note("A", 0.3f, secret))), step)); step.copyTo(lib, true)
+    // It replaces the third page and copies our key into its trailer, as some do
+    val old = lib.readText(Charsets.ISO_8859_1); val prev = old.substringAfterLast("startxref\n").substringBefore("\n"); val from = Regex("/SprigFrom (\\d+)").findAll(old).last().groupValues[1]
+    val more = "9 0 obj\n<</Type/Page/Parent 4 0 R/Annots[<</Subtype/Text/Contents(Fremd)>>]>>\nendobj\n"
+    lib.writeText(old + more + "xref\n9 1\n%010d 00000 n \ntrailer\n<</Size 40/Root 1 0 R/Prev $prev/SprigFrom $from>>\nstartxref\n${old.length + more.length}\n%%%%EOF".format(old.length), Charsets.ISO_8859_1)
+    assertTrue(PdfMarks.clean(lib, emptyMap(), mapOf(0 to places(lib, "A")), emptyMap(), to))
+    assertFalse(holds(to, secret)); assertTrue("the other program's change stays", holds(to, "Fremd"))
+  }
+
+  @Test fun filesThatCannotBeCleanedSaySo() {
+    val to = file(ByteArray(0)); val marks = mapOf(0 to listOf(pen))
+    assertFalse(PdfMarks.clean(file(plain(body, "/Encrypt<</V 1>>")), marks, emptyMap(), marks, to)); assertFalse(PdfMarks.clean(file("%PDF-1.4".toByteArray()), marks, emptyMap(), marks, to))
+    // A part whose length is wrong: rather no copy than one with something missing
+    val odd = body.toMutableList().also { it[2] = "<</Type/Page/Parent 2 0 R/Contents 10 0 R/Annots[<</Subtype/Highlight/SprigGroup(A)/QuadPoints[1 2 9 2 1 1 9 1]>>]>>"; it[9] = "<</Length 3>>\nstream\n0 0 m 5 5 l S\nendstream" }
+    assertFalse(PdfMarks.clean(file(plain(odd, "")), emptyMap(), mapOf(0 to setOf(0)), emptyMap(), to))
+    val good = packed(body); val random = java.util.Random(5)
+    repeat(300) { val b = good.copyOf(); repeat(6) { b[random.nextInt(b.size)] = random.nextInt(256).toByte() }; PdfMarks.clean(file(b), marks, emptyMap(), marks, to) }
+  }
+
   @Test fun filesThatTakeNoMarks() {
     val to = file(ByteArray(0)); val marks = mapOf(0 to listOf(pen))
     assertFalse(PdfMarks.write(file(plain(body, "/Encrypt<</V 1>>")), marks, to)); assertFalse(PdfMarks.write(file("%PDF-1.4".toByteArray()), marks, to))

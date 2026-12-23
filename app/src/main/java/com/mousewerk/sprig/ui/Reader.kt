@@ -70,7 +70,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.*
-import com.mousewerk.sprig.app.Stroke
+import com.mousewerk.sprig.data.Marks
+import com.mousewerk.sprig.data.Stroke
 import com.mousewerk.sprig.data.Document
 import com.mousewerk.sprig.data.Prefs
 import com.mousewerk.sprig.domain.*
@@ -100,6 +101,8 @@ val inkColors = listOf("green" to Color(0xFF3FA37C), "blue" to Color(0xFF3B82D6)
 private val black = Color(0xFF14201B)
 /** One of the names above, or "#RRGGBB" for lines other apps drew. */
 fun inkColor(name: String) = if (name.startsWith("#")) Color(0xFF000000 or name.drop(1).toLong(16)) else inkColors.firstOrNull { it.first == name }?.second ?: black
+/** Black ink, also the pure black of the iOS app. */
+private fun dark(c: Color) = c.red + c.green + c.blue < 0.4f
 private fun colorKey(name: String) = "readerColor" + name.replaceFirstChar { it.uppercase() }
 
 enum class Tool { PEN, MARKER, ERASER }
@@ -109,7 +112,7 @@ private fun speedKey(id: String) = when (id) { "slow" -> "readerRateSlow"; "fast
 
 /** Everything the open document knows while it is on screen. */
 @Stable
-class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: Ink, val scope: CoroutineScope, start: Int) {
+class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: Ink, /** Marks other apps left in the file. */ val printed: Map<Int, List<Stroke>>, val scope: CoroutineScope, start: Int) {
   var page by mutableIntStateOf(start)
   /** A page to jump to; the view goes there and clears it. */
   var goTo by mutableStateOf<Int?>(null)
@@ -134,8 +137,6 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
   var outline by mutableStateOf<List<OutlineEntry>?>(null)
   /** The mark whose note is being written. */
   var noting by mutableStateOf<PdfNotes.Item?>(null)
-  /** Lines that are part of the file; Android doesn't draw them. */
-  var printed by mutableStateOf<Map<Int, List<Stroke>>>(emptyMap())
 
   class CardSeed(val page: Int, val question: String, val image: String?, val answer: String = "")
 
@@ -166,6 +167,19 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
     app.store.bump { it.copy(highlights = it.highlights + 1) }
     app.haptics.play(Haptics.Event.SELECT)
     picked = null
+  }
+
+  /** Marks from another device come without their words. */
+  suspend fun readMarkedText() {
+    if (!PdfDoc.hasText) return
+    for ((page, list) in ink.pages) {
+      val found = HashMap<String, String>()
+      for (m in list) if (m.isText && m.text.isEmpty() && m.id.isNotEmpty()) {
+        val lines = m.points.chunked(4).filter { it.size == 4 }.map { (l, t, r, b) -> val y = (t + b) / 2; doc.select(page, l + 0.002f to y, r - 0.002f to y)?.text.orEmpty() }
+        PdfNotes.clean(lines.joinToString("\n")).ifEmpty { null }?.let { found[m.id] = it }
+      }
+      if (found.isNotEmpty()) ink.setTexts(page, found)
+    }
   }
 
   fun cut(page: Int, r: PageRect) {
@@ -222,9 +236,12 @@ fun ReaderScreen(id: String) {
   val opened by produceState<Any?>(null, id, password) {
     val ink = Ink(app, d.fileName)
     value = try {
-      withContext(Dispatchers.IO) { ink.load() }
-      val doc = PdfDoc.open(File(app.files.library, d.fileName), password)
-      ReaderState(app, id, doc, ink, scope, d.page.coerceIn(0, maxOf(0, doc.pages - 1)))
+      val file = File(app.files.library, d.fileName)
+      val inside = withContext(Dispatchers.IO) { PdfMarks.content(file).also { ink.load(it) } }
+      val doc = PdfDoc.open(file, password)
+      doc.plain = inside != null
+      val printed = withContext(Dispatchers.IO) { (inside?.others ?: PdfMarks.read(file, !PdfDoc.hasText)).mapValues { (_, l) -> l.map(Marks::stroke) } }
+      ReaderState(app, id, doc, ink, printed, scope, d.page.coerceIn(0, maxOf(0, doc.pages - 1)))
     } catch (e: PdfDoc.Failure) { e.problem }
   }
   DisposableEffect(opened) { val s = opened; onDispose { if (s is ReaderState) { s.stopReading(); s.savePlace(); s.doc.close() } } }
@@ -263,7 +280,8 @@ private fun Reader(s: ReaderState) {
   var ask by remember { mutableStateOf(false) }
   KeepAwake()
   LaunchedEffect(Unit) { if (s.page > 0) app.toast(L("pdfResumedOnPage", "n" to s.page + 1)); s.document?.let { app.store.save(it.copy(lastReadAt = Instant.now(), totalPages = s.doc.pages)) } }
-  LaunchedEffect(s) { s.printed = withContext(Dispatchers.IO) { s.document?.let { d -> PdfMarks.read(File(app.files.library, d.fileName), !PdfDoc.hasText) }.orEmpty().mapValues { (_, l) -> l.map { Stroke(it.kind, "#%06X".format(it.color), it.width, it.points) } } } }
+  LaunchedEffect(app.marksChanged) { if (app.marksChanged > 0) s.ink.reload() }
+  LaunchedEffect(s, app.marksChanged) { s.readMarkedText() }
   LaunchedEffect(s) { s.outline = withContext(Dispatchers.IO) { s.document?.let { PdfOutline.read(File(app.files.library, it.fileName)) } ?: emptyList() } }
   LaunchedEffect(s.page) { s.back?.let { (_, to) -> if (s.goTo == null && kotlin.math.abs(s.page - to) > 3) s.back = null }; delay(700); s.savePlace() }
   androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { s.savePlace() }
@@ -524,8 +542,12 @@ private fun widthOf(t: Tool) = if (t == Tool.MARKER) 0.026f else 0.0045f
 
 private fun DrawScope.stroke(s: Stroke, night: Boolean) {
   val w = size.width
-  val color = inkColor(s.color).let { if (night && it == black) Color.White else it }
-  if (s.kind == "rects") { for (r in s.points.chunked(4)) if (r.size == 4) drawRect(color.copy(alpha = 0.34f), Offset(r[0] * w, r[1] * w), Size((r[2] - r[0]) * w, (r[3] - r[1]) * w)); return }
+  val color = inkColor(s.color).let { if (night && dark(it)) Color.White else it }
+  if (s.isText && s.kind != "rects") {
+    for (r in s.points.chunked(4)) if (r.size == 4) { val y = (if (s.kind == "strike") (r[1] + r[3]) / 2 else r[3]) * w; drawLine(color, Offset(r[0] * w, y), Offset(r[2] * w, y), maxOf(1f, (r[3] - r[1]) * w / 14)) }
+    return
+  }
+  if (s.isText) { for (r in s.points.chunked(4)) if (r.size == 4) drawRect(color.copy(alpha = 0.34f), Offset(r[0] * w, r[1] * w), Size((r[2] - r[0]) * w, (r[3] - r[1]) * w)); return }
   val path = Path()
   val p = s.points
   path.moveTo(p[0] * w, p[1] * w)
@@ -547,7 +569,7 @@ private fun Modifier.drawInk(s: ReaderState, i: Int, live: MutableList<Float>) =
     var left = before
     fun rub(at: Offset) {
       val x = at.x / w; val y = at.y / w
-      left = left.filterNot { k -> if (k.kind == "rects") k.points.chunked(4).any { x in it[0]..it[2] && y in it[1]..it[3] } else k.points.chunked(2).any { hypot(it[0] - x, it[1] - y) < 0.018f + k.width / 2 } }
+      left = left.filterNot { k -> if (k.isText) k.points.chunked(4).any { x in it[0]..it[2] && y in it[1]..it[3] } else k.points.chunked(2).any { hypot(it[0] - x, it[1] - y) < 0.018f + k.width / 2 } }
       if (left.size != s.ink.of(i).size) { if (s.ink.of(i) === before) s.ink.change(i, left) else s.ink.replace(i, left) }
     }
     live.clear()
@@ -718,7 +740,7 @@ private fun PageGrid(s: ReaderState, list: List<Int>, state: androidx.compose.fo
       val label = L("explorePage", "page" to i + 1) + if (i in marks) ", " + L("readerBookmarked") else ""
       Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { go(i) }.semantics(true) { contentDescription = label; selected = i == s.page }.padding(4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().aspectRatio(1 / s.doc.ratio(i)).clip(RoundedCornerShape(8.dp)).background(Color.White).border(if (i == s.page) 3.dp else 1.dp, if (i == s.page) C.sprig else C.line, RoundedCornerShape(8.dp))) {
-          Canvas(Modifier.matchParentSize()) { b?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium) }; for (k in s.ink.of(i)) stroke(k, false) }
+          Canvas(Modifier.matchParentSize()) { b?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium) }; for (k in s.printed[i].orEmpty() + s.ink.of(i)) stroke(k, false) }
           if (i in marks) Icon(Icons.Rounded.Bookmark, null, Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp), C.sprig)
         }
         Text(number(i + 1), style = T.footBold, color = if (i == s.page) C.sprig else C.subtle)
@@ -732,7 +754,7 @@ private fun PageGrid(s: ReaderState, list: List<Int>, state: androidx.compose.fo
 private fun NoteRow(s: ReaderState, n: PdfNotes.Item, go: () -> Unit, close: () -> Unit) {
   val c = LocalContext.current
   ListRowFrame(Modifier, go) {
-    if (n.isText) Box(Modifier.size(5.dp, 34.dp).background(inkColor(n.color), CircleShape)) else Icon(Icons.Rounded.Draw, null, Modifier.size(22.dp), inkColor(n.color).let { if (it == black) C.text else it })
+    if (n.isText) Box(Modifier.size(5.dp, 34.dp).background(inkColor(n.color), CircleShape)) else Icon(Icons.Rounded.Draw, null, Modifier.size(22.dp), inkColor(n.color).let { if (dark(it)) C.text else it })
     Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
       Text(if (!n.isText) plural(n.strokes, "readerStrokesOne", "readerStrokes") else n.text.ifEmpty { L("readerNoText") }, style = T.body, color = C.text, maxLines = 5, overflow = TextOverflow.Ellipsis)
       if (n.note.isNotEmpty()) Text(n.note, style = T.sub, color = C.subtle, maxLines = 4, overflow = TextOverflow.Ellipsis)

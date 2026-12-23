@@ -17,7 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mousewerk.sprig.data.FileStore
-import com.mousewerk.sprig.data.SprigJson
+import com.mousewerk.sprig.data.Stroke
+import com.mousewerk.sprig.domain.PdfMarks
 import com.mousewerk.sprig.domain.PdfNotes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -25,7 +26,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -56,10 +56,13 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     else runCatching { renderer.openPage(index).use { p -> ratios[index] = p.height.toFloat() / p.width; work(p) } }.getOrNull()
   }
 
-  /** Highlights and notes other apps put into the file are left out by Android unless asked for, which works since version 15. */
+  /** The reader draws the marks in the file itself, so Android must not draw them as well. */
+  @Volatile var plain = false
+
+  /** Highlights and notes in the file are left out by Android unless asked for, which works since version 15. */
   private fun draw(p: PdfRenderer.Page, b: Bitmap, m: Matrix) {
     if (Build.VERSION.SDK_INT >= 35) try {
-      val flags = RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS or RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS
+      val flags = RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS or if (plain) 0 else RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS
       p.render(b, null, m, RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY).setRenderFlags(flags).build())
       return
     } catch (_: IllegalArgumentException) { }
@@ -138,6 +141,7 @@ object Covers {
   private val memory = LruCache<String, Bitmap>(60)
   fun ready(file: File): Bitmap? = memory.get(file.name)
   fun clear() = memory.evictAll()
+  fun forget(name: String) { memory.remove(name) }
 
   suspend fun of(c: Context, file: File): Bitmap? = ready(file) ?: withContext(Dispatchers.IO) {
     val saved = File(c.cacheDir, "covers/${file.name}.webp")
@@ -151,44 +155,42 @@ object Covers {
   }
 }
 
-/** One pen line, marker line or a stretch of marked text; positions in shares of the page's width. */
-@Serializable
-data class Stroke(val kind: String, val color: String, val width: Float = 0f, val points: List<Float>, /** What was marked, and what was written about it. */ val text: String = "", val note: String = "")
-
-@Serializable
-private data class InkData(val version: Int = 1, val pages: Map<Int, List<Stroke>> = emptyMap())
-
-/**
- * What was drawn on a PDF, in a small file next to it. Every change is
- * written at once and by the app, not the screen: closing the document or
- * leaving Sprig during a save loses nothing.
- */
-class Ink(private val app: AppModel, name: String) {
-  private val file = File(app.files.library, "$name.ink")
+/** What is marked in the open PDF, with undo. Every change counts at once and is written by the app, not the screen: closing the document or leaving Sprig during a save loses nothing. */
+class Ink(private val app: AppModel, private val name: String) {
   var pages by mutableStateOf<Map<Int, List<Stroke>>>(emptyMap()); private set
   private var undo by mutableStateOf<List<Pair<Int, List<Stroke>>>>(emptyList())
   private var redo by mutableStateOf<List<Pair<Int, List<Stroke>>>>(emptyList())
   val canUndo get() = undo.isNotEmpty()
   val canRedo get() = redo.isNotEmpty()
 
-  fun load() {
-    // Marks storage had no space for are newer than the file
-    waiting[file.path]?.let { pages = it; return }
-    if (!file.isFile) return
-    pages = runCatching { SprigJson.standard.decodeFromString(InkData.serializer(), file.readText()).pages }
-      .getOrElse { runCatching { file.copyTo(File(file.path + ".damaged"), true) }; emptyMap() }
+  /** Reads the marks, and takes in those that came inside the PDF. Not for the main thread. */
+  fun load(file: PdfMarks.Content?) {
+    pages = if (file == null) app.marks.get(name).pages else app.marks.update(name) { it.adopt(file) }.pages
+    save(app, name)
+  }
+
+  /** A sync changed the marks. */
+  suspend fun reload() {
+    val now = withContext(Dispatchers.IO) { app.marks.get(name).pages }
+    if (now != pages) { pages = now; undo = emptyList(); redo = emptyList() }
   }
 
   fun of(page: Int): List<Stroke> = pages[page].orEmpty()
 
   /** The marks for the list: marked text from top to bottom, then a page's drawings as one. */
   fun notes(): List<PdfNotes.Item> = pages.toSortedMap().flatMap { (page, list) ->
-    val texts = list.withIndex().filter { it.value.kind == "rects" }.sortedWith(compareBy({ (it.value.points.getOrElse(1) { 0f } * 100).toInt() }, { it.value.points.getOrElse(0) { 0f } })).map { (i, s) -> PdfNotes.Item(page, i, s.text, s.note, s.color) }
-    val lines = list.filter { it.kind != "rects" }
+    val texts = list.withIndex().filter { it.value.isText }.sortedWith(compareBy({ (it.value.points.getOrElse(1) { 0f } * 100).toInt() }, { it.value.points.getOrElse(0) { 0f } })).map { (i, s) -> PdfNotes.Item(page, i, s.text, s.note, s.color) }
+    val lines = list.filter { !it.isText }
     if (lines.isEmpty()) texts else texts + PdfNotes.Item(page, -1, "", "", lines.first().color, lines.size)
   }
   fun setNote(i: PdfNotes.Item, note: String) = change(i.page, of(i.page).mapIndexed { n, s -> if (n == i.index) s.copy(note = note) else s })
-  fun delete(i: PdfNotes.Item) = change(i.page, if (i.isText) of(i.page).filterIndexed { n, _ -> n != i.index } else of(i.page).filter { it.kind == "rects" })
+  fun delete(i: PdfNotes.Item) = change(i.page, if (i.isText) of(i.page).filterIndexed { n, _ -> n != i.index } else of(i.page).filter { it.isText })
+
+  /** The words under marks that came from another device, which only sends their place. */
+  fun setTexts(page: Int, texts: Map<String, String>) {
+    pages = app.marks.update(name) { m -> m.copy(pages = m.pages.mapValues { (p, l) -> if (p != page) l else l.map { s -> texts[s.id]?.takeIf { s.text.isEmpty() }?.let { s.copy(text = it) } ?: s } }) }.pages
+    save(app, name)
+  }
 
   fun change(page: Int, strokes: List<Stroke>) { undo = (undo + (page to of(page))).takeLast(60); redo = emptyList(); put(page, strokes) }
   /** Goes on with the change that was just made (rubbing over several lines is one step). */
@@ -197,41 +199,21 @@ class Ink(private val app: AppModel, name: String) {
   fun redo(): Int? { val (page, new) = redo.lastOrNull() ?: return null; redo = redo.dropLast(1); undo = undo + (page to of(page)); put(page, new); return page }
 
   private fun put(page: Int, strokes: List<Stroke>) {
-    pages = if (strokes.isEmpty()) pages - page else pages + (page to strokes)
-    save(app, file, pages)
+    pages = app.marks.update(name) { it.edit(page, of(page), strokes) }.pages
+    save(app, name)
   }
 
   companion object {
     private const val PLACE = "marks"
-    private val locks = ConcurrentHashMap<String, Mutex>()
-    private val numbers = ConcurrentHashMap<String, Int>()
-    /** Marks that couldn't be written yet, by file. */
-    private val waiting = ConcurrentHashMap<String, Map<Int, List<Stroke>>>()
 
-    private fun save(app: AppModel, file: File, now: Map<Int, List<Stroke>>) {
-      val mine = numbers.merge(file.path, 1, Int::plus)!!
+    private fun save(app: AppModel, name: String) {
       app.scope.launch(Dispatchers.IO) {
-        val good = locks.getOrPut(file.path) { Mutex() }.withLock {
-          if (numbers[file.path] != mine) return@launch // A newer state is already waiting
-          try {
-            if (now.isEmpty()) file.delete() else FileStore.write(file, SprigJson.standard.encodeToString(InkData.serializer(), InkData(1, now)).byteInputStream())
-            waiting.remove(file.path); true
-          } catch (_: Exception) { waiting[file.path] = now; false }
-        }
-        withContext(Dispatchers.Main) { if (!good) app.saveFailed(PLACE) else if (waiting.isEmpty()) app.saved(PLACE) }
+        val good = try { app.marks.write(name); true } catch (_: Exception) { false }
+        withContext(Dispatchers.Main) { if (!good) app.saveFailed(PLACE) else if (app.marks.waiting.isEmpty()) app.saved(PLACE) }
       }
     }
 
-    /** Tries again to write what is still waiting; marks on a PDF that is gone go too. */
-    fun saveAgain(app: AppModel) {
-      for ((path, pages) in waiting) if (File(path.removeSuffix(".ink")).isFile) save(app, File(path), pages) else waiting.remove(path)
-      if (waiting.isEmpty()) app.saved(PLACE)
-    }
-
-    /** The marks on a PDF, as they are now. Not for the main thread. */
-    fun marks(pdf: File): Map<Int, List<Stroke>> {
-      val file = File(pdf.path + ".ink")
-      return waiting[file.path] ?: if (!file.isFile) emptyMap() else runCatching { SprigJson.standard.decodeFromString(InkData.serializer(), file.readText()).pages }.getOrDefault(emptyMap())
-    }
+    /** Tries again to write what is still waiting. */
+    fun saveAgain(app: AppModel) { val all = app.marks.waiting; all.forEach { save(app, it) }; if (all.isEmpty()) app.saved(PLACE) }
   }
 }

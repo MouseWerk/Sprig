@@ -220,8 +220,8 @@
     "de": "Einfügen"
   },
   "syncMarksStay": {
-    "en": "What you marked or drew in PDFs stays on this device.",
-    "de": "Was du in PDFs markiert oder gezeichnet hast, bleibt auf diesem Gerät."
+    "en": "Marks in protected or damaged PDFs stay on this device.",
+    "de": "Markierungen in geschützten oder beschädigten PDFs bleiben auf diesem Gerät."
   },
   "importTooLarge": {
     "en": "This file holds more than Sprig can open on this device.",
@@ -342,5 +342,17 @@
   "heatmapSpoken": {
     "en": "{cards} in the last week, studied on {days} of 7 days",
     "de": "{cards} in der letzten Woche, gelernt an {days} von 7 Tagen"
+  },
+  "syncMarksWaitOne": {
+    "en": "Marks from this device in 1 PDF go over with the next sync.",
+    "de": "Markierungen von diesem Gerät in 1 PDF gehen beim nächsten Abgleich mit."
+  },
+  "syncMarksWaitMany": {
+    "en": "Marks from this device in {n} PDFs go over with the next sync.",
+    "de": "Markierungen von diesem Gerät in {n} PDFs gehen beim nächsten Abgleich mit."
+  },
+  "pdfShareNotClean": {
+    "en": "Sprig couldn’t make a clean copy of this PDF. The shared file may still contain marks and notes you removed or left out.",
+    "de": "Sprig konnte keine saubere Kopie dieses PDFs erstellen. Die geteilte Datei kann noch Markierungen und Notizen enthalten, die du entfernt oder weggelassen hast."
   }
 }

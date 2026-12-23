@@ -80,6 +80,9 @@ class AppModel(val context: Context) {
     // A moment later, when the change on its way is through
     scope.launch(Dispatchers.Main) { if (good) { saved("database"); store.reload() } else saveFailed("database") }
   }, files, prefs)
+  /** Counts the syncs that changed a PDF or the marks in one. */
+  var marksChanged by mutableStateOf(0); private set
+  val marks = MarkStore(files).apply { changed = { name -> Covers.forget(name); scope.launch(Dispatchers.Main) { marksChanged++ } } }
   val haptics = Haptics(context, prefs)
   val voice by lazy { Voice(context) }
   val playback by lazy { Playback(context) }
@@ -89,7 +92,8 @@ class AppModel(val context: Context) {
   val focus by lazy { FocusSession(this) }
   val sync by lazy {
     val name = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
-    SyncSession(store, SyncMemory(File(context.filesDir, "sync")), name, version) { work -> kotlinx.coroutines.runBlocking(Dispatchers.Main) { work() } }
+    val memory = SyncMemory(File(context.filesDir, "sync"))
+    SyncSession(store, memory, name, version, com.mousewerk.sprig.sync.PdfSync(marks, memory)) { work -> kotlinx.coroutines.runBlocking(Dispatchers.Main) { work() } }
   }
   val upload by lazy { WebUpload(this) }
   val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""

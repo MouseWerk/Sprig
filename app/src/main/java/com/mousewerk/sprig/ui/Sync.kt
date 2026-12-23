@@ -55,10 +55,12 @@ import com.mousewerk.sprig.app.Haptics
 import com.mousewerk.sprig.app.wifiAddress
 import com.mousewerk.sprig.domain.L
 import com.mousewerk.sprig.domain.number
+import com.mousewerk.sprig.domain.plural
 import com.mousewerk.sprig.sync.DeviceSync
 import com.mousewerk.sprig.sync.SyncSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
 /** Both phones meet here: one shows a code, the other scans it. */
@@ -85,6 +87,8 @@ fun SyncScreen() {
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (!scan && (sync.phase == SyncSession.Phase.Waiting && sync.invitation?.host != wifiAddress(c) || sync.phase == SyncSession.Phase.Failed(SyncSession.Problem.NO_WIFI))) host() }
   LaunchedEffect(phase) { if (phase is SyncSession.Phase.Done) app.haptics.play(Haptics.Event.DONE) else if (phase is SyncSession.Phase.Failed) app.haptics.play(Haptics.Event.WRONG) }
   val again = { if (scan) sync.stop() else host() }
+  // Only for protected or damaged PDFs; everything else goes along
+  val stuck by produceState(false) { val names = app.store.documents.map { it.fileName }; value = withContext(Dispatchers.IO) { sync.stuckMarks(names) } }
 
   Screen(L("syncTitle"), back = { nav.popBackStack() }) { p ->
     Page(p, 520.dp) {
@@ -92,7 +96,7 @@ fun SyncScreen() {
         is SyncSession.Phase.Idle, is SyncSession.Phase.Waiting -> {
           Segments(listOf(false to L("syncShow"), true to L("syncScan")), scan, Modifier.fillMaxWidth()) { scan = it; wrong = false; if (it) sync.stop() else host() }
           if (scan) Scanner(wrong) { join(it) } else sync.invitation?.let { ShowCode(it.text) }
-          Text(L("syncSameWifi") + "\n" + L("syncMarksStay"), Modifier.fillMaxWidth(), style = T.foot, color = C.subtle, textAlign = TextAlign.Center)
+          Text(L("syncSameWifi") + if (stuck) "\n" + L("syncMarksStay") else "", Modifier.fillMaxWidth(), style = T.foot, color = C.subtle, textAlign = TextAlign.Center)
         }
         is SyncSession.Phase.Working -> SCard {
           Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
@@ -109,6 +113,7 @@ fun SyncScreen() {
               IconBadge(Icons.Rounded.Check, 72.dp, C.onSprig, C.sprig)
               Text(L("syncDone"), style = T.title2, color = C.text, textAlign = TextAlign.Center)
               Text(if (s.isEmpty) L("syncNothing") else phase.device, style = T.sub, color = C.subtle, textAlign = TextAlign.Center)
+              if (phase.waiting > 0) Text(plural(phase.waiting, "syncMarksWaitOne", "syncMarksWaitMany"), style = T.sub, color = C.text, textAlign = TextAlign.Center)
             }
           }
           val rows = listOf("syncAdded" to s.added, "syncChanged" to s.changed, "syncRemoved" to s.removed, "syncFilesMoved" to s.files).filter { it.second > 0 }

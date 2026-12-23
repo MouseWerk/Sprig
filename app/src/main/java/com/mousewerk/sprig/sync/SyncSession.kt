@@ -3,6 +3,7 @@ package com.mousewerk.sprig.sync
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.mousewerk.sprig.data.MarkStore
 import com.mousewerk.sprig.data.SprigJson
 import com.mousewerk.sprig.data.Store
 import java.io.ByteArrayOutputStream
@@ -72,12 +73,12 @@ object SyncWire {
 }
 
 /** The device sync, both ends of it: the host shows a code and answers, the guest scans it and leads through the steps of the protocol. */
-class SyncSession(private val store: Store, private val memory: SyncMemory, private val deviceName: String, private val app: String, /** Runs database work where the store expects it. */ private val onStore: (() -> Unit) -> Unit = { it() }) {
+class SyncSession(private val store: Store, private val memory: SyncMemory, private val deviceName: String, private val app: String, private val pdfs: PdfSync = PdfSync(MarkStore(store.files), memory), /** Runs database work where the store expects it. */ private val onStore: (() -> Unit) -> Unit = { it() }) {
   sealed interface Phase {
     data object Idle : Phase
     data object Waiting : Phase
     data class Working(val device: String, val files: Int, val total: Int) : Phase
-    data class Done(val device: String, val summary: DeviceSync.Summary) : Phase
+    data class Done(val device: String, val summary: DeviceSync.Summary, /** PDFs with marks that go over with the next sync. */ val waiting: Int = 0) : Phase
     data class Failed(val problem: Problem) : Phase
   }
   enum class Problem { NO_WIFI, UNREACHABLE, WRONG_CODE, OTHER_VERSION, NO_SPACE, BROKEN }
@@ -97,10 +98,15 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     var wrong = 0
     var guest = ""
     var summary: DeviceSync.Summary? = null
+    var peer = ""
+    /** What the host held before the first round, and the files both have at the end. */
+    var before: DeviceSync.Snapshot? = null
+    var result: List<DeviceSync.SFile> = emptyList()
+    fun offers(k: DeviceSync.FileKey) = result.any { it.key == k }
     val expected = HashMap<DeviceSync.FileKey, DeviceSync.SFile>()
-    var offered: Set<DeviceSync.FileKey> = emptySet()
     var total = 0
     var received = 0
+    var waiting = 0
     @Volatile var heard = System.nanoTime()
     @Volatile var busy = false
     fun show(p: Phase) { if (live) phase = p }
@@ -177,11 +183,11 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
             val get = SprigJson.standard.decodeFromString(DeviceSync.Get.serializer(), body.decodeToString())
             val k = DeviceSync.FileKey(get.kind, get.name)
             // Only files of this sync, never anything else from the app's folders
-            if (k !in r.offered) throw SyncWire.StatusException(404)
+            if (!r.offers(k)) throw SyncWire.StatusException(404)
             DeviceSync.read(store.files, k, get.offset)
           }
           PATHS[2] -> takeFile(r, body)
-          else -> OK
+          else -> { finish(r); OK }
         }
       } catch (e: SyncWire.StatusException) { return SyncWire.respond(s, e.status)
       } catch (e: Exception) {
@@ -189,7 +195,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
         return SyncWire.respond(s, if (isFull(e)) 507 else 400)
       } finally { r.heard = System.nanoTime(); r.busy = false }
       SyncWire.respond(s, 200, DeviceSync.seal(result, key, false, path, id))
-      if (path == PATHS[3]) r.show(Phase.Done(r.guest, r.summary ?: DeviceSync.Summary()))
+      if (path == PATHS[3]) r.show(Phase.Done(r.guest, r.summary ?: DeviceSync.Summary(), r.waiting))
     }
   }
 
@@ -197,8 +203,26 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
   private fun snapshot(): DeviceSync.Snapshot {
     lateinit var rows: Pair<DeviceSync.Snapshot, Set<DeviceSync.FileKey>>
     onStoreOrThrow { rows = store.deviceRows() }
-    return rows.first.copy(files = DeviceSync.describe(store.files, rows.second))
+    pdfs.prepare(rows.second.filter { it.kind == "library" }.map { it.name })
+    return rows.first.copy(files = DeviceSync.describe(store.files, rows.second, pdfs::sha))
   }
+
+  /** Marks that can't go into their PDF stay on this device; the screen names it. Not for the main thread. */
+  fun stuckMarks(names: Collection<String>): Boolean = runCatching { pdfs.stuck(names).isNotEmpty() }.getOrDefault(false)
+
+  /** Puts a part of a file in its place; a PDF's marks are joined with the ones made here. */
+  private fun take(peer: String, part: ByteArray, from: Int, f: DeviceSync.SFile, offset: Long) =
+    DeviceSync.write(store.files, part, from, f, offset, if (f.kind == "library") { temp, target -> pdfs.receive(peer, f, temp, target) } else null)
+
+  /** Both devices hold [files] now. What can't be noted down only means that nothing counts as deleted next time. */
+  private fun agree(peer: String, files: List<DeviceSync.SFile>): Int {
+    val names = files.filter { it.kind == "library" }.map { it.name }
+    runCatching { pdfs.agreed(peer, files); memory.keepShared(peer, names) }
+    return runCatching { pdfs.pending(names) }.getOrDefault(0)
+  }
+
+  /** The guest has fetched everything. */
+  private fun finish(r: Run) { if (r.peer.isNotEmpty()) r.waiting = agree(r.peer, r.result.filter { it.key !in r.expected }) }
 
   private fun onStoreOrThrow(work: () -> Unit) {
     var failure: Throwable? = null
@@ -211,8 +235,11 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     if (request.protocol != DeviceSync.VERSION) throw SyncWire.StatusException(409)
     r.guest = request.device.name
     r.show(Phase.Working(r.guest, 0, 0))
-    val mine = snapshot()
-    memory.keepBefore(mine)
+    val again = r.before != null && r.peer == request.device.id
+    if (!again) pdfs.begin()
+    val mine = snapshot().let { it.copy(files = pdfs.asHost(request.device.id, it.files, request.snapshot.files)) }
+    if (!again) { memory.keepBefore(mine); r.before = mine }
+    r.peer = request.device.id
     val result = DeviceSync.merge(memory.base(request.device.id)?.common(request.baseId), mine, request.snapshot)
     // What was done since [mine] was read stays: applying touches only what differs from it
     onStoreOrThrow { if (!r.live) throw IOException("Stopped"); store.applySync(result, mine) }
@@ -222,10 +249,10 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     val missing = result.files.filter { have[it.key] != it.sha256 }
     r.expected.clear()
     missing.associateByTo(r.expected) { it.key }
-    r.offered = result.files.map { it.key }.toSet()
+    r.result = result.files
     r.received = 0
     r.total = missing.size
-    r.summary = DeviceSync.Summary.of(mine, result)
+    r.summary = DeviceSync.Summary.of(r.before!!, result, if (again) r.summary?.files ?: 0 else 0)
     r.show(Phase.Working(r.guest, 0, r.total))
     return SprigJson.standard.encodeToString(DeviceSync.Merged.serializer(), DeviceSync.Merged(DeviceSync.VERSION, device, syncId, result, missing.map { it.key })).toByteArray()
   }
@@ -237,7 +264,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     val put = SprigJson.standard.decodeFromString(DeviceSync.Put.serializer(), body.decodeToString(4, 4 + length))
     val k = DeviceSync.FileKey(put.kind, put.name)
     val file = r.expected[k]?.takeIf { it.sha256 == put.sha256 && it.size == put.total } ?: throw SyncWire.StatusException(400)
-    DeviceSync.write(store.files, body, 4 + length, file, put.offset)
+    take(r.peer, body, 4 + length, file, put.offset)
     if (put.offset + body.size - 4 - length == put.total) {
       r.expected -= k
       r.received++
@@ -258,44 +285,64 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     fun call(path: String, body: ByteArray, timeout: Int = 60_000) = SyncWire.call(to, path, body, timeout) { r.sockets.clear(); r.sockets += it; if (!r.live) throw IOException("Stopped") }
     try {
       memory.belongTo(store.installation)
+      pdfs.begin()
+      var total = 0
+      var moved = 0
+      var files = 0
+      fun show(name: String) = r.show(Phase.Working(name, moved, total))
+
+      /** One exchange with its files. [told] is what the host hears of ours, which isn't always what is there. */
+      fun round(mine: DeviceSync.Snapshot, told: List<DeviceSync.SFile>): DeviceSync.Merged {
+        val request = DeviceSync.Exchange(DeviceSync.VERSION, device, memory.base(to.device)?.syncId, mine.copy(files = told))
+        val merged = SprigJson.standard.decodeFromString(DeviceSync.Merged.serializer(),
+          call(PATHS[0], SprigJson.standard.encodeToString(DeviceSync.Exchange.serializer(), request).toByteArray(), 180_000).decodeToString())
+        if (merged.protocol != DeviceSync.VERSION) throw SyncWire.StatusException(409)
+        val have = mine.files.associate { it.key to it.sha256 }
+        val said = told.associateBy { it.key }
+        val sending = merged.wanted.mapNotNull { k -> said[k]?.takeIf { it.sha256 == have[k] } }
+        val fetching = merged.result.files.filter { it.sha256 != have[it.key] && it.sha256 != said[it.key]?.sha256 }
+        total += sending.size + fetching.size
+        show(merged.device.name)
+        for (f in sending) {
+          var offset = 0L
+          do {
+            val part = DeviceSync.read(store.files, f.key, offset)
+            if (part.isEmpty() && f.size > 0) throw IOException("File changed")
+            val head = SprigJson.standard.encodeToString(DeviceSync.Put.serializer(), DeviceSync.Put(f.kind, f.name, offset, f.size, f.sha256, f.modifiedAt)).toByteArray()
+            call(PATHS[2], byteArrayOf((head.size shr 24).toByte(), (head.size shr 16).toByte(), (head.size shr 8).toByte(), head.size.toByte()) + head + part)
+            offset += part.size
+          } while (offset < f.size)
+          runCatching { pdfs.agreed(to.device, listOf(f)) }
+          moved++
+          show(merged.device.name)
+        }
+        // A cancelled run applies nothing any more, even if its answer still came
+        onStoreOrThrow { if (!r.live) throw IOException("Stopped"); store.applySync(merged.result, mine) }
+        memory.remember(DeviceSync.Base(merged.syncId, merged.result), merged.device.id)
+        for (f in fetching) {
+          var offset = 0L
+          do {
+            val part = call(PATHS[1], SprigJson.standard.encodeToString(DeviceSync.Get.serializer(), DeviceSync.Get(f.kind, f.name, offset)).toByteArray())
+            if (part.isEmpty() && f.size > 0) throw IOException("File changed")
+            take(to.device, part, 0, f, offset)
+            offset += part.size
+          } while (offset < f.size)
+          moved++
+          files++
+          show(merged.device.name)
+        }
+        return merged
+      }
+
       val mine = snapshot()
       memory.keepBefore(mine)
-      val request = DeviceSync.Exchange(DeviceSync.VERSION, device, memory.base(to.device)?.syncId, mine)
-      val merged = SprigJson.standard.decodeFromString(DeviceSync.Merged.serializer(),
-        call(PATHS[0], SprigJson.standard.encodeToString(DeviceSync.Exchange.serializer(), request).toByteArray(), 180_000).decodeToString())
-      if (merged.protocol != DeviceSync.VERSION) throw SyncWire.StatusException(409)
-      val have = mine.files.associateBy { it.key }
-      val sending = merged.wanted.mapNotNull { have[it] }
-      val fetching = merged.result.files.filter { have[it.key]?.sha256 != it.sha256 }
-      var moved = 0
-      fun step(n: Int = 1) { moved += n; r.show(Phase.Working(merged.device.name, moved, sending.size + fetching.size)) }
-      step(0)
-      for (f in sending) {
-        var offset = 0L
-        do {
-          val part = DeviceSync.read(store.files, f.key, offset)
-          if (part.isEmpty() && f.size > 0) throw IOException("File changed")
-          val head = SprigJson.standard.encodeToString(DeviceSync.Put.serializer(), DeviceSync.Put(f.kind, f.name, offset, f.size, f.sha256, f.modifiedAt)).toByteArray()
-          call(PATHS[2], byteArrayOf((head.size shr 24).toByte(), (head.size shr 16).toByte(), (head.size shr 8).toByte(), head.size.toByte()) + head + part)
-          offset += part.size
-        } while (offset < f.size)
-        step()
-      }
-      // A cancelled run applies nothing any more, even if its answer still came
-      onStoreOrThrow { if (!r.live) throw IOException("Stopped"); store.applySync(merged.result, mine) }
-      memory.remember(DeviceSync.Base(merged.syncId, merged.result), merged.device.id)
-      for (f in fetching) {
-        var offset = 0L
-        do {
-          val part = call(PATHS[1], SprigJson.standard.encodeToString(DeviceSync.Get.serializer(), DeviceSync.Get(f.kind, f.name, offset)).toByteArray())
-          if (part.isEmpty() && f.size > 0) throw IOException("File changed")
-          DeviceSync.write(store.files, part, 0, f, offset)
-          offset += part.size
-        } while (offset < f.size)
-        step()
-      }
+      var merged = round(mine, pdfs.asGuest(to.device, mine.files))
+      // Whatever the host had changed is here now; PDFs with marks from this device follow
+      val news = pdfs.news(merged.result.files)
+      if (news.isNotEmpty()) { val now = snapshot(); merged = round(now, pdfs.again(now.files, merged.result.files, news)) }
+      val waiting = agree(to.device, merged.result.files)
       runCatching { call(PATHS[3], "{}".toByteArray(), 15_000) }
-      r.show(Phase.Done(merged.device.name, DeviceSync.Summary.of(mine, merged.result, fetching.size)))
+      r.show(Phase.Done(merged.device.name, DeviceSync.Summary.of(mine, merged.result, files), waiting))
     } catch (e: Exception) { r.show(Phase.Failed(problem(e))) }
   }
 

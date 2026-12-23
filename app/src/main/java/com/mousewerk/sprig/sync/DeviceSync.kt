@@ -9,7 +9,6 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.Base64
@@ -238,18 +237,14 @@ object DeviceSync {
 
   // Files
 
-  fun sha256(file: File): String {
-    val d = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { i -> val buf = ByteArray(1 shl 16); while (true) { val n = i.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
-    return d.digest().joinToString("") { "%02x".format(it) }
-  }
+  fun sha256(file: File): String = FileStore.sha256(file)
 
   private fun FileStore.location(k: FileKey): File? = folder(k.kind)?.takeIf { FileStore.isPlainName(k.name) }?.let { File(it, k.name) }
 
   /** The files that exist, with their checksums. */
-  fun describe(store: FileStore, keys: Collection<FileKey>): List<SFile> = keys.distinct().mapNotNull { k ->
+  fun describe(store: FileStore, keys: Collection<FileKey>, sha: (File) -> String = ::sha256): List<SFile> = keys.distinct().mapNotNull { k ->
     val f = store.location(k)?.takeIf { it.isFile } ?: return@mapNotNull null
-    SFile(k.kind, k.name, f.length(), sha256(f), Instant.ofEpochMilli(f.lastModified()))
+    SFile(k.kind, k.name, f.length(), sha(f), Instant.ofEpochMilli(f.lastModified()))
   }
 
   fun read(store: FileStore, k: FileKey, offset: Long): ByteArray = RandomAccessFile(store.location(k) ?: throw IOException("Bad name"), "r").use { f ->
@@ -258,8 +253,8 @@ object DeviceSync {
     ByteArray(minOf(CHUNK.toLong(), f.length() - offset).toInt()).also(f::readFully)
   }
 
-  /** Adds a part of a file; the last one checks it and puts it in place. */
-  fun write(store: FileStore, part: ByteArray, from: Int, file: SFile, offset: Long) {
+  /** Adds a part of a file; the last one checks it and puts it in place, or lets [place] do it. */
+  fun write(store: FileStore, part: ByteArray, from: Int, file: SFile, offset: Long, place: ((File, File) -> Unit)? = null) {
     val target = store.location(file.key) ?: throw IOException("Bad name")
     val length = part.size - from
     if (offset < 0 || offset + length > file.size) throw IOException("Too much")
@@ -275,7 +270,7 @@ object DeviceSync {
     try {
       if (sha256(temp) != file.sha256) throw IOException("Checksum")
       temp.setLastModified(file.modifiedAt.toEpochMilli())
-      if (!temp.renameTo(target)) throw IOException("Could not move into place")
+      if (place != null) place(temp, target) else if (!temp.renameTo(target)) throw IOException("Could not move into place")
     } finally { temp.delete() }
   }
 
@@ -405,7 +400,28 @@ class SyncMemory(private val root: File) {
   private fun file(peer: String) = runCatching { File(root, "base-${UUID.fromString(peer)}.json") }.getOrNull()
 
   fun base(peer: String): DeviceSync.Base? = file(peer)?.let { f -> runCatching { SprigJson.standard.decodeFromString(DeviceSync.Base.serializer(), f.readText()) }.getOrNull() }
-  fun remember(base: DeviceSync.Base, peer: String) { file(peer)?.let { write(it, SprigJson.standard.encodeToString(DeviceSync.Base.serializer(), base)) } }
+  fun remember(base: DeviceSync.Base, peer: String) { track(peer); file(peer)?.let { write(it, SprigJson.standard.encodeToString(DeviceSync.Base.serializer(), base)) } }
+
+  /** The devices this one has synced with. */
+  fun peers(): List<String> = root.list().orEmpty().filter { it.startsWith("base-") && it.endsWith(".json") }.map { it.removePrefix("base-").removeSuffix(".json") }
+
+  /** Whether [shared] knows everything about the PDFs both devices have; not so after an update from 3.1.1 or older. */
+  fun tracks(peer: String) = tracksFile(peer)?.isFile == true
+  fun track(peer: String) { if (!tracks(peer)) tracksFile(peer)?.let { write(it, "1") } }
+  /** Devices write their id in small or in capital letters; here it always counts the same. */
+  private fun tracksFile(peer: String) = runCatching { File(root, "tracks-${UUID.fromString(peer)}") }.getOrNull()
+
+  /** A PDF as both devices had it last, and the marks in it. Only noted once both really hold the file. */
+  @Serializable class Shared(val name: String, val sha256: String, val size: Long, val marks: Map<Int, List<Stroke>>)
+
+  private fun marksFile(peer: String, name: String) = runCatching { File(root, "marks-${UUID.fromString(peer)}-${UUID.nameUUIDFromBytes(name.toByteArray())}.json") }.getOrNull()
+  fun shared(peer: String, name: String): Shared? = marksFile(peer, name)?.takeIf { it.isFile }?.let { f -> runCatching { SprigJson.standard.decodeFromString(Shared.serializer(), f.readText()) }.getOrNull() }
+  fun share(peer: String, s: Shared) { marksFile(peer, s.name)?.let { write(it, SprigJson.standard.encodeToString(Shared.serializer(), s)) } }
+  /** Forgets the PDFs that no longer exist. */
+  fun keepShared(peer: String, names: Collection<String>) {
+    val keep = names.mapNotNull { marksFile(peer, it)?.name }.toSet()
+    root.listFiles()?.filter { it.name.startsWith("marks-${UUID.fromString(peer)}-") && it.name !in keep }?.forEach { it.delete() }
+  }
 
   fun keepBefore(s: DeviceSync.Snapshot) = write(File(root, "before-sync.json"), SprigJson.standard.encodeToString(DeviceSync.Snapshot.serializer(), s))
 
