@@ -89,10 +89,11 @@ class Playback(private val c: Context) {
   /** Takes the sound; whatever played before stops. False when a call has it. */
   fun begin(p: Playing): Boolean {
     val before = now
-    if (before != null && before !== p) before.stop()
-    if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
-    resume = false
+    // The new one first: otherwise the old one's end would also end the service it needs
     now = p
+    if (before != null && before !== p) before.stop()
+    if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { if (before !== p) end(p); return false }
+    resume = false
     return true
   }
 
@@ -164,7 +165,11 @@ class PlaybackService : Service() {
       foreground()
     } else {
       wake?.release()
-      if (p == null) { session?.isActive = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
+      if (p == null) { session?.isActive = false; stopForeground(STOP_FOREGROUND_REMOVE)
+        // From here on it can't carry another player; the next one starts its own
+        if (live === this) live = null
+        stopSelf(); return
+      }
       // Paused: the notification stays and can be swiped away
       foreground()
       stopForeground(STOP_FOREGROUND_DETACH)
@@ -205,7 +210,7 @@ class PlaybackService : Service() {
   override fun onTaskRemoved(rootIntent: Intent?) { sprig.playback.now?.let { if (!it.playing) it.stop() } }
 
   override fun onDestroy() {
-    live = null
+    if (live === this) live = null
     wake?.release()
     session?.release()
     super.onDestroy()

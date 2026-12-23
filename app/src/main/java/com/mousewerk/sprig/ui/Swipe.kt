@@ -143,23 +143,33 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
     app.store.card(c.uid)?.let { fresh[c.uid] = it }
   }
 
+  /** What is left to show of a grade that is already saved. */
+  private var pending: (() -> Unit)? = null
+
+  /** Saves a grade at once; the card stays in front until [advance], so it can fly off as it was. */
   fun grade(g: Int): StatsUpdate? {
+    if (pending != null) return null
     val i = item ?: return null
     if (app.store.grove.boostActive()) boosted = true
     val r = app.store.swipe(card(i), g, clock.take(), i.misses > 0)
     val at = if (g < 3 && app.prefs.bool(Prefs.REPEAT_MISSED)) queue.requeue(position) else null
     history += SwipeQueue.Graded(position, i, g, r, at)
-    app.store.card(i.card.uid)?.let { fresh[i.card.uid] = it }
-    if (i.misses == 0) tally(g, 1)
-    xp += r.update.xpGained
-    flipped = false
-    total = queue.items.size
-    position++
+    pending = {
+      app.store.card(i.card.uid)?.let { fresh[i.card.uid] = it }
+      if (i.misses == 0) tally(g, 1)
+      xp += r.update.xpGained
+      flipped = false
+      total = queue.items.size
+      position++
+    }
     return r.update
   }
 
+  fun advance() { val p = pending ?: return; pending = null; p() }
+
   /** Takes the last grade back; returns it, so the card can come back from its side. */
   fun undo(): Int? {
+    advance()
     val last = history.removeLastOrNull() ?: return null
     app.store.undo(last.item.card, last.result)
     if (last.item.misses == 0) tally(last.grade, -1)
@@ -312,14 +322,16 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
     animate(Offset.VectorConverter, offset.value, to, speed, spec) { v, _ -> offset.value = v }
 
   fun flip() { app.haptics.play(Haptics.Event.FLIP); round.flipped = !round.flipped }
-  fun record(g: Int) { app.voice.stop(); round.grade(g)?.let(update); offset.value = Offset.Zero; flying = false }
+  fun next() { app.voice.stop(); round.advance(); offset.value = Offset.Zero; flying = false }
   fun grade(g: Int, speed: Offset = Offset.Zero) {
     if (flying || round.item == null) return
     app.haptics.play(if (g >= 4) Haptics.Event.GOOD else if (g == 3) Haptics.Event.HARD else Haptics.Event.AGAIN)
-    if (still) { record(g); return }
+    // Saved before the card flies: leaving in between loses nothing
+    round.grade(g)?.let(update)
+    if (still) { next(); return }
     flying = true
     moving?.cancel()
-    moving = scope.launch { move(exit(g), spring(1f, 260f, Offset(8f, 8f)), speed); record(g) }
+    moving = scope.launch { move(exit(g), spring(1f, 260f, Offset(8f, 8f)), speed); next() }
   }
   undo.value = {
     if (!flying) round.undo()?.let { g ->
