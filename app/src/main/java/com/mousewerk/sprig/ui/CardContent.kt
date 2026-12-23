@@ -174,7 +174,7 @@ private fun MathView(n: MathNode, style: TextStyle, color: Color) {
 /** One line (or a few) of card text for lists, without marks. */
 @Composable
 fun CardLine(raw: String, style: TextStyle = T.body, color: Color = C.text, lines: Int = 2, modifier: Modifier = Modifier) =
-  Text(remember(raw) { CardText.display(raw) }.ifBlank { L("deckDetailsImagePlaceholder") }, modifier, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+  Text(remember(raw) { CardText.display(raw).trim().replace(Regex("\\s*\n\\s*"), "\n") }.ifBlank { L("deckDetailsImagePlaceholder") }, modifier, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 // Images
 

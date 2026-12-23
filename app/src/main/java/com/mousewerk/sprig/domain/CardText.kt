@@ -167,7 +167,9 @@ object CardText {
   fun speakable(raw: String): String = raw.replace(Regex("!\\[[^\\]]*\\]\\([^)]*\\)"), " ")
     .replace(highlight) { it.groupValues[1] }
     .replace(blockMath) { MathText.spoken(it.groupValues[1]) }.replace(inlineMath) { MathText.spoken(it.groupValues[1]) }
-    .replace(Regex("<[^>]+>"), " ").replace(escaped, " ").replace(Regex("[*_~#`$]"), "").trim()
+    .replace(Regex("<[^>]+>"), " ").replace(escaped, " ")
+    // A gap in a cloze card is a short silence, not nothing
+    .replace(Regex("_{2,}"), "…").replace(Regex("[*_~#`$]"), "").trim()
 
   /** Every image file a card's text refers to (both halves of occlusion tokens). */
   fun imageFiles(text: String): List<String> =

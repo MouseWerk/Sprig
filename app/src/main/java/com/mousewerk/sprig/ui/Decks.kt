@@ -203,14 +203,24 @@ fun DeckSheet(deck: Deck?, folder: String?, close: () -> Unit) {
   var icon by rememberSaveable { mutableStateOf(deck?.icon ?: DeckIcon.DEFAULT) }
   var text by rememberSaveable { mutableStateOf("") }
   val pairs = remember(text) { if (text.isBlank()) emptyList() else CardImport.parse(text) }
+  val ready = name.isNotBlank() && (text.isBlank() || pairs.isNotEmpty())
+  fun save() {
+    close()
+    if (deck != null) app.store.update(deck.copy(name = name.trim(), icon = icon))
+    else nav.go("deck/${app.store.createDeck(name.trim(), icon, pairs, folder).id}")
+  }
   Sheet(close) {
-    Text(L(if (deck == null) "decksNewDeckTitle" else "decksEditDeckTitle"), style = T.title2, color = C.text)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(L(if (deck == null) "decksNewDeckTitle" else "decksEditDeckTitle"), Modifier.weight(1f), style = T.title2, color = C.text)
+      // In reach while the keyboard covers the large button
+      if (WindowInsets.isImeVisible) TextButton(::save, enabled = ready) { Text(L("save"), style = T.head) }
+    }
     Field(name, { name = it }, L("decksDeckName"), single = true, hint = L("decksDeckNamePlaceholder"))
     Text(L("selectIcon"), style = T.subBold, color = C.subtle)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
       for ((s, original) in DeckIcon.map) {
         val on = s == icon
-        Box(Modifier.size(48.dp).clip(CircleShape).background(if (on) C.sprig else C.surface).selectable(on, role = Role.RadioButton) { icon = s }.semantics { contentDescription = L("a11yIconOption", "name" to original) }, Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(if (on) C.sprig else C.surface).selectable(on, role = Role.RadioButton) { icon = s }.semantics { contentDescription = L("a11yIconOption", "name" to L("deckIcon$original")) }, Alignment.Center) {
           Icon(symbol(s), null, Modifier.size(24.dp), if (on) C.onSprig else C.sprig)
         }
       }
@@ -219,11 +229,7 @@ fun DeckSheet(deck: Deck?, folder: String?, close: () -> Unit) {
       Field(text, { text = it }, L("decksPasteCards"), lines = 4, hint = L("decksPasteCardsSub"))
       if (text.isNotBlank()) Text(if (pairs.isEmpty()) L("decksNoPastedPairs") else plural(pairs.size, "cardsCountOne", "deckDetailsCardsCount"), style = T.subBold, color = if (pairs.isEmpty()) C.danger else C.sprig)
     }
-    PrimaryButton(L(if (deck == null) "createDeck" else "saveChanges"), enabled = name.isNotBlank() && (text.isBlank() || pairs.isNotEmpty())) {
-      close()
-      if (deck != null) app.store.update(deck.copy(name = name.trim(), icon = icon))
-      else nav.go("deck/${app.store.createDeck(name.trim(), icon, pairs, folder).id}")
-    }
+    PrimaryButton(L(if (deck == null) "createDeck" else "saveChanges"), enabled = ready, onClick = ::save)
   }
 }
 

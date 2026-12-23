@@ -234,5 +234,85 @@
   "oldDataLater": {
     "en": "Not everything from the previous version could be taken over, probably for lack of free space. Nothing is lost: free up some space, and Sprig tries again at the next start.",
     "de": "Aus der vorigen Version konnte noch nicht alles übernommen werden, wahrscheinlich fehlt Speicherplatz. Es ist nichts verloren: Schaffe etwas Platz, dann versucht Sprig es beim nächsten Start erneut."
+  },
+  "deckIconBook": {
+    "en": "Book",
+    "de": "Buch"
+  },
+  "deckIconFileText": {
+    "en": "Document",
+    "de": "Dokument"
+  },
+  "deckIconBookmark": {
+    "en": "Bookmark",
+    "de": "Lesezeichen"
+  },
+  "deckIconGraduationCap": {
+    "en": "Graduation cap",
+    "de": "Doktorhut"
+  },
+  "deckIconLibrary": {
+    "en": "Library",
+    "de": "Bibliothek"
+  },
+  "deckIconLanguages": {
+    "en": "Languages",
+    "de": "Sprachen"
+  },
+  "deckIconCode": {
+    "en": "Code",
+    "de": "Code"
+  },
+  "deckIconAtom": {
+    "en": "Atom",
+    "de": "Atom"
+  },
+  "deckIconFlaskConical": {
+    "en": "Flask",
+    "de": "Kolben"
+  },
+  "deckIconDna": {
+    "en": "Microscope",
+    "de": "Mikroskop"
+  },
+  "deckIconCalculator": {
+    "en": "Calculator",
+    "de": "Taschenrechner"
+  },
+  "deckIconGlobe": {
+    "en": "Globe",
+    "de": "Globus"
+  },
+  "deckIconHistory": {
+    "en": "History",
+    "de": "Verlauf"
+  },
+  "deckIconMusic": {
+    "en": "Music",
+    "de": "Musik"
+  },
+  "deckIconImage": {
+    "en": "Picture",
+    "de": "Bild"
+  },
+  "deckIconGamepad2": {
+    "en": "Game",
+    "de": "Spiel"
+  },
+  "deckIconBrain": {
+    "en": "Brain",
+    "de": "Gehirn"
+  },
+  "deckIconLightbulb": {
+    "en": "Light bulb",
+    "de": "Glühbirne"
+  },
+  "deckIconStar": {
+    "en": "Star",
+    "de": "Stern"
+  },
+  "deckIconHeart": {
+    "en": "Heart",
+    "de": "Herz"
   }
 }
