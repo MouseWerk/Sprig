@@ -47,6 +47,7 @@ fun AudioScreen(folder: String?) {
   val nav = LocalNav.current
   var query by rememberSaveable { mutableStateOf("") }
   var mixer by remember { mutableStateOf(false) }
+  val pick = remember { Picking() }
   var newFolder by remember { mutableStateOf(false) }
   val here = store.folders.firstOrNull { it.id == folder }
   if (folder != null && here == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
@@ -55,6 +56,7 @@ fun AudioScreen(folder: String?) {
   val tracks = sorted(store.tracks.filter { if (q.isEmpty()) it.folderId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })
   val folders = if (folder == null && q.isEmpty()) sorted(store.folders(FolderKind.AUDIO), sort, { it.name }, { it.createdAt }) else emptyList()
   Screen(here?.name ?: L("audioLibrary"), back = if (folder == null) null else ({ nav.popBackStack() }), large = folder == null && !isWide(), actions = {
+    if (pick.on) TextButton({ pick.stop() }) { Text(L("swipeDone"), style = T.bodyBold, color = C.sprig) } else {
     SortButton(AUDIO_SORT)
     IconBtn(Icons.Rounded.Tune, L("a11yOpenSoundMixer")) { mixer = true }
     var menu by remember { mutableStateOf(false) }
@@ -63,10 +65,12 @@ fun AudioScreen(folder: String?) {
       Menu(menu, { menu = false }) {
         MenuItem(L("addAudio"), Icons.Rounded.AudioFile) { menu = false; app.pickInto(folder) }
         if (folder == null) MenuItem(L("newFolder"), Icons.Rounded.CreateNewFolder) { menu = false; newFolder = true }
+        if (tracks.isNotEmpty()) MenuItem(L("select"), Icons.Rounded.Checklist) { menu = false; pick.start() }
         MenuItem(L("uploadTitle"), Icons.Rounded.Wifi) { menu = false; nav.go("upload") }
       }
     }
-  }) { p ->
+    }
+  }, bottom = { PickingBar(pick, FolderKind.AUDIO, { ids, to -> ids.forEach { store.track(it)?.let { t -> store.save(t.copy(folderId = to)) } } }, { ids -> if (app.player.current?.id in ids) app.player.stop(); ids.forEach { store.track(it)?.let(store::delete) } }) }) { p ->
     Row(Modifier.fillMaxSize()) {
       LazyColumn(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(p).imePadding(), contentPadding = PaddingValues(Dim.gutter, p.calculateTopPadding() + 4.dp, Dim.gutter, p.calculateBottomPadding() + 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         val wide = Modifier.widthIn(max = Dim.readable)
@@ -74,7 +78,7 @@ fun AudioScreen(folder: String?) {
         if (folders.isNotEmpty()) item("folders") {
           Group(wide, L("folders")) { folders.forEachIndexed { i, f -> if (i > 0) Line(76.dp); val n = store.tracks.count { it.folderId == f.id }; FolderRow(f, plural(n, "filesCountOne", "filesCountMany")) { nav.go("audio/${f.id}") } } }
         }
-        if (tracks.isNotEmpty()) item("tracks") { Group(wide) { tracks.forEachIndexed { i, t -> if (i > 0) Line(76.dp); key(t.id) { TrackItem(t) } } } }
+        if (tracks.isNotEmpty()) item("tracks") { Group(wide) { tracks.forEachIndexed { i, t -> if (i > 0) Line(76.dp); key(t.id) { TrackItem(t, pick) } } } }
         if (tracks.isEmpty() && folders.isEmpty()) item("empty") {
           if (q.isNotEmpty()) Empty(Icons.Rounded.SearchOff, L("decksNoResultsTitle"), L("decksNoResultsText", "query" to q), wide)
           else SCard(wide) { Empty(Icons.Rounded.Headphones, L("noAudioMessage"), L("audioEmptyText")) { PrimaryButton(L("addAudio"), Modifier.padding(top = 8.dp), Icons.Rounded.Add) { app.pickInto(folder) } } }
@@ -88,7 +92,7 @@ fun AudioScreen(folder: String?) {
 }
 
 @Composable
-private fun TrackItem(t: Track) {
+private fun TrackItem(t: Track, pick: Picking) {
   val app = LocalApp.current
   val store = app.store
   val current = app.player.current?.id == t.id
@@ -96,14 +100,16 @@ private fun TrackItem(t: Track) {
   var move by remember { mutableStateOf(false) }
   var delete by remember { mutableStateOf(false) }
   val failed = { app.notice = L("soundCouldNotPlay", "name" to trackName(t.name)) }
-  ListRowFrame(onClick = { if (!app.player.play(t, failed)) failed() }) {
+  val on = t.id in pick.ids
+  ListRowFrame(Modifier.semantics { if (pick.on) selected = on }, onClick = { if (pick.on) pick.toggle(t.id) else if (!app.player.play(t, failed)) failed() }) {
+    if (pick.on) PickMark(on)
     if (current && app.player.playing) Box(Modifier.size(44.dp).background(C.sprigFill, CircleShape), Alignment.Center) { Wave(Modifier.size(22.dp)) } else IconBadge(Icons.Rounded.MusicNote, 44.dp)
     Column(Modifier.weight(1f)) {
       Text(trackName(t.name), style = T.bodyBold, color = if (current) C.sprig else C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
       val at = if (current) app.player.position else t.position
       Text(if (t.duration <= 0) L("audioTrack") else if (at > 5) "${clock(at)} / ${clock(t.duration)}" else clock(t.duration), style = T.sub, color = C.subtle)
     }
-    RowMenu { close ->
+    if (!pick.on) RowMenu { close ->
       MenuItem(L("edit"), Icons.Rounded.Edit) { close(); rename = true }
       MenuItem(L("moveToFolder"), Icons.AutoMirrored.Rounded.DriveFileMove) { close(); move = true }
       MenuItem(L("deleteAudio"), Icons.Rounded.Delete, danger = true) { close(); delete = true }

@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import com.mousewerk.sprig.data.Prefs
-import com.mousewerk.sprig.data.StatsUpdate
+import com.mousewerk.sprig.domain.StatsUpdate
 import com.mousewerk.sprig.domain.FocusRule
 import com.mousewerk.sprig.domain.Grove
 import com.mousewerk.sprig.domain.L

@@ -498,8 +498,17 @@ private fun Tile(t: MatchGame.Tile, on: Boolean, bad: Boolean, gone: Boolean, sh
   Box(modifier.shake(if (bad) shakes else 0).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = scaleX }.then(if (gone) Modifier.clearAndSetSemantics { } else Modifier.semantics { selected = on }).press(!gone, onClick = pick).clip(shape)
     .background(if (bad) C.danger.copy(alpha = 0.14f) else if (on) C.sprigFill else C.surface).border(2.dp, if (bad) C.danger else if (on) C.sprig else Color.Transparent, shape).padding(8.dp), Alignment.Center) {
     val style = if (t.isQuestion) T.subBold else T.sub
-    Text(t.text, color = C.text, style = style, textAlign = TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-      autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * 0.7f, style.fontSize * 1.1f, style.fontSize * 0.05f))
+    // The longest word decides how large the text may get: a word never breaks in the middle
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+      val room = constraints.maxWidth
+      val most = remember(t.text, room, style) {
+        val word = t.text.split(Regex("\\s+")).maxOfOrNull { measure.measure(it, style, softWrap = false).size.width } ?: 0
+        (if (word > 0) (room * 0.97f / word).coerceIn(0.45f, 1.1f) else 1f)
+      }
+      Text(t.text, color = C.text, style = style, textAlign = TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * minOf(0.6f, most * 0.95f), style.fontSize * most, style.fontSize * 0.02f))
+    }
   }
 }
 

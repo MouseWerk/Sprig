@@ -206,3 +206,35 @@ fun DeckSheet(deck: Deck?, folder: String?, close: () -> Unit) {
     }
   }
 }
+
+/** Choosing several rows of a list to move or delete them together. */
+@Stable
+class Picking {
+  var on by mutableStateOf(false); private set
+  val ids = mutableStateListOf<String>()
+  fun start(id: String? = null) { ids.clear(); on = true; if (id != null) ids += id }
+  fun stop() { on = false; ids.clear() }
+  fun toggle(id: String) { if (!ids.remove(id)) ids += id }
+}
+
+@Composable
+fun PickingBar(p: Picking, kind: FolderKind, move: (Set<String>, String?) -> Unit, delete: (Set<String>) -> Unit) {
+  if (!p.on) return
+  val app = LocalApp.current
+  var moving by remember { mutableStateOf(false) }
+  var deleting by remember { mutableStateOf(false) }
+  androidx.activity.compose.BackHandler { p.stop() }
+  Box(Modifier.fillMaxWidth().background(C.surface), Alignment.Center) {
+    Row(Modifier.widthIn(max = Dim.readable).fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+      val some = p.ids.isNotEmpty()
+      IconBtn(Icons.AutoMirrored.Rounded.DriveFileMove, L("moveToFolder"), enabled = some, tint = if (some) C.sprig else C.track) { moving = true }
+      Text(L("selectedCount", "n" to p.ids.size), style = T.subBold, color = C.text)
+      IconBtn(Icons.Rounded.Delete, L("delete"), enabled = some, tint = if (some) C.danger else C.track) { deleting = true }
+    }
+  }
+  if (moving) MoveSheet(app.store.folders(kind), "", { moving = false }) { move(p.ids.toSet(), it); p.stop() }
+  if (deleting) Ask(L("deleteSelectedTitle", "n" to p.ids.size), null, L("delete"), true, { deleting = false }) { delete(p.ids.toSet()); p.stop() }
+}
+
+@Composable
+fun PickMark(on: Boolean) = Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(26.dp), if (on) C.sprig else C.subtle)

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.CardPrinter
 import com.mousewerk.sprig.app.Haptics
 import com.mousewerk.sprig.app.StudyRequest
+import com.mousewerk.sprig.app.appendTo
 import com.mousewerk.sprig.app.StudyRequest.Kind
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.*

@@ -55,3 +55,6 @@ fun plural(n: Int, one: String, many: String, vararg args: Pair<String, Any>): S
 
 /** A whole number with the language's grouping: 5,000 / 5.000. */
 fun number(n: Int): String = NumberFormat.getIntegerInstance(Strings.locale).format(n)
+
+/** A number with at most two decimals: 1.25 / 1,25. */
+fun number(n: Double): String = NumberFormat.getNumberInstance(Strings.locale).apply { maximumFractionDigits = 2 }.format(n)

@@ -52,9 +52,9 @@ sealed interface Imported {
 
 fun pdfPages(file: File): Int = runCatching { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } } }.getOrDefault(0)
 
-private fun pagesOf(c: Context, data: ByteArray): Int {
+private fun pagesOf(c: Context, data: Blob): Int {
   val temp = File(c.cacheDir, "pages-${java.util.UUID.randomUUID()}.pdf")
-  return try { temp.writeBytes(data); pdfPages(temp) } catch (_: Exception) { 0 } finally { temp.delete() }
+  return try { FileStore.write(temp, data.open()); pdfPages(temp) } catch (_: Exception) { 0 } finally { temp.delete() }
 }
 
 private fun audioSeconds(file: File): Double = runCatching {
@@ -176,8 +176,9 @@ fun AppModel.importStraight(uris: List<Uri>, folder: String?) {
 
 /** Reads a backup file and adds what is missing. Returns the text to show. */
 suspend fun AppModel.restoreBackup(uri: Uri): String = withContext(Dispatchers.IO) {
+  val temp = File(context.cacheDir, "restore-${java.util.UUID.randomUUID()}")
   try {
-    val b = Backup.read(context.contentResolver.openInputStream(uri)!!) { pagesOf(context, it) }
+    val b = Backup.read(context.contentResolver.openInputStream(uri)!!, temp) { pagesOf(context, it) }
     val r = store.mergeBackup(b)
     withContext(Dispatchers.Main) { settingsChanged() }
     val parts = listOfNotNull(
@@ -186,7 +187,7 @@ suspend fun AppModel.restoreBackup(uri: Uri): String = withContext(Dispatchers.I
       if (r.audio > 0) plural(r.audio, "restoredAudioOne", "restoredAudio") else null)
     val done = if (parts.isEmpty()) L("restoredNothing") else L("restoredList", "list" to parts.joinToString(", "))
     if (r.failed.isNotEmpty()) done + "\n\n" + L("restoreFilesFailed", "files" to r.failed.joinToString(", ")) else done
-  } catch (_: Exception) { L("settingsRestoreReadFailed") } catch (_: OutOfMemoryError) { L("settingsRestoreReadFailed") }
+  } catch (_: Exception) { L("settingsRestoreReadFailed") } catch (_: OutOfMemoryError) { L("settingsRestoreReadFailed") } finally { temp.deleteRecursively() }
 }
 
 /** Writes everything into one file; returns it and the names left out. */

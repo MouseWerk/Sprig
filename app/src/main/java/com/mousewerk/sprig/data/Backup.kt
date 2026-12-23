@@ -27,13 +27,6 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
-/** File contents inside a backup: base64, as Swift writes `Data`. */
-object Base64Bytes : KSerializer<ByteArray> {
-  override val descriptor = PrimitiveSerialDescriptor("Base64Bytes", PrimitiveKind.STRING)
-  override fun serialize(encoder: Encoder, value: ByteArray) = encoder.encodeString(Base64.getEncoder().encodeToString(value))
-  override fun deserialize(decoder: Decoder): ByteArray = Base64.getMimeDecoder().decode(decoder.decodeString())
-}
-
 /**
  * One JSON file with everything, the same format as the iOS app's version 3:
  * a backup made on one can be restored on the other. Restoring merges:
@@ -45,7 +38,7 @@ data class BackupFile(
   val decks: List<DeckData> = emptyList(), val folders: List<FolderData> = emptyList(), val documents: List<DocumentData> = emptyList(),
   val tracks: List<TrackData> = emptyList(), val reflections: List<ReflectionData> = emptyList(),
   val stats: UserStats? = null, val grove: GroveEconomy? = null, val prefs: Map<String, String> = emptyMap(),
-  val files: Map<String, Map<String, @Serializable(Base64Bytes::class) ByteArray>> = emptyMap(), val skipped: List<String> = emptyList(),
+  val files: Map<String, Map<String, @Serializable(Base64Bytes::class) Blob>> = emptyMap(), val skipped: List<String> = emptyList(),
 ) {
   @Serializable data class DeckData(val id: String, val name: String, val icon: String, val createdAt: @Contextual Instant, val direction: String = "normal",
     val examDate: String? = null, val notes: String = "", val folderID: String? = null, val learned: List<Int> = emptyList(), val unsure: List<Int> = emptyList(), val cards: List<CardData> = emptyList())
@@ -130,9 +123,10 @@ object Backup {
     return skipped
   }
 
-  /** Reads a backup of this app or of the original app. */
-  fun read(input: InputStream, pageCount: (ByteArray) -> Int = { 0 }): BackupFile {
-    val data = input.use { it.readBytes() }
+  /** Reads a backup of this app or of the original app. Large files wait in [temp] until they are restored; the caller deletes it. */
+  fun read(input: InputStream, temp: File, pageCount: (Blob) -> Int = { 0 }): BackupFile = input.use { i -> Spill.slim(i, temp) }.let { data -> Spill.reading(temp) { read(data, pageCount) } }
+
+  private fun read(data: ByteArray, pageCount: (Blob) -> Int): BackupFile {
     // The original app puts everything under "data"; its file is a tree of its own
     if (LegacyBackup.looksLegacy(data)) return LegacyBackup.read(data, pageCount)
     val b = SprigJson.backup.decodeFromStream(BackupFile.serializer(), data.inputStream())
@@ -144,13 +138,14 @@ object Backup {
 /** Adds what the device lacks: existing ids and files are never replaced. */
 fun Store.mergeBackup(b: BackupFile): RestoreResult {
   val failed = ArrayList<String>()
+  val fresh = ArrayList<File>()
   val written = HashMap<Pair<String, String>, Boolean>()
   /** True when the file is in place afterwards. */
   fun put(kind: String, name: String): Boolean = written.getOrPut(kind to name) {
     val target = files.folder(kind)?.takeIf { FileStore.isPlainName(name) }?.let { File(it, name) } ?: return@getOrPut false
     if (target.exists()) return@getOrPut true
     val data = b.files[kind]?.get(name) ?: return@getOrPut false
-    try { FileStore.write(target, data.inputStream()); true } catch (_: Exception) { failed += name.substringAfter('_', name); false }
+    try { FileStore.write(target, data.open()); fresh += target; true } catch (_: Exception) { failed += name.substringAfter('_', name); false }
   }
   val haveDecks = decks.map { it.id }.toSet()
   val haveFolders = folders.map { it.id }.toSet()
@@ -161,7 +156,7 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
   for (d in newDecks) for (c in d.cards) for (f in CardText.imageFiles(c.question + "\n" + c.answer)) put("images", f)
   val docs = b.documents.filter { it.id !in haveDocs && put("library", it.fileName) }
   val audio = b.tracks.filter { it.id !in haveTracks && put("audio", it.fileName) }
-  db.transaction {
+  try { db.transaction {
     val taken = db.query("SELECT uid FROM card") { it.string(0) }.toHashSet()
     for (d in newDecks) {
       insertDeck(Deck(d.id, d.name, DeckIcon.symbol(d.icon), d.createdAt, StudyDirection.of(d.direction), d.examDate, d.notes, d.folderID))
@@ -181,7 +176,7 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
     b.grove?.let { updateGrove(DeviceSync.restoredGrove(grove, it)) }
     val have = reflections().map { it.deckId to it.createdAt.epochSecond }.toSet()
     for (r in b.reflections) if (r.deckID to r.createdAt.epochSecond !in have) insertReflection(Reflection(r.deckID, r.deckName, r.note, r.cardsReviewed, r.accuracy, r.createdAt))
-  }
+  } } catch (e: Throwable) { fresh.forEach { it.delete() }; reload(); throw e }
   for ((k, v) in b.prefs) if (k in Prefs.backupKeys && prefs.chosen(k) == null) prefs.set(k, v)
   reload()
   onChange()
@@ -205,9 +200,9 @@ object LegacyBackup {
   private fun list(o: JsonObject?, key: String): List<JsonObject> = (o?.get(key) as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
   private fun ints(o: JsonObject?, key: String): List<Int> = (o?.get(key) as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }
   private fun int(v: Double?): Int = if (v == null || !v.isFinite() || v <= 0) 0 else min(v, Int.MAX_VALUE.toDouble()).toInt()
-  private fun bytes(o: JsonObject?): ByteArray? {
+  private fun bytes(o: JsonObject?): Blob? {
     val content = text(o, "content") ?: return null
-    return if (text(o, "encoding") == "base64") runCatching { Base64.getMimeDecoder().decode(content) }.getOrNull() else content.toByteArray()
+    return Blob.of(content, text(o, "encoding") == "base64")
   }
   private fun date(s: String?): Instant? = when {
     s.isNullOrEmpty() -> null
@@ -222,13 +217,13 @@ object LegacyBackup {
   }
   private val safeId = Regex("[A-Za-z0-9_-]+")
 
-  fun read(data: ByteArray, pageCount: (ByteArray) -> Int = { 0 }, now: Instant = nowMs()): BackupFile {
+  fun read(data: ByteArray, pageCount: (Blob) -> Int = { 0 }, now: Instant = nowMs()): BackupFile {
     val root = SprigJson.backup.parseToJsonElement(data.decodeToString()) as JsonObject
     val p = child(root, "data")
     if (text(root, "app") !in apps || p == null) throw IOException("Not a Sprig backup")
     val fallback = date(text(root, "exportedAt")) ?: now
     val fileMap = child(root, "files")
-    val images = HashMap<String, ByteArray>()
+    val images = HashMap<String, Blob>()
     for ((name, e) in child(fileMap, "images").orEmpty()) if (FileStore.isPlainName(name)) bytes(e as? JsonObject)?.let { images[name] = it }
     val folders = list(p, "folders").mapNotNull { f ->
       val id = text(f, "id")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
@@ -240,8 +235,8 @@ object LegacyBackup {
     val decks = ArrayList<BackupFile.DeckData>()
     val documents = ArrayList<BackupFile.DocumentData>()
     val tracks = ArrayList<BackupFile.TrackData>()
-    val library = HashMap<String, ByteArray>()
-    val audio = HashMap<String, ByteArray>()
+    val library = HashMap<String, Blob>()
+    val audio = HashMap<String, Blob>()
     for (d in list(p, "decks")) {
       val id = text(d, "id")?.takeIf { safeId.matches(it) } ?: continue
       val entry = child(child(fileMap, "decks"), id) ?: continue
@@ -258,7 +253,7 @@ object LegacyBackup {
         continue
       }
       // Parsed the way the original app built its card cache, so progress still points at the same cards
-      val pairs = CardImport.parse(CardImport.decode(content), legacy = true)
+      val pairs = CardImport.parse(CardImport.decode(content.bytes()), legacy = true)
       fun indices(key: String) = ints(d, key).filter { it in pairs.indices }.distinct()
       val learned = indices("learnedIndices")
       val srs = child(d, "srsData").orEmpty()

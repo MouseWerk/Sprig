@@ -134,7 +134,7 @@ class StoreTest {
     val (b, refs) = from.backupSnapshot()
     val out = ByteArrayOutputStream()
     Backup.write(b, refs, from.files, out)
-    return Backup.read(out.toByteArray().inputStream())
+    return Backup.read(out.toByteArray().inputStream(), File(from.files.root, "spill"))
   }
 
   @Test fun backupMergesIntoAnotherDevice() {
@@ -145,13 +145,13 @@ class StoreTest {
     s.save(s.addDocument("Doc", "x.pdf", 9, null).copy(page = 4, bookmarks = listOf(1, 3))); s.prefs.set(Prefs.DAILY_GOAL, 30)
     val b = roundTrip(s)
     val o = TestStore()
-    assertEquals(RestoreResult(1, 0, 1, 0), o.store.mergeBackup(b))
+    assertEquals(RestoreResult(1, 0, 1, emptyList()), o.store.mergeBackup(b))
     assertEquals(s.deck(d.id), o.store.deck(d.id)); assertEquals(s.cards(d.id).map { it.copy(srs = null) }, o.store.cards(d.id).map { it.copy(srs = null) })
     assertEquals(card(d, 0).srs!!.nextReview.epochSecond, o.store.cards(d.id)[0].srs!!.nextReview.epochSecond)
     assertEquals("bild", File(o.files.images, "p.png").readText()); assertEquals("pdf \"quoted\"", File(o.files.library, "x.pdf").readText())
     assertEquals(4, o.store.documents.single().page); assertEquals(listOf(1, 3), o.store.documents.single().bookmarks); assertEquals(30, o.store.prefs.dailyGoal); assertEquals(1, o.store.stats.totalCardsReviewed); assertEquals(1, o.store.reflections().size)
     // Again: nothing doubles
-    assertEquals(RestoreResult(0, 0, 0, 0), o.store.mergeBackup(b)); assertEquals(1, o.store.reflections().size); assertEquals(1, o.store.grove.dew)
+    assertEquals(RestoreResult(0, 0, 0, emptyList()), o.store.mergeBackup(b)); assertEquals(1, o.store.reflections().size); assertEquals(1, o.store.grove.dew)
   }
 
   @Test fun failedFilesAreCounted() {
@@ -169,10 +169,23 @@ class StoreTest {
     assertEquals(listOf("Spanish", "character.book.closed", "reversed", "2027-01-15", "ser vs estar", "f1"), listOf(d.name, d.icon, d.direction, d.examDate, d.notes, d.folderID))
     assertEquals(1_764_000_000, d.createdAt.epochSecond); assertEquals(listOf(0), d.learned); assertEquals(listOf(1), d.unsure); assertEquals(listOf("hola", "gato", "perro"), d.cards.map { it.question })
     assertEquals(1_796_376_600, d.cards[0].srs!!.nextReview.epochSecond); assertEquals(1.7, d.cards[1].srs!!.easeFactor, 0.0); assertNull(d.cards[2].srs)
-    assertEquals(2, b.documents.single().page); assertEquals("%PDF-1.4", b.files["library"]!!.values.single().decodeToString()); assertEquals(42.5, b.tracks.single().position, 0.0); assertEquals(setOf("1764_1.png"), b.files["images"]!!.keys)
+    assertEquals(2, b.documents.single().page); assertEquals("%PDF-1.4", b.files["library"]!!.values.single().bytes().decodeToString()); assertEquals(42.5, b.tracks.single().position, 0.0); assertEquals(setOf("1764_1.png"), b.files["images"]!!.keys)
     assertEquals(3600, b.stats!!.totalStudyTime); assertEquals("2026-11-30", b.stats!!.lastStudyDate); assertEquals(2, b.grove!!.seeds)
     assertEquals(mapOf(Prefs.LIBRARY_SORT to "nameAsc", Prefs.ONBOARDED to "true", Prefs.DAILY_GOAL to "30", Prefs.HAPTICS to "false", Prefs.CARD_TEXT_SIZE to "large", Prefs.REMINDER_HOUR to "5"), b.prefs)
-    assertEquals(RestoreResult(1, 1, 1, 0), s.mergeBackup(b))
-    assertThrows(Exception::class.java) { Backup.read("""{"app":"Other","data":{}}""".byteInputStream()) }
+    assertEquals(RestoreResult(1, 1, 1, emptyList()), s.mergeBackup(b))
+    assertThrows(Exception::class.java) { Backup.read("""{"app":"Other","data":{}}""".byteInputStream(), java.nio.file.Files.createTempDirectory("sprig").toFile()) }
+  }
+
+  @Test fun largeFilesOfABackupNeverMeetInMemory() {
+    val from = TestStore(); val big = ByteArray(3_000_000) { (it * 7).toByte() }
+    from.files.library.mkdirs(); File(from.files.library, "b.pdf").writeBytes(big); from.store.addDocument("B", "b.pdf", 1, null)
+    from.store.createDeck("Lang", cards = listOf(CardPair("n".repeat(5000), "\"files\": {\"a\": 1}")))
+    val temp = File(from.root, "spill"); val (b, refs) = from.store.backupSnapshot(); val out = java.io.ByteArrayOutputStream(); Backup.write(b, refs, from.files, out)
+    // Swift writes slashes with a backslash
+    val text = out.toString("UTF-8").replace("/", "\\/")
+    assertTrue(Spill.slim(text.byteInputStream(), File(from.root, "s2")).size < 40_000)
+    val to = TestStore(); val r = to.store.mergeBackup(Backup.read(text.byteInputStream(), temp))
+    assertEquals(emptyList<String>(), r.failed); assertArrayEquals(big, File(to.files.library, "b.pdf").readBytes()); assertEquals(5000, to.store.cards(to.store.decks.single().id).single().question.length)
+    val half = text.dropLast(text.length / 2); assertThrows(Exception::class.java) { Backup.read(half.byteInputStream(), File(from.root, "s3")) }
   }
 }

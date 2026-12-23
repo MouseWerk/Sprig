@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -20,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ fun LibraryScreen(folder: String?) {
   val nav = LocalNav.current
   val store = app.store
   var query by rememberSaveable { mutableStateOf("") }
+  val pick = remember { Picking() }
   var newFolder by remember { mutableStateOf(false) }
   val here = store.folders.firstOrNull { it.id == folder }
   if (folder != null && here == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
@@ -62,6 +66,7 @@ fun LibraryScreen(folder: String?) {
   val folders = if (folder == null && q.isEmpty()) sorted(store.folders(FolderKind.PDF), sort, { it.name }, { it.createdAt }) else emptyList()
   val reading = if (folder == null && q.isEmpty()) store.documents.filter { it.lastReadAt != null }.maxByOrNull { it.lastReadAt!! } else null
   Screen(here?.name ?: L("library"), back = if (folder == null) null else ({ nav.popBackStack() }), large = folder == null && !isWide(), actions = {
+    if (pick.on) TextButton({ pick.stop() }) { Text(L("swipeDone"), style = T.bodyBold, color = C.sprig) } else {
     SortButton(Prefs.LIBRARY_SORT)
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -69,10 +74,12 @@ fun LibraryScreen(folder: String?) {
       Menu(menu, { menu = false }) {
         MenuItem(L("addPdfDocument"), Icons.Rounded.NoteAdd) { menu = false; app.pickInto(folder) }
         if (folder == null) MenuItem(L("newFolder"), Icons.Rounded.CreateNewFolder) { menu = false; newFolder = true }
+        if (docs.isNotEmpty()) MenuItem(L("select"), Icons.Rounded.Checklist) { menu = false; pick.start() }
         MenuItem(L("uploadTitle"), Icons.Rounded.Wifi) { menu = false; nav.go("upload") }
       }
     }
-  }) { p ->
+    }
+  }, bottom = { PickingBar(pick, FolderKind.PDF, { ids, to -> ids.forEach { store.document(it)?.let { d -> store.save(d.copy(folderId = to)) } } }, { ids -> ids.forEach { store.document(it)?.let(store::delete) } }) }) { p ->
     LazyColumn(Modifier.fillMaxSize().consumeWindowInsets(p).imePadding(), contentPadding = PaddingValues(Dim.gutter, p.calculateTopPadding() + 4.dp, Dim.gutter, p.calculateBottomPadding() + 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
       val wide = Modifier.widthIn(max = Dim.readable)
       if (store.documents.isNotEmpty()) item("search") { SearchField(query, { query = it }, L("librarySearchPrompt"), wide) }
@@ -92,7 +99,7 @@ fun LibraryScreen(folder: String?) {
       if (folders.isNotEmpty()) item("folders") {
         Group(wide, L("folders")) { folders.forEachIndexed { i, f -> if (i > 0) Line(76.dp); val n = store.documents.count { it.folderId == f.id }; FolderRow(f, plural(n, "filesCountOne", "filesCountMany")) { nav.go("library/${f.id}") } } }
       }
-      if (docs.isNotEmpty()) item("docs") { Group(wide) { docs.forEachIndexed { i, d -> if (i > 0) Line(76.dp); key(d.id) { DocumentRow(d) } } } }
+      if (docs.isNotEmpty()) item("docs") { Group(wide) { docs.forEachIndexed { i, d -> if (i > 0) Line(76.dp); key(d.id) { DocumentRow(d, pick) } } } }
       if (docs.isEmpty() && folders.isEmpty()) item("empty") {
         if (q.isNotEmpty()) Empty(Icons.Rounded.SearchOff, L("decksNoResultsTitle"), L("decksNoResultsText", "query" to q), wide)
         else SCard(wide) { Empty(Icons.Rounded.PictureAsPdf, L("libraryEmptyTitle"), L("libraryEmptyText")) { PrimaryButton(L("addPdfDocument"), Modifier.padding(top = 8.dp), Icons.Rounded.Add) { app.pickInto(folder) } } }
@@ -103,20 +110,22 @@ fun LibraryScreen(folder: String?) {
 }
 
 @Composable
-private fun DocumentRow(d: Document) {
+private fun DocumentRow(d: Document, pick: Picking) {
   val app = LocalApp.current
   val nav = LocalNav.current
   val c = LocalContext.current
   var rename by remember { mutableStateOf(false) }
   var move by remember { mutableStateOf(false) }
   var delete by remember { mutableStateOf(false) }
-  ListRowFrame(Modifier, { nav.go("reader/${d.id}") }) {
+  val on = d.id in pick.ids
+  ListRowFrame(Modifier.semantics { if (pick.on) selected = on }, { if (pick.on) pick.toggle(d.id) else nav.go("reader/${d.id}") }) {
+    if (pick.on) PickMark(on)
     Cover(d, 44.dp)
     Column(Modifier.weight(1f)) {
       Text(d.name, style = T.bodyBold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Text(if (d.lastReadAt == null && d.totalPages > 0) plural(d.totalPages, "pagesCountOne", "pagesCountMany") else place(d), style = T.sub, color = C.subtle)
     }
-    RowMenu { close ->
+    if (!pick.on) RowMenu { close ->
       MenuItem(L("libraryRename"), Icons.Rounded.Edit) { close(); rename = true }
       MenuItem(L("moveToFolder"), Icons.AutoMirrored.Rounded.DriveFileMove) { close(); move = true }
       MenuItem(L("libraryShare"), Icons.Rounded.Share) { close(); app.sharePdf(c, d) }
