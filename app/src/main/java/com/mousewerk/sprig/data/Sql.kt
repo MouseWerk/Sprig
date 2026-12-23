@@ -9,6 +9,10 @@ interface Sql : AutoCloseable {
   fun exec(sql: String, vararg args: Any?)
   fun <T> query(sql: String, vararg args: Any?, map: (Row) -> T): List<T>
   fun <T> transaction(body: () -> T): T
+  /** Failures inside are thrown, not kept for later (see [SavingSql]). */
+  fun <T> strictly(body: () -> T): T = body()
+  fun saveAgain() {}
+  fun forgetWaiting() {}
   override fun close()
 
   interface Row {

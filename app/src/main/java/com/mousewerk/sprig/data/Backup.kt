@@ -169,7 +169,7 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
   val audio = b.tracks.filter { it.id !in haveTracks && put("audio", it.fileName).also { ok -> if (!ok) lacks("audio", it.fileName, it.name) } }
   val held = documents.associate { it.id to it.fileName } + docs.associate { it.id to it.fileName }
   for (d in b.documents) if (held[d.id] == d.fileName && b.files[INK]?.containsKey(d.fileName + ".ink") == true) put(INK, d.fileName + ".ink")
-  try { db.transaction {
+  try { db.strictly { db.transaction {
     val taken = db.query("SELECT uid FROM card") { it.string(0) }.toHashSet()
     for (d in newDecks) {
       insertDeck(Deck(d.id, d.name, DeckIcon.symbol(d.icon), d.createdAt, StudyDirection.of(d.direction), d.examDate, d.notes, d.folderID))
@@ -189,7 +189,7 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
     b.grove?.let { updateGrove(DeviceSync.restoredGrove(grove, it)) }
     val have = reflections().map { it.deckId to it.createdAt.epochSecond }.toSet()
     for (r in b.reflections) if (r.deckID to r.createdAt.epochSecond !in have) insertReflection(Reflection(r.deckID, r.deckName, r.note, r.cardsReviewed, r.accuracy, r.createdAt))
-  } } catch (e: Throwable) { fresh.forEach { it.delete() }; reload(); throw e }
+  } } } catch (e: Throwable) { fresh.forEach { it.delete() }; reload(); throw e }
   for ((k, v) in b.prefs) if (k in Prefs.backupKeys && prefs.chosen(k) == null) prefs.set(k, v)
   reload()
   onChange()

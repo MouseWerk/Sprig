@@ -65,8 +65,12 @@ val Context.sprig: AppModel get() = (applicationContext as SprigApp).model
 class AppModel(val context: Context) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   val files = FileStore(context.filesDir).apply { covers = File(context.cacheDir, "covers") }
-  val prefs = Prefs(PrefsFile(context))
-  val store = Store(AndroidSql.open(File(context.filesDir, "sprig.db")), files, prefs)
+  private val settings = PrefsFile(context) { good -> scope.launch { if (good) saved("settings") else saveFailed("settings") } }
+  val prefs = Prefs(settings)
+  val store: Store = Store(SavingSql(AndroidSql.open(File(context.filesDir, "sprig.db")), AndroidSql::isStorage) { good ->
+    // A moment later, when the change on its way is through
+    scope.launch(Dispatchers.Main) { if (good) { saved("database"); store.reload() } else saveFailed("database") }
+  }, files, prefs)
   val haptics = Haptics(context, prefs)
   val voice by lazy { Voice(context) }
   val playback by lazy { Playback(context) }
@@ -96,6 +100,9 @@ class AppModel(val context: Context) {
   var newDeck by mutableStateOf(false)
   /** A message that needs an OK. */
   var notice by mutableStateOf<String?>(null)
+  private val saving = SaveWarning()
+  /** The message that changes can't be saved is on screen. */
+  var notSaved by mutableStateOf(false)
   /** What a long import is doing right now. */
   var busy by mutableStateOf<String?>(null)
   val snackbar = SnackbarHostState()
@@ -120,12 +127,23 @@ class AppModel(val context: Context) {
     refreshOutside()
   }
 
+  fun saveFailed(place: String) { if (saving.failed(place)) notSaved = true }
+  fun saved(place: String) = saving.saved(place)
+
+  /** Space may have been freed while Sprig was away: writes what is still waiting. */
+  fun saveAgain() {
+    if (!saving.active) return
+    store.db.saveAgain()
+    settings.check()
+    Ink.saveAgain(this)
+  }
+
   /** Every deck, file and number goes. What past syncs left behind belongs to the old data and is forgotten with it. */
   fun deleteEverything() {
     player.stop(); mixer.stopAll(); listener.stop()
     focus.reset()
     sync.stop(); upload.stop()
-    store.deleteEverything()
+    try { store.deleteEverything() } catch (_: Exception) { notSaved = true; store.reload(); return }
     sync.forget()
     // Covers of the PDFs, received and shared files
     context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
@@ -182,10 +200,17 @@ class AppModel(val context: Context) {
     }
   }
 
+  /** Files another app hands over: only its content, never a path into Sprig's own folder. */
+  fun receiveForeign(uris: List<Uri>): Boolean {
+    val good = uris.filter { it.scheme == "content" && it.authority?.startsWith(context.packageName) != true }.distinct()
+    receive(good)
+    return good.isNotEmpty()
+  }
+
   /** Shared text becomes a deck of cards like a text file. */
   fun receiveText(text: String) {
     val file = File(context.cacheDir, "incoming/${java.util.UUID.randomUUID()}/text.txt")
-    FileStore.write(file, text.byteInputStream())
+    try { FileStore.write(file, text.byteInputStream()) } catch (_: Exception) { notice = L("deckDetailsImportFailed"); return }
     incoming += Incoming(file, "text.txt")
   }
 
@@ -198,9 +223,14 @@ class AppModel(val context: Context) {
 }
 
 /** Settings in Android's own small key-value file. */
-private class PrefsFile(context: Context) : Prefs.Backend {
+private class PrefsFile(context: Context, private val report: (Boolean) -> Unit) : Prefs.Backend {
+  private val checker = java.util.concurrent.Executors.newSingleThreadExecutor()
+  @Volatile private var good = true
   private val file = context.getSharedPreferences("sprig", Context.MODE_PRIVATE)
   override fun load() = file.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
-  override fun save(key: String, value: String?) = file.edit().run { if (value == null) remove(key) else putString(key, value) }.apply()
-  override fun clear() = file.edit().clear().apply()
+  override fun save(key: String, value: String?) = file.edit().run { if (value == null) remove(key) else putString(key, value) }.apply().also { check() }
+  override fun clear() = file.edit().clear().apply().also { check() }
+
+  /** Android says nothing when settings can't be written; an empty commit does, and writes them if they still wait. */
+  fun check() = checker.execute { val now = file.edit().commit(); if (now != good) { good = now; report(now) } }
 }

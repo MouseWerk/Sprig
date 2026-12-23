@@ -3,8 +3,12 @@ package com.mousewerk.sprig.data
 import android.database.Cursor
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteCursor
+import android.database.sqlite.SQLiteCantOpenDatabaseException
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
 import android.database.sqlite.SQLiteProgram
+import android.database.sqlite.SQLiteReadOnlyDatabaseException
 import java.io.File
 
 /** Android's SQLite behind the [Sql] calls. */
@@ -54,6 +58,9 @@ class AndroidSql private constructor(private val db: SQLiteDatabase) : Sql {
       }
       return AndroidSql(SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING, aside))
     }
+
+    /** No space left, or the storage itself fails: nothing the app did wrong. */
+    fun isStorage(e: Throwable) = e is SQLiteFullException || e is SQLiteDiskIOException || e is SQLiteCantOpenDatabaseException || e is SQLiteReadOnlyDatabaseException
 
     /** Someone else's database (an Anki collection), only to read. */
     val reader = SqlOpener { file -> AndroidSql(SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS) { }) }

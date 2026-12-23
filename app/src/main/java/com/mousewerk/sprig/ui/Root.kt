@@ -1,5 +1,6 @@
 package com.mousewerk.sprig.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -7,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,6 +20,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +67,14 @@ val LocalNav = staticCompositionLocalOf<NavHostController> { error("No navigatio
 
 @Composable
 fun Root(app: AppModel) {
+  Main(app)
+  // Last, so its window lies above any screen, sheet or dialog
+  if (app.notSaved) AlertDialog({ app.notSaved = false }, { TextButton({ app.notSaved = false }) { Text("OK") } }, title = { Text(L("saveFailedTitle"), style = T.title3) },
+    text = { Text(L("saveFailedMessage"), style = T.body) }, containerColor = C.raised, titleContentColor = C.text, textContentColor = C.text)
+}
+
+@Composable
+private fun Main(app: AppModel) {
   if (!app.prefs.bool(Prefs.ONBOARDED)) { Onboarding(); return }
   if (News.due(true, app.prefs.int(Prefs.NEWS_SEEN))) { WhatsNew { app.prefs.set(Prefs.NEWS_SEEN, News.EDITION) }; return }
   val nav = rememberNavController()
@@ -94,6 +108,9 @@ fun Root(app: AppModel) {
     }
   }
   CompositionLocalProvider(LocalNav provides nav) {
+    val activity = LocalActivity.current
+    val drop = remember(activity) { DropTarget(app, activity) }
+    Box(Modifier.dragAndDropTarget({ true }, drop)) {
     Row(Modifier.fillMaxSize().background(C.screen)) {
       if (showTabs && isWide()) NavigationRail(containerColor = C.screen) {
         Spacer(Modifier.weight(1f))
@@ -116,10 +133,36 @@ fun Root(app: AppModel) {
         }
       }
     }
+      if (drop.over) DropHint()
+    }
     IncomingSheets()
     FilePicker()
     app.notice?.let { n -> AlertDialog({ app.notice = null }, { TextButton({ app.notice = null }) { Text("OK") } }, text = { Text(n, style = T.body, color = C.text) }, containerColor = C.raised) }
     app.busy?.let { b -> AlertDialog({}, {}, containerColor = C.raised, text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) { CircularProgressIndicator(Modifier.size(28.dp)); Text(b, style = T.body, color = C.text) } }) }
+  }
+}
+
+/** Files dragged in from another app, side by side on a tablet for instance, are imported like picked ones. */
+private class DropTarget(private val app: AppModel, private val activity: android.app.Activity?) : DragAndDropTarget {
+  var over by mutableStateOf(false)
+  override fun onEntered(event: DragAndDropEvent) { over = true }
+  override fun onExited(event: DragAndDropEvent) { over = false }
+  override fun onEnded(event: DragAndDropEvent) { over = false }
+  override fun onDrop(event: DragAndDropEvent): Boolean {
+    over = false
+    val e = event.toAndroidDragEvent()
+    val clip = e.clipData ?: return false
+    val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    // The right to read the files; it lasts as long as the activity
+    if (uris.isNotEmpty()) activity?.requestDragAndDropPermissions(e)
+    return app.receiveForeign(uris)
+  }
+}
+
+@Composable
+private fun DropHint() = Box(Modifier.fillMaxSize().padding(8.dp).border(3.dp, C.sprig, RoundedCornerShape(28.dp)).background(C.screen.copy(alpha = 0.7f), RoundedCornerShape(28.dp)), Alignment.Center) {
+  Row(Modifier.background(C.raised, RoundedCornerShape(24.dp)).padding(24.dp, 18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Icon(Icons.Rounded.FileOpen, null, tint = C.sprig); Text(L("dropToImport"), style = T.head, color = C.text)
   }
 }
 

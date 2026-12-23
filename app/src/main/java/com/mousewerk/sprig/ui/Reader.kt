@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -97,7 +98,7 @@ private const val READER_DECK = "pref.readerCardDeck"
 /** Marker and pen colours, the same names as on iOS. */
 val inkColors = listOf("green" to Color(0xFF3FA37C), "blue" to Color(0xFF3B82D6), "pink" to Color(0xFFE0608A), "purple" to Color(0xFF8E62D0), "yellow" to Color(0xFFF2C200))
 private val black = Color(0xFF14201B)
-private fun inkColor(name: String) = inkColors.firstOrNull { it.first == name }?.second ?: black
+fun inkColor(name: String) = inkColors.firstOrNull { it.first == name }?.second ?: black
 private fun colorKey(name: String) = "readerColor" + name.replaceFirstChar { it.uppercase() }
 
 enum class Tool { PEN, MARKER, ERASER }
@@ -227,10 +228,11 @@ fun ReaderScreen(id: String) {
   when (val s = opened) {
     is ReaderState -> Reader(s)
     is PdfDoc.Problem -> Screen(d.name, back = { nav.popBackStack() }) { p ->
-      Box(Modifier.fillMaxSize().padding(p), Alignment.Center) {
+      // The keyboard takes its share, the rest scrolls: field and button stay in reach
+      Box(Modifier.fillMaxSize().padding(p).consumeWindowInsets(p).imePadding(), Alignment.Center) {
         when (s) {
           PdfDoc.Problem.MISSING -> Empty(Icons.Rounded.SearchOff, L("readerMissingTitle"), L("readerMissingMessage"))
-          PdfDoc.Problem.LOCKED -> if (!PdfDoc.takesPassword) Empty(Icons.Rounded.Lock, L("readerLockedTitle"), L("readerLockedAndroid")) else Column(Modifier.widthIn(max = 460.dp).padding(horizontal = Dim.gutter), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+          PdfDoc.Problem.LOCKED -> if (!PdfDoc.takesPassword) Empty(Icons.Rounded.Lock, L("readerLockedTitle"), L("readerLockedAndroid")) else Column(Modifier.widthIn(max = 460.dp).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = Dim.gutter).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             var typed by remember { mutableStateOf("") }
             Empty(Icons.Rounded.Lock, L("readerLockedTitle"), L(if (password == null) "readerLockedMessage" else "readerWrongPassword"))
             val go = { if (typed.isNotEmpty()) password = typed }
@@ -290,6 +292,7 @@ private fun Reader(s: ReaderState) {
               }
               MenuItem(L("readerCardFromArea"), Icons.Rounded.Crop) { menu = false; s.tool = null; s.picked = null; s.area = true }
               MenuItem(L("readerShare"), Icons.Rounded.Share) { menu = false; s.document?.let { app.sharePdf(c, it) } }
+              if (s.ink.pages.isNotEmpty()) MenuItem(L("readerShareMarked"), Icons.Rounded.BorderColor) { menu = false; s.document?.let { app.sharePdf(c, it, true) } }
               HorizontalDivider(color = C.line)
               for ((v, key) in listOf("continuous" to "readerContinuous", "paged" to "readerPageByPage")) MenuItem(L(key), if (paged == (v == "paged")) Icons.Rounded.Check else null) { menu = false; s.goTo = s.page; s.zoom = 1f; s.x = 0f; app.prefs.set(READER_SCROLL, v) }
               HorizontalDivider(color = C.line)

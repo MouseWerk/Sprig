@@ -161,6 +161,8 @@ class Ink(private val app: AppModel, name: String) {
   val canRedo get() = redo.isNotEmpty()
 
   fun load() {
+    // Marks storage had no space for are newer than the file
+    waiting[file.path]?.let { pages = it; return }
     if (!file.isFile) return
     pages = runCatching { SprigJson.standard.decodeFromString(InkData.serializer(), file.readText()).pages }
       .getOrElse { file.copyTo(File(file.path + ".damaged"), true); emptyMap() }
@@ -185,16 +187,40 @@ class Ink(private val app: AppModel, name: String) {
 
   private fun put(page: Int, strokes: List<Stroke>) {
     pages = if (strokes.isEmpty()) pages - page else pages + (page to strokes)
-    val now = pages
-    val mine = numbers.merge(file.path, 1, Int::plus)!!
-    app.scope.launch(Dispatchers.IO) {
-      locks.getOrPut(file.path) { Mutex() }.withLock {
-        if (numbers[file.path] != mine) return@withLock // A newer state is already waiting
-        try { if (now.isEmpty()) file.delete() else FileStore.write(file, SprigJson.standard.encodeToString(InkData.serializer(), InkData(1, now)).byteInputStream()) }
-        catch (_: Exception) { withContext(Dispatchers.Main) { app.notice = com.mousewerk.sprig.domain.L("readerSaveFailed") } }
-      }
-    }
+    save(app, file, pages)
   }
 
-  private companion object { val locks = ConcurrentHashMap<String, Mutex>(); val numbers = ConcurrentHashMap<String, Int>() }
+  companion object {
+    private const val PLACE = "marks"
+    private val locks = ConcurrentHashMap<String, Mutex>()
+    private val numbers = ConcurrentHashMap<String, Int>()
+    /** Marks that couldn't be written yet, by file. */
+    private val waiting = ConcurrentHashMap<String, Map<Int, List<Stroke>>>()
+
+    private fun save(app: AppModel, file: File, now: Map<Int, List<Stroke>>) {
+      val mine = numbers.merge(file.path, 1, Int::plus)!!
+      app.scope.launch(Dispatchers.IO) {
+        val good = locks.getOrPut(file.path) { Mutex() }.withLock {
+          if (numbers[file.path] != mine) return@launch // A newer state is already waiting
+          try {
+            if (now.isEmpty()) file.delete() else FileStore.write(file, SprigJson.standard.encodeToString(InkData.serializer(), InkData(1, now)).byteInputStream())
+            waiting.remove(file.path); true
+          } catch (_: Exception) { waiting[file.path] = now; false }
+        }
+        withContext(Dispatchers.Main) { if (!good) app.saveFailed(PLACE) else if (waiting.isEmpty()) app.saved(PLACE) }
+      }
+    }
+
+    /** Tries again to write what is still waiting; marks on a PDF that is gone go too. */
+    fun saveAgain(app: AppModel) {
+      for ((path, pages) in waiting) if (File(path.removeSuffix(".ink")).isFile) save(app, File(path), pages) else waiting.remove(path)
+      if (waiting.isEmpty()) app.saved(PLACE)
+    }
+
+    /** The marks on a PDF, as they are now. Not for the main thread. */
+    fun marks(pdf: File): Map<Int, List<Stroke>> {
+      val file = File(pdf.path + ".ink")
+      return waiting[file.path] ?: if (!file.isFile) emptyMap() else runCatching { SprigJson.standard.decodeFromString(InkData.serializer(), file.readText()).pages }.getOrDefault(emptyMap())
+    }
+  }
 }

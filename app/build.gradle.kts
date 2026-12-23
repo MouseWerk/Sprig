@@ -14,8 +14,8 @@ android {
     applicationId = "com.mousewerk.sprig"
     minSdk = 26
     targetSdk = 36
-    versionCode = 38
-    versionName = "3.1.0"
+    versionCode = 39
+    versionName = "3.1.1"
   }
 
   // The release key comes from keystore.properties (never in git). Without it
@@ -51,18 +51,21 @@ android {
   lint { checkReleaseBuilds = false }
 }
 
-// The finished app under its public name: app/build/release/Sprig-v3.1.0.apk
-val namedApk = tasks.register<Copy>("namedApk") {
+// The finished app under its public name: app/build/release/Sprig-v<version>.apk
+val apkName = "Sprig-v${android.defaultConfig.versionName}.apk"
+val namedApk = tasks.register<Sync>("namedApk") {
+  val name = apkName
   from(layout.buildDirectory.dir("outputs/apk/release")) { include("*.apk") }
   into(layout.buildDirectory.dir("release"))
-  rename { "Sprig-v3.1.0.apk" }
+  rename { name }
 }
 val debugSigned = !rootProject.file("keystore.properties").exists()
 tasks.matching { it.name == "assembleRelease" }.configureEach {
   finalizedBy(namedApk)
   val warn = debugSigned
+  val name = apkName
   doLast {
-    if (warn) logger.warn("\nWARNING: Sprig-v3.1.0.apk is signed with this computer's DEBUG key (there is no keystore.properties).\n" +
+    if (warn) logger.warn("\nWARNING: $name is signed with this computer's DEBUG key (there is no keystore.properties).\n" +
       "It can't be installed over Sprig 2.x, and a later version signed with the real key can't be installed over it.\n")
   }
 }

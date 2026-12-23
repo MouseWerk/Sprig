@@ -94,7 +94,7 @@ private fun AppModel.readCards(file: File, name: String, progress: (Int, Int) ->
 fun AppModel.importFile(file: File, name: String, chosen: String? = null, folder: String? = null, progress: (Int, Int) -> Unit = { _, _ -> }): Imported {
   val title = chosen?.trim()?.ifEmpty { null } ?: name.substringBeforeLast('.').trim()
   val kind = fileKind(name, file)
-  return try {
+  return try { store.db.strictly {
     when (kind) {
       FileKind.DECK, FileKind.ANKI -> {
         val c = readCards(file, name, progress)
@@ -111,7 +111,7 @@ fun AppModel.importFile(file: File, name: String, chosen: String? = null, folder
         Imported.Sound(store.addTrack(title.ifEmpty { L("incomingDefaultAudioName", "date" to today()) }, saved, audioSeconds(File(files.audio, saved)), folder))
       }
       FileKind.UNKNOWN -> Imported.Failed(L("incomingUnsupported"))
-    }
+    } }
   // Also when memory runs out: a file must never close the app
   } catch (e: Throwable) { Imported.Failed(if (kind == FileKind.PDF) L("exploreSaveDocFailed") else message(e, kind == FileKind.ANKI)) }
 }
@@ -134,7 +134,7 @@ fun AppModel.appendTo(deck: Deck, uris: List<Uri>) {
           FileStore.write(file, context.contentResolver.openInputStream(uri)!!)
           if (fileKind(name, file).let { it != FileKind.DECK && it != FileKind.ANKI }) throw ImportException(ImportException.Reason.EMPTY)
           val cards = readCards(file, name).cards
-          store.append(cards, deck.id)
+          store.db.strictly { store.append(cards, deck.id) }
           added += cards.size
         } catch (e: Throwable) { failed = message(e, fileKind(name) == FileKind.ANKI) }
       }
@@ -199,7 +199,7 @@ suspend fun AppModel.photosToPdf(uris: List<Uri>, folder: String?): Imported = w
       w.finish()
     }
     val saved = files.add(pdf.inputStream(), "$name.pdf", files.library, "photos.pdf")
-    withContext(Dispatchers.Main) { Imported.Pdf(store.addDocument(name, saved, uris.size, folder)) }
+    withContext(Dispatchers.Main) { store.db.strictly { Imported.Pdf(store.addDocument(name, saved, uris.size, folder)) } }
   } catch (_: Exception) { Imported.Failed(L("photosPdfFailed")) } catch (_: OutOfMemoryError) { Imported.Failed(L("photosPdfFailed")) } finally { work.deleteRecursively() }
 }
 
@@ -260,6 +260,7 @@ suspend fun AppModel.restoreBackup(uri: Uri): String = withContext(Dispatchers.I
 
 /** Writes everything into one file; returns it and the names left out. */
 suspend fun AppModel.writeBackup(): Pair<File, List<String>> = withContext(Dispatchers.IO) {
+  store.db.saveAgain()
   val dir = File(context.cacheDir, "share").apply { mkdirs() }
   dir.listFiles()?.filter { it.name.startsWith("Sprig-Backup") }?.forEach { it.delete() }
   val file = File(dir, "Sprig-Backup-${java.time.LocalDate.now()}.json")

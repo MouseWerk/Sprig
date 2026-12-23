@@ -309,11 +309,17 @@ fun Confetti(show: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Screen(title: String, back: (() -> Unit)? = null, large: Boolean = false, close: Boolean = false, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable () -> Unit = {}, fab: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
-  val behavior = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+  val behavior = TopAppBarDefaults.pinnedScrollBehavior()
   val colors = TopAppBarDefaults.topAppBarColors(containerColor = C.screen, scrolledContainerColor = C.screen, titleContentColor = C.text, actionIconContentColor = C.sprig, navigationIconContentColor = C.text)
   val nav: @Composable () -> Unit = { if (back != null) IconBtn(if (close) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, L(if (close) "close" else "back"), onClick = back) }
   Scaffold(Modifier.nestedScroll(behavior.nestedScrollConnection), containerColor = C.screen, contentColor = C.text, floatingActionButton = fab, bottomBar = bottom, topBar = {
-    if (large) LargeTopAppBar({ Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) }, navigationIcon = nav, actions = actions, colors = colors, scrollBehavior = behavior)
+    // A tab's own title: one bold line next to the buttons, or two when text is very large
+    if (large) {
+      val lines = if (hugeText()) 2 else 1
+      val style = if (lines == 1) T.title else T.title2
+      val height = with(LocalDensity.current) { style.lineHeight.toDp() } * lines + 20.dp
+      TopAppBar({ Text(title, Modifier.padding(start = 4.dp), style = style, maxLines = lines, overflow = TextOverflow.Ellipsis) }, actions = actions, expandedHeight = maxOf(68.dp, height), colors = colors, scrollBehavior = behavior)
+    }
     else TopAppBar({
       Column {
         Text(title, style = T.title3, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -314,5 +314,21 @@
   "deckIconHeart": {
     "en": "Heart",
     "de": "Herz"
+  },
+  "decksImportFile": {
+    "en": "Import File",
+    "de": "Datei importieren"
+  },
+  "dropToImport": {
+    "en": "Drop to import",
+    "de": "Zum Importieren loslassen"
+  },
+  "readerShareMarked": {
+    "en": "Share with Marks",
+    "de": "Mit Markierungen teilen"
+  },
+  "readerShareMarkedFailed": {
+    "en": "Your marks can’t be added to a copy of this PDF, for example because it is protected or damaged. You can still share the PDF itself.",
+    "de": "Deine Markierungen lassen sich nicht in eine Kopie dieses PDFs schreiben, zum Beispiel weil es geschützt oder beschädigt ist. Das PDF selbst kannst du trotzdem teilen."
   }
 }

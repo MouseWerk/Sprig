@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     // A new day may have begun while Sprig was away
+    sprig.saveAgain()
     sprig.store.dayMayHaveChanged()
     sprig.refreshOutside()
   }
@@ -64,7 +65,6 @@ class MainActivity : ComponentActivity() {
         if (files.isEmpty()) intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sprig.receiveText(it) }
       }
     }
-    // Only other apps' content, never a path into Sprig's own folder
-    sprig.receive(files.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }.distinct())
+    sprig.receiveForeign(files)
   }
 }

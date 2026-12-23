@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
@@ -28,10 +29,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.Covers
 import com.mousewerk.sprig.app.Imported
+import com.mousewerk.sprig.app.Ink
+import com.mousewerk.sprig.app.PdfDoc
 import com.mousewerk.sprig.app.photosToPdf
 import com.mousewerk.sprig.app.pickInto
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.L
+import com.mousewerk.sprig.domain.PdfMark
+import com.mousewerk.sprig.domain.PdfMarks
 import com.mousewerk.sprig.domain.plural
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -140,6 +145,7 @@ private fun DocumentRow(d: Document, pick: Picking) {
       MenuItem(L("libraryRename"), Icons.Rounded.Edit) { close(); rename = true }
       MenuItem(L("moveToFolder"), Icons.AutoMirrored.Rounded.DriveFileMove) { close(); move = true }
       MenuItem(L("libraryShare"), Icons.Rounded.Share) { close(); app.sharePdf(c, d) }
+      if (remember { File(app.files.library, d.fileName + ".ink").isFile }) MenuItem(L("readerShareMarked"), Icons.Rounded.BorderColor) { close(); app.sharePdf(c, d, true) }
       MenuItem(L("delete"), Icons.Rounded.Delete, danger = true) { close(); delete = true }
     }
   }
@@ -148,13 +154,25 @@ private fun DocumentRow(d: Document, pick: Picking) {
   if (delete) Ask(L("exploreDeleteDocument"), L("exploreDeleteDocumentMessage", "name" to d.name), L("delete"), true, { delete = false }) { app.store.delete(d); app.toast(L("exploreItemDeleted", "name" to d.name)) }
 }
 
-/** Shares a copy under the document's own name. */
-fun com.mousewerk.sprig.app.AppModel.sharePdf(c: android.content.Context, d: Document) {
+/** Shares a copy under the document's own name, with the marks written into it when wanted. */
+fun com.mousewerk.sprig.app.AppModel.sharePdf(c: android.content.Context, d: Document, marked: Boolean = false) {
   scope.launch {
+    if (marked) busy = L("settingsWorking")
     val copy = withContext(Dispatchers.IO) { runCatching {
       val dir = File(context.cacheDir, "share/pdf").apply { deleteRecursively(); mkdirs() }
-      File(files.library, d.fileName).copyTo(File(dir, FileStore.safeName(d.name.removeSuffix(".pdf"), "document") + ".pdf"), true)
+      val from = File(files.library, d.fileName)
+      val to = File(dir, FileStore.safeName(d.name.removeSuffix(".pdf"), "document") + ".pdf")
+      if (!marked) from.copyTo(to, true)
+      else {
+        val marks = Ink.marks(from).mapValues { (_, list) -> list.map { PdfMark(it.kind, inkColor(it.color).toArgb() and 0xFFFFFF, it.width, it.points, it.note) } }
+        check(PdfMarks.write(from, marks, to))
+        // Never hand over a copy that doesn't open
+        val pages = PdfDoc.open(from).let { p -> p.pages.also { p.close() } }
+        check(PdfDoc.open(to).let { p -> p.pages.also { p.close() } } == pages)
+        to
+      }
     }.getOrNull() }
-    if (copy == null) notice = L("pdfShareFailed") else c.shareFile(copy, "application/pdf")
+    if (marked) busy = null
+    if (copy == null) notice = L(if (marked) "readerShareMarkedFailed" else "pdfShareFailed") else c.shareFile(copy, "application/pdf")
   }
 }

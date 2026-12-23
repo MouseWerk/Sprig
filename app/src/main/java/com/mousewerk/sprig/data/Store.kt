@@ -658,8 +658,12 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   // Everything
 
   fun deleteEverything() {
-    db.transaction { for (t in listOf("card", "deck", "folder", "document", "track", "confusion", "reflection", "record")) db.exec("DELETE FROM $t") }
-    for (f in listOf(files.library, files.audio, files.images)) f.deleteRecursively()
+    fun empty() = db.strictly { db.transaction { for (t in listOf("card", "deck", "folder", "document", "track", "confusion", "reflection", "record")) db.exec("DELETE FROM $t") } }
+    fun clear() { for (f in listOf(files.library, files.audio, files.images)) f.deleteRecursively() }
+    db.forgetWaiting()
+    // Even deleting needs a little space; without any, the files make room first
+    try { empty() } catch (_: Exception) { clear(); empty() }
+    clear()
     prefs.clear()
     reload()
     onChange()

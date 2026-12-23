@@ -32,7 +32,7 @@ class PdfTest {
     assertEquals("a file that needs a password", emptyList<OutlineEntry>(), PdfOutline.read(file(plain(body, "/Encrypt<</V 1>>"))))
   }
 
-  @Test fun theContentsOfAPackedFile() {
+  private fun packed(body: List<String>): ByteArray {
     val out = ByteArrayOutputStream(); out.write("%PDF-1.5\n".toByteArray())
     fun deflate(b: ByteArray) = ByteArrayOutputStream().also { o -> DeflaterOutputStream(o).use { it.write(b) } }.toByteArray()
     fun stream(n: Int, dict: String, data: ByteArray): Int { val at = out.size(); out.write("$n 0 obj\n<<$dict/Filter/FlateDecode/Length ${data.size}>>\nstream\n".toByteArray()); out.write(data); out.write("\nendstream\nendobj\n".toByteArray()); return at }
@@ -45,7 +45,62 @@ class PdfTest {
     val raw = rows.map { (a, b, c) -> byteArrayOf(a.toByte(), (b shr 8).toByte(), b.toByte(), c.toByte()) }
     val data = raw.flatMapIndexed { i, r -> listOf<Byte>(2) + r.mapIndexed { k, x -> (x - (if (i == 0) 0 else raw[i - 1][k])).toByte() } }.toByteArray()
     stream(12, "/Type/XRef/Size 13/W[1 2 1]/Root 1 0 R/DecodeParms<</Predictor 12/Columns 4>>", deflate(data)); out.write("startxref\n$at\n%%EOF".toByteArray())
-    assertEquals(listOf("Teil (1) \u00E4", "Unter", "\u00DCbe"), PdfOutline.read(file(out.toByteArray())).map { it.title })
+    return out.toByteArray()
+  }
+
+  @Test fun theContentsOfAPackedFile() = assertEquals(listOf("Teil (1) \u00E4", "Unter", "\u00DCbe"), PdfOutline.read(file(packed(body))).map { it.title })
+
+  private val pen = PdfMark("pen", 0x14201B, 0.01f, listOf(0.1f, 0.1f, 0.2f, 0.3f, 0.4f, 0.2f))
+  private val text = PdfMark("rects", 0x3FA37C, 0f, listOf(0.1f, 0.5f, 0.6f, 0.55f), "Größe (α)")
+
+  /** The annotations of a page of a marked copy, read back. */
+  private fun marked(b: ByteArray, marks: Map<Int, List<PdfMark>>, page: Int): List<Map<String, Any?>> {
+    val to = file(ByteArray(0))
+    assertTrue(PdfMarks.write(file(b), marks, to))
+    val new = to.readBytes()
+    assertArrayEquals("the old file stays as it is", b, new.copyOf(b.size))
+    val pdf = PdfFile(java.nio.ByteBuffer.wrap(new)).also { it.references(it.start()) }
+    assertEquals(PdfOutline.read(file(b)), PdfOutline.read(to))
+    return pdf.list(pdf.dict(PdfRef(page))!!["Annots"])!!.map { pdf.dict(it)!! }
+  }
+  private fun rect(a: Map<String, Any?>) = (a["Rect"] as List<*>).map { (it as Double).toInt() }
+
+  @Test fun marksGoIntoACopy() {
+    val pages = body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>"; it[2] = "<</Type/Page/Annots[ <</Subtype/Link>> ]/Parent 2 0 R>>" }
+    for (b in listOf(plain(pages, ""), packed(pages))) {
+      val a = marked(b, mapOf(0 to listOf(pen, text)), 3)
+      assertEquals("what was there stays", listOf("Link", "Ink", "Highlight"), a.map { (it["Subtype"] as PdfName).value })
+      assertEquals(listOf(18, 238, 82, 282), rect(a[1])); assertEquals(listOf(20, 190, 120, 200), rect(a[2]))
+      assertEquals("Größe (α)", String((a[2]["Contents"] as PdfText).bytes, Charsets.UTF_16))
+      // Marking the marked copy again keeps the first marks
+      val once = file(ByteArray(0)); assertTrue(PdfMarks.write(file(b), mapOf(0 to listOf(pen)), once))
+      assertEquals(3, marked(once.readBytes(), mapOf(0 to listOf(text)), 3).size)
+    }
+  }
+
+  @Test fun marksOnPagesThatLieOnTheirSide() {
+    fun at(turn: Int) = rect(marked(plain(body.toMutableList().also { it[2] = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]/CropBox[10 20 500 220]/Rotate $turn>>" }, ""), mapOf(0 to listOf(PdfMark("rects", 0, 0f, listOf(0f, 0f, 0.5f, 0.1f)))), 3).single())
+    // The visible part is 190 x 200; its shown top left corner wanders around the page
+    assertEquals(listOf(10, 201, 105, 220), at(0)); assertEquals(listOf(10, 20, 30, 120), at(90))
+    assertEquals(listOf(105, 20, 200, 39), at(180)); assertEquals(listOf(180, 120, 200, 220), at(270))
+  }
+
+  @Test fun filesThatTakeNoMarks() {
+    val to = file(ByteArray(0)); val marks = mapOf(0 to listOf(pen))
+    assertFalse(PdfMarks.write(file(plain(body, "/Encrypt<</V 1>>")), marks, to)); assertFalse(PdfMarks.write(file("%PDF-1.4".toByteArray()), marks, to))
+    assertFalse("a page that isn't there", PdfMarks.write(file(plain(body, "")), mapOf(9 to listOf(pen)), to))
+    val good = packed(body); val random = java.util.Random(3)
+    repeat(300) { val b = good.copyOf(); repeat(6) { b[random.nextInt(b.size)] = random.nextInt(256).toByte() }; PdfMarks.write(file(b), marks, to) }
+  }
+
+  /** Marks real files for a look with other PDF programs. */
+  @Test fun markRealFiles() {
+    val dir = System.getenv("SPRIG_PDFS"); assumeTrue(dir != null)
+    for (f in File(dir!!).listFiles()!!.filter { it.name.endsWith(".pdf") && !it.name.startsWith("marked-") }) {
+      val ok = PdfMarks.write(f, mapOf(0 to listOf(pen, text, PdfMark("marker", 0xF2C200, 0.026f, listOf(0.1f, 0.7f, 0.5f, 0.72f, 0.9f, 0.7f)))), File(dir, "marked-${f.name}"))
+      println("${f.name} $ok")
+      if (!ok) File(dir, "marked-${f.name}").delete()
+    }
   }
 
   @Test fun brokenFilesHaveNoContents() {

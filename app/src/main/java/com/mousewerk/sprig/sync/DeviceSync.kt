@@ -335,7 +335,7 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
   fun <T> changed(a: List<T>, b: List<T>): List<T> { val same = a.toSet(); return b.filter { it !in same } }
   val images = HashSet<String>()
   val dead = ArrayList<File>()
-  db.transaction {
+  db.strictly { db.transaction {
     gone(old.folders, new.folders) { it.id }.forEach { db.exec("DELETE FROM folder WHERE id=?", it.id) }
     changed(old.folders, new.folders).forEach { db.exec("INSERT OR REPLACE INTO folder(id, name, kind, parent_id, created_at) VALUES(?,?,?,?,?)", it.id, it.name, it.kind, it.parentID, it.createdAt.toEpochMilli()) }
 
@@ -374,7 +374,7 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
     // Unlocked while the sync ran: kept, as the counters only ever grow
     updateStats(if (stats == old.stats) new.stats else DeviceSync.stats(old.stats, new.stats, stats))
     updateGrove(if (grove == old.grove) new.grove else DeviceSync.grove(old.grove, new.grove, grove))
-  }
+  } }
   dead.filter { FileStore.isPlainName(it.name) }.forEach { it.delete() }
   reload()
   dropImages(images.toList())
