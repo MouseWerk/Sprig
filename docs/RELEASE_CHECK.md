@@ -2,13 +2,13 @@
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
-- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, signed with the debug key, unless noted. The published file has the same contents apart from the commit note, was signed with the release key, installed cleanly and opened on every tab.
+- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those of 3.1.1 with the release key.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
-**The release candidate itself** (commit c6e719f, SHA-256 `cc6cec16c34ffdd4aa94d31b6c627432dca7a275320904030d4d03c1856b7443`, installed on clean data, no crash):
-start and introduction, CSV import, a study round begun, restore of a backup, backup > delete everything > restore (same counts, PDF marks the same byte for byte),
-sync as guest with a test program on the Mac, Listen after an audio track (goes on behind the home screen), a card picture of 9500 x 7000 pixels full screen, password PDF, tablet layout, dark, German and large text.
-Every other "Emulator" row was seen in an earlier build of the same night, not again in this file.
+**The release candidate itself** (built at commit a6d9bc2, signed with the release key like 3.1.0, SHA-256 `aa0db2adb524d2411758915f70eb39d2cb4a116867eee2777ff08d425c6ef54c`, no crash):
+installed as an update over the published 3.1.0 with data in it (6 decks, 159 cards, 2 folders, 3 PDFs, 2 audio files, two cards just graded): every table, file and setting the same afterwards;
+a .sprig dragged from the Files app in split screen and imported; German and dark: "Not Saved" in a study round and a start with full storage, reader menu, share sheet of a PDF with its marks.
+Rows about 3.1.1's other changes were seen in earlier builds of the same day, the remaining "Emulator" rows in 3.1.0 or its test builds.
 
 No physical phone or tablet was used. No other Android version than 16 was run; minimum is Android 8 (API 26).
 
@@ -73,7 +73,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 
 ## Sync test between the iOS simulator and the Android emulator
 
-1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.0.apk`
+1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.1.apk`
 2. Start the only AVD without a window and with little memory; with the simulator running too this takes about 4 GB:
    `/opt/homebrew/share/android-commandlinetools/emulator/emulator -avd DeinLotse_Pixel -no-window -no-audio -no-boot-anim -no-snapshot-save -memory 2048`
 3. `adb wait-for-device`, wait until `adb shell getprop sys.boot_completed` says 1, then `adb install -r <APK>` and `adb shell am start -n com.mousewerk.sprig/.MainActivity`
