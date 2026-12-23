@@ -270,6 +270,40 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     onChange()
   }
 
+  /** The spare copies in a deck: same question and answer apart from spacing. The best known copy, else the first, is not in the list. */
+  fun duplicates(deck: String): List<Card> {
+    fun tidy(s: String) = s.trim().replace(spaces, " ")
+    return cards(deck).groupBy { tidy(it.question) to tidy(it.answer) }.values.filter { it.size > 1 }.flatMap { same ->
+      val best = same.sortedWith(compareByDescending<Card> { it.srs?.interval ?: 0.0 }.thenByDescending { it.srs?.repetition ?: -1 }).first()
+      same.filter { it.uid != best.uid }
+    }
+  }
+  private val spaces = Regex("\\s+")
+
+  /** Removes several cards of a deck at once and closes the gaps in its order. */
+  fun delete(cards: List<Card>, deck: String) {
+    if (cards.isEmpty()) return
+    db.transaction {
+      for (c in cards) { db.exec("DELETE FROM card WHERE uid=? AND deck_id=?", c.uid, deck); db.exec("DELETE FROM confusion WHERE uid_a=? OR uid_b=?", c.uid, c.uid) }
+      db.query("SELECT uid FROM card WHERE deck_id=? ORDER BY idx", deck) { it.string(0) }.forEachIndexed { i, uid -> db.exec("UPDATE card SET idx=? WHERE uid=?", i, uid) }
+    }
+    dropImages(cards.flatMap { it.imageFiles() })
+    cardsChanged(deck)
+    onChange()
+  }
+
+  /** Cards of any deck whose shown text contains [query], whatever the case and accents, in deck order. Image names never match. */
+  fun searchCards(query: String, limit: Int = 40): List<Card> {
+    fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(accents, "").lowercase()
+    val want = plain(query.trim())
+    if (want.isEmpty()) return emptyList()
+    val known = decks.map { it.id }.toSet()
+    return db.query("SELECT uid, deck_id, question, answer FROM card ORDER BY idx") { r ->
+      r.string(0).takeIf { r.string(1) in known && want in plain(CardText.display(r.string(2)) + "\n" + CardText.display(r.string(3))) }
+    }.asSequence().filterNotNull().take(limit).mapNotNull(::card).toList()
+  }
+  private val accents = Regex("\\p{Mn}+")
+
   fun resetProgress(deck: String) {
     db.exec("UPDATE card SET interval=0, repetition=0, ease=2.5, due_at=NULL, learned=0, unsure=0 WHERE deck_id=?", deck)
     cardsChanged(deck)

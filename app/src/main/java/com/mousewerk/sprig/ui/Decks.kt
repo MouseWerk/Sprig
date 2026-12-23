@@ -113,6 +113,13 @@ fun DecksScreen(folder: String?) {
   val q = query.trim()
   val decks = sorted(store.decks.filter { if (q.isEmpty()) it.folderId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })
   val folders = sorted(all.filter { if (q.isEmpty()) it.parentId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })
+  var editing by remember { mutableStateOf<Card?>(null) }
+  // Waits for a pause in typing
+  val cards by produceState(emptyList<Card>(), q, store.version) {
+    if (q.length < 2) { value = emptyList(); return@produceState }
+    kotlinx.coroutines.delay(200)
+    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.searchCards(q) }
+  }
   Screen(here?.name ?: L("decks"), back = if (folder == null) null else ({ nav.popBackStack() }), large = folder == null, actions = {
     SortButton(Prefs.DECK_SORT)
     Box {
@@ -140,7 +147,19 @@ fun DecksScreen(folder: String?) {
       if (decks.isNotEmpty()) item("decks") {
         Group(wide, if (folders.isNotEmpty()) L("decks") else null) { decks.forEachIndexed { i, d -> if (i > 0) Line(76.dp); key(d.id) { DeckItem(d) } } }
       }
-      if (decks.isEmpty() && folders.isEmpty()) item("empty") {
+      if (cards.isNotEmpty()) item("cards") {
+        Group(wide, L("cards")) {
+          cards.forEachIndexed { i, c ->
+            if (i > 0) Line()
+            Column(Modifier.fillMaxWidth().clickable { editing = c }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(3.dp)) {
+              CardLine(c.question, T.bodyBold, C.text)
+              CardLine(c.answer, T.sub, C.subtle)
+              Text(store.deck(c.deckId)?.name ?: "", style = T.foot, color = C.sprig, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+      }
+      if (decks.isEmpty() && folders.isEmpty() && cards.isEmpty()) item("empty") {
         when {
           q.isNotEmpty() -> Empty(Icons.Rounded.SearchOff, L("decksNoResultsTitle"), L("decksNoResultsText", "query" to q), wide)
           folder != null -> Empty(Icons.Rounded.FolderOpen, L("decksFolderEmptyTitle"), L("decksFolderEmptyText"), wide) { PrimaryButton(L("homeCreateNewDeck"), icon = Icons.Rounded.Add) { app.newDeck = true } }
@@ -152,6 +171,7 @@ fun DecksScreen(folder: String?) {
       }
     }
   }
+  editing?.let { c -> store.deck(c.deckId)?.let { d -> key(c.uid) { CardEditor(d, c) { editing = null } } } }
   if (newFolder) AskName(L("newFolder"), "", L("folderName"), L("create"), { newFolder = false }) { store.createFolder(it, FolderKind.DECK, folder) }
   if (app.newDeck) DeckSheet(null, folder) { app.newDeck = false }
 }

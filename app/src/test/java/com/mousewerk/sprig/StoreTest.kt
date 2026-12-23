@@ -188,4 +188,22 @@ class StoreTest {
     assertEquals(emptyList<String>(), r.failed); assertArrayEquals(big, File(to.files.library, "b.pdf").readBytes()); assertEquals(5000, to.store.cards(to.store.decks.single().id).single().question.length)
     val half = text.dropLast(text.length / 2); assertThrows(Exception::class.java) { Backup.read(half.byteInputStream(), File(from.root, "s3")) }
   }
+
+  @Test fun theBestKnownCopyOfADuplicateStays() {
+    val s = TestStore().store
+    val d = s.createDeck("D", cards = listOf("a" to "1", "b" to "2", "a " to " 1", "a" to "other", "A" to "1", "b" to "2").map { CardPair(it.first, it.second) }).id
+    val known = s.cards(d)[2]; s.swipe(known, 5, 1); val second = s.cards(d)[1]
+    assertEquals(setOf(0, 5), s.duplicates(d).map { it.index }.toSet())
+    s.delete(s.duplicates(d), d)
+    assertEquals(listOf(0, 1, 2, 3), s.cards(d).map { it.index }); assertEquals(listOf(second.uid, known.uid), s.cards(d).map { it.uid }.take(2))
+    assertNotNull(s.card(known.uid)!!.srs); assertTrue(s.duplicates(d).isEmpty()); assertEquals(4, s.summary(d).total)
+  }
+
+  @Test fun searchFindsCardsInEveryDeckButNotImageNames() {
+    val s = TestStore().store
+    val a = s.createDeck("A", cards = listOf(CardPair("Photosynthese", "Licht"), CardPair("x", "![img](cardimg/licht.jpg)")))
+    val b = s.createDeck("B", cards = listOf(CardPair("W\u00e4rme", "Lichtstrahlen"), CardPair("y", "z")))
+    assertEquals(setOf(a.id, b.id), s.searchCards("licht").map { it.deckId }.toSet()); assertEquals(2, s.searchCards("licht").size)
+    assertEquals(1, s.searchCards("warme").size); assertTrue(s.searchCards("nothing").isEmpty()); assertEquals(1, s.searchCards("licht", 1).size)
+  }
 }

@@ -85,6 +85,7 @@ fun DeckScreen(id: String) {
   var adding by remember { mutableStateOf(false) }
   var rename by remember { mutableStateOf(false) }
   var reset by remember { mutableStateOf(false) }
+  var copies by remember { mutableStateOf<List<Card>>(emptyList()) }
   val s = store.summary(id)
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> app.appendTo(deck, uris) }
 
@@ -116,6 +117,10 @@ fun DeckScreen(id: String) {
       MenuItem(L("deckDetailsShareDeck"), Icons.Rounded.Share) { close(); share(SprigDeckFile.safeFileName(deck.name), "application/octet-stream", null) { f -> SprigDeckFile.export(deck.name, deck.icon, store.cards(id).map { CardPair(it.question, it.answer) }, app.files.images, f) } }
       MenuItem(L("deckPrint"), Icons.Rounded.Print, enabled = s.total > 0) { close(); share(FileStore.safeName(deck.name, "Sprig") + ".pdf", "application/pdf", L("deckPrintBusy")) { f -> CardPrinter.write(store.cards(id), app.files.images, f) } }
       MenuItem(L("deckDetailsImportCsv"), Icons.Rounded.FileOpen) { close(); pick.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }
+      MenuItem(L("deckDuplicatesFind"), Icons.Rounded.ContentCopy, enabled = s.total > 1) {
+        close()
+        scope.launch { copies = withContext(Dispatchers.IO) { store.duplicates(id) }; if (copies.isEmpty()) app.notice = L("deckDuplicatesNone") }
+      }
       MenuItem(L("deckDetailsResetProgress"), Icons.Rounded.RestartAlt) { close(); reset = true }
       MenuItem(L("delete"), Icons.Rounded.Delete, danger = true) { close(); nav.popBackStack(); app.deleteDeck(deck) }
     }
@@ -160,6 +165,7 @@ fun DeckScreen(id: String) {
   if (adding) CardEditor(deck, null) { adding = false }
   editing?.let { c -> key(c.uid) { CardEditor(deck, c) { editing = null } } }
   if (rename) DeckSheet(deck, null) { rename = false }
+  if (copies.isNotEmpty()) Ask(plural(copies.size, "deckDuplicatesOne", "deckDuplicatesMany"), L("deckDuplicatesMessage"), L("deckDuplicatesRemove"), true, { copies = emptyList() }) { app.haptics.play(Haptics.Event.DELETE); store.delete(store.duplicates(id), id) }
   if (reset) Ask(L("deckDetailsResetTitle"), L("deckDetailsResetMessage"), L("deckDetailsReset"), true, { reset = false }) { store.resetProgress(id); app.toast(L("deckDetailsProgressReset")) }
 }
 
