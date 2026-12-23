@@ -98,7 +98,8 @@ private const val READER_DECK = "pref.readerCardDeck"
 /** Marker and pen colours, the same names as on iOS. */
 val inkColors = listOf("green" to Color(0xFF3FA37C), "blue" to Color(0xFF3B82D6), "pink" to Color(0xFFE0608A), "purple" to Color(0xFF8E62D0), "yellow" to Color(0xFFF2C200))
 private val black = Color(0xFF14201B)
-fun inkColor(name: String) = inkColors.firstOrNull { it.first == name }?.second ?: black
+/** One of the names above, or "#RRGGBB" for lines other apps drew. */
+fun inkColor(name: String) = if (name.startsWith("#")) Color(0xFF000000 or name.drop(1).toLong(16)) else inkColors.firstOrNull { it.first == name }?.second ?: black
 private fun colorKey(name: String) = "readerColor" + name.replaceFirstChar { it.uppercase() }
 
 enum class Tool { PEN, MARKER, ERASER }
@@ -133,6 +134,8 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
   var outline by mutableStateOf<List<OutlineEntry>?>(null)
   /** The mark whose note is being written. */
   var noting by mutableStateOf<PdfNotes.Item?>(null)
+  /** Lines that are part of the file; Android doesn't draw them. */
+  var printed by mutableStateOf<Map<Int, List<Stroke>>>(emptyMap())
 
   class CardSeed(val page: Int, val question: String, val image: String?, val answer: String = "")
 
@@ -260,6 +263,7 @@ private fun Reader(s: ReaderState) {
   var ask by remember { mutableStateOf(false) }
   KeepAwake()
   LaunchedEffect(Unit) { if (s.page > 0) app.toast(L("pdfResumedOnPage", "n" to s.page + 1)); s.document?.let { app.store.save(it.copy(lastReadAt = Instant.now(), totalPages = s.doc.pages)) } }
+  LaunchedEffect(s) { s.printed = withContext(Dispatchers.IO) { s.document?.let { d -> PdfMarks.read(File(app.files.library, d.fileName), !PdfDoc.hasText) }.orEmpty().mapValues { (_, l) -> l.map { Stroke(it.kind, "#%06X".format(it.color), it.width, it.points) } } } }
   LaunchedEffect(s) { s.outline = withContext(Dispatchers.IO) { s.document?.let { PdfOutline.read(File(app.files.library, it.fileName)) } ?: emptyList() } }
   LaunchedEffect(s.page) { s.back?.let { (_, to) -> if (s.goTo == null && kotlin.math.abs(s.page - to) > 3) s.back = null }; delay(700); s.savePlace() }
   androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { s.savePlace() }
@@ -504,6 +508,7 @@ private fun PageView(s: ReaderState, i: Int, wide: Float, look: String, modifier
     } else Modifier)) {
     Canvas(Modifier.matchParentSize()) {
       bitmap?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), colorFilter = if (look == "night") invert else if (look == "sepia") sepia else null, filterQuality = FilterQuality.Medium) }
+      s.printed[i]?.forEach { stroke(it, look == "night") }
       for (stroke in s.ink.of(i)) stroke(stroke, look == "night")
       val tool = s.tool
       if (live.size >= 2 && (tool == Tool.PEN || tool == Tool.MARKER)) stroke(Stroke(if (tool == Tool.PEN) "pen" else "marker", s.color, widthOf(tool), live.toList()), look == "night")

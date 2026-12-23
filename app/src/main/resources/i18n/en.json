@@ -903,7 +903,7 @@
 "groveWaterIt": "Water it — study {n} due",
 "heatmapLess": "Less",
 "heatmapMore": "More",
-"heatmapSpoken": "{n} cards on {days} days in the last week",
+"heatmapSpoken": "{cards} in the last week, studied on {days} of 7 days",
 "home": "Home",
 "homeAllWatered": " · all watered",
 "homeCardsToWater": " · {n} cards to water",

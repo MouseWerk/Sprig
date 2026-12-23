@@ -1,4 +1,4 @@
-# Release check: Sprig for Android 3.1.0 (38)
+# Release check: Sprig for Android 3.1.1 (39)
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
@@ -16,7 +16,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 |---|---|---|
 | Onboarding | done | Emulator: all six pages to the end |
 | Home: today's plan, level, streak, goal, garden | done | Emulator |
-| Home: arrange cards | done | Emulator: order changed and kept; hiding a section not tried |
+| Home: arrange cards | done | Emulator: order changed and kept; two sections hidden, still hidden after a restart |
 | Decks: list, folders, sort, delete with undo | done | Emulator |
 | Search in every deck's cards | done | Unit and Emulator |
 | Cards from notes | done | Unit and Emulator |
@@ -33,18 +33,20 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Import TSV | done | Unit and Emulator (web upload) |
 | Import .sprig, .apkg, .colpkg | done | Unit and Emulator: .sprig, an old and a new .apkg through the file picker, pictures there. .colpkg unit only |
 | Several files at once | done | Emulator: file picker with PDF and CSV |
-| Files shared from other apps | done | Emulator: a CSV shared from the Files app; "Open with" not tried |
-| Drag and drop of files | missing | |
+| Files shared from other apps | done | Emulator: a CSV shared from the Files app; a PDF by "Open with" |
+| Drag and drop of files | done | Emulator, tablet size in split screen: a .sprig dragged from the Files app, hint, import sheet, deck there. Dropped text becomes cards like shared text: not tried |
 | Print or export cards, notebook | done | Emulator: cards as PDF, looked at the file; not sent to a printer |
 | PDF reader: scrolling, resume, chapter pages left | done | Emulator |
 | PDF: highlights, notes, pen; kept when the app is killed right after | done | Emulator |
 | PDF: contents, thumbnails, notes list, cards from marks, way back | done | Unit and Emulator |
 | PDF: bookmarks, search, read aloud, one page at a time, card from an area | done | Emulator; the voice itself can't be heard there |
-| PDF: two pages side by side | done | Not tried |
-| PDF: password | partly: Android 15 or newer | Emulator: wrong and right password, sent with the keyboard's key |
+| PDF: two pages side by side | done | Emulator, landscape at tablet size: cover alone, then pages 2 and 3 |
+| PDF: marks other apps wrote into the file | highlights: Android 15 or newer drawn by the system, older ones by Sprig; pen lines: drawn by Sprig | Unit; Emulator: highlight, marker and pen of a marked copy (Android 16). Older versions not tried |
+| PDF: password | partly: Android 15 or newer | Emulator: wrong and right password with the Unlock button above the open keyboard, also at text size 2.0 |
 | PDF: marking text, search, read aloud | partly: Android 15 or newer | Marking: Emulator |
-| Marks written into the PDF file | missing: they stay in Sprig on this device, are not synced and not in the file | |
-| Document scanner | missing; "PDF from Photos" instead | Unit for the file; screen not tried |
+| Sharing a PDF with its marks | done: as a copy with ordinary annotations, text and sharpness unchanged. Not for protected or damaged files; those say so. Marks are still not synced | Unit; Emulator: marker and pen shared from the reader; the copies opened in two other PDF programs on the Mac (PDFKit, Poppler), same text, marks in place, notes kept |
+| Full storage | done: one message per incident, changes are kept and written once there is space (they are lost if Sprig is closed before) | Unit; Emulator with its storage really filled: grading, drawing in a PDF, cold start, opening sync; no crash |
+| Document scanner | missing; "PDF from Photos" instead | Unit for the file; Emulator: two photos chosen, two pages |
 | Audio player, mini player | done | Emulator |
 | Background playback, notification controls | done | Emulator: goes on behind the home screen, pause and play by media key, stops at the end. Sound itself can't be heard there |
 | Focus session with plant | done | Emulator: 15 minutes with the clock set forward, reward; wilts after leaving, both messages arrive |

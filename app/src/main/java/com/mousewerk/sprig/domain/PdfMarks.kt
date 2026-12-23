@@ -5,6 +5,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** One line of a pen or marker, or a stretch of marked text ("rects": left, top, right, bottom each). Positions in shares of the page's width as shown. */
 class PdfMark(val kind: String, /** 0xRRGGBB */ val color: Int, val width: Float, val points: List<Float>, val note: String = "")
@@ -27,6 +28,47 @@ object PdfMarks {
     true
   } catch (_: Exception) { false } catch (_: StackOverflowError) { false } catch (_: OutOfMemoryError) { false }
 
+  /**
+   * Pen lines, and [highlights] when wanted, that are in the file already, from
+   * another app or a copy Sprig made. Android's own renderer leaves lines out.
+   */
+  fun read(from: File, highlights: Boolean): Map<Int, List<PdfMark>> = try {
+    RandomAccessFile(from, "r").use { f ->
+      val pdf = PdfFile(f.channel.map(FileChannel.MapMode.READ_ONLY, 0, minOf(f.length(), Int.MAX_VALUE.toLong())))
+      pdf.references(pdf.start())
+      val found = HashMap<Int, List<PdfMark>>()
+      pages(pdf).forEachIndexed { i, page ->
+        val list = pdf.list(pdf.dict(page.ref)!!["Annots"]) ?: return@forEachIndexed
+        val place = Place(page)
+        // One that can't be read is left out, the others stay
+        list.flatMap { a -> runCatching { marks(pdf, pdf.dict(a)!!, place, highlights) }.getOrDefault(emptyList()) }.let { if (it.isNotEmpty()) found[i] = it }
+      }
+      found
+    }
+  } catch (_: Exception) { emptyMap() } catch (_: StackOverflowError) { emptyMap() } catch (_: OutOfMemoryError) { emptyMap() }
+
+  private fun marks(pdf: PdfFile, a: Map<String, Any?>, place: Place, highlights: Boolean): List<PdfMark> {
+    fun numbers(o: Any?) = pdf.list(o).orEmpty().map { pdf.value(it) as Double }
+    val kind = (pdf.value(a["Subtype"]) as? PdfName)?.value
+    // Hidden, or not meant for the screen
+    if ((pdf.int(a["F"]) ?: 0) and (2 or 32) != 0) return emptyList()
+    val c = numbers(a["C"])
+    val rgb = when (c.size) { 1 -> listOf(c[0], c[0], c[0]); 3 -> c; 4 -> c.take(3).map { (1 - it) * (1 - c[3]) }; else -> listOf(0.0, 0.0, 0.0) }
+    val color = rgb.fold(0) { sum, v -> sum * 256 + (v.coerceIn(0.0, 1.0) * 255).roundToInt() }
+    if (kind == "Ink") {
+      val width = pdf.value(pdf.dict(a["BS"])?.get("W")) as? Double ?: numbers(pdf.list(a["Border"])?.take(3)).getOrNull(2) ?: 1.0
+      val clear = (pdf.value(a["CA"]) as? Double ?: 1.0) < 0.9
+      return pdf.list(a["InkList"]).orEmpty().map { line -> numbers(line).chunked(2).filter { it.size == 2 }.flatMap { (x, y) -> place.back(x, y) } }
+        .filter { it.isNotEmpty() }.map { PdfMark(if (clear) "marker" else "pen", color, (width / place.wide).toFloat(), it) }
+    }
+    if (kind != "Highlight" || !highlights) return emptyList()
+    val rects = numbers(a["QuadPoints"]).chunked(8).filter { it.size == 8 }.flatMap { q ->
+      val corners = q.chunked(2).map { (x, y) -> place.back(x, y) }
+      listOf(corners.minOf { it[0] }, corners.minOf { it[1] }, corners.maxOf { it[0] }, corners.maxOf { it[1] })
+    }
+    return if (rects.isEmpty()) emptyList() else listOf(PdfMark("rects", color, 0f, rects))
+  }
+
   private class Page(val ref: PdfRef, val box: List<Double>, val turn: Int)
 
   /** Shares of the shown width to points on the page, which may lie on its side. */
@@ -40,6 +82,29 @@ object PdfMarks {
       270 -> x1 - v * wide to y1 - u * wide
       else -> x0 + u * wide to y1 - v * wide
     }
+    fun back(x: Double, y: Double): List<Float> = when (turn) {
+      90 -> listOf(y - y0, x - x0)
+      180 -> listOf(x1 - x, y - y0)
+      270 -> listOf(y1 - y, x1 - x)
+      else -> listOf(x - x0, y1 - y)
+    }.map { (it / wide).toFloat() }
+  }
+
+  private fun pages(pdf: PdfFile): List<Page> {
+    val out = ArrayList<Page>(); val seen = HashSet<Int>()
+    fun numbers(o: Any?) = pdf.list(o)?.map { pdf.value(it) as Double }?.takeIf { it.size == 4 }?.let { (a, b, c, d) -> listOf(minOf(a, c), minOf(b, d), maxOf(a, c), maxOf(b, d)) }?.takeIf { it[2] > it[0] && it[3] > it[1] }
+    fun walk(o: Any?, depth: Int, media: List<Double>?, crop: List<Double>?, turn: Int) {
+      check(depth < 40 && o is PdfRef && seen.add(o.number))
+      val d = pdf.dict(o)!!
+      val m = numbers(d["MediaBox"]) ?: media; val c = numbers(d["CropBox"]) ?: crop; val t = pdf.int(d["Rotate"]) ?: turn
+      val kids = pdf.list(d["Kids"])
+      if (kids != null) { kids.forEach { walk(it, depth + 1, m, c, t) }; return }
+      val sheet = m ?: listOf(0.0, 0.0, 612.0, 792.0)
+      val shown = c?.let { listOf(maxOf(it[0], sheet[0]), maxOf(it[1], sheet[1]), minOf(it[2], sheet[2]), minOf(it[3], sheet[3])) }?.takeIf { it[2] > it[0] && it[3] > it[1] } ?: sheet
+      out += Page(o, shown, Math.floorMod(t, 360))
+    }
+    walk(pdf.dict(pdf.root)!!["Pages"], 0, null, null, 0)
+    return out
   }
 
   private class Update(val pdf: PdfFile) {
@@ -55,7 +120,7 @@ object PdfMarks {
       pdf.references(start)
       // Protected files want new parts locked with the same key
       check(!pdf.encrypted)
-      val pages = pages()
+      val pages = pages(pdf)
       next = maxOf(pdf.int(pdf.trailer["Size"]) ?: 0, (pdf.places.keys.maxOrNull() ?: 0) + 1)
       put("\n")
       for ((at, list) in marks.toSortedMap()) {
@@ -67,23 +132,6 @@ object PdfMarks {
       }
       check(places.isNotEmpty())
       finish(start)
-      return out
-    }
-
-    private fun pages(): List<Page> {
-      val out = ArrayList<Page>(); val seen = HashSet<Int>()
-      fun numbers(o: Any?) = pdf.list(o)?.map { pdf.value(it) as Double }?.takeIf { it.size == 4 }?.let { (a, b, c, d) -> listOf(minOf(a, c), minOf(b, d), maxOf(a, c), maxOf(b, d)) }?.takeIf { it[2] > it[0] && it[3] > it[1] }
-      fun walk(o: Any?, depth: Int, media: List<Double>?, crop: List<Double>?, turn: Int) {
-        check(depth < 40 && o is PdfRef && seen.add(o.number))
-        val d = pdf.dict(o)!!
-        val m = numbers(d["MediaBox"]) ?: media; val c = numbers(d["CropBox"]) ?: crop; val t = pdf.int(d["Rotate"]) ?: turn
-        val kids = pdf.list(d["Kids"])
-        if (kids != null) { kids.forEach { walk(it, depth + 1, m, c, t) }; return }
-        val sheet = m ?: listOf(0.0, 0.0, 612.0, 792.0)
-        val shown = c?.let { listOf(maxOf(it[0], sheet[0]), maxOf(it[1], sheet[1]), minOf(it[2], sheet[2]), minOf(it[3], sheet[3])) }?.takeIf { it[2] > it[0] && it[3] > it[1] } ?: sheet
-        out += Page(o, shown, Math.floorMod(t, 360))
-      }
-      walk(pdf.dict(pdf.root)!!["Pages"], 0, null, null, 0)
       return out
     }
 

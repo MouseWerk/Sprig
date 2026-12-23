@@ -161,8 +161,10 @@ private class DropTarget(private val app: AppModel, private val activity: androi
     val e = event.toAndroidDragEvent()
     val clip = e.clipData ?: return false
     val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    // Dragged text becomes cards, like shared text
+    if (uris.isEmpty()) return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).text?.toString()?.takeIf(String::isNotBlank) }?.let { app.receiveText(it); true } ?: false
     // The right to read the files; it lasts as long as the activity
-    if (uris.isNotEmpty()) activity?.requestDragAndDropPermissions(e)
+    activity?.requestDragAndDropPermissions(e)
     return app.receiveForeign(uris)
   }
 }

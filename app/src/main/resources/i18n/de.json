@@ -903,7 +903,7 @@
 "groveWaterIt": "Gießen — {n} fällige Karten lernen",
 "heatmapLess": "Weniger",
 "heatmapMore": "Mehr",
-"heatmapSpoken": "{n} Karten an {days} Tagen in der letzten Woche",
+"heatmapSpoken": "{cards} in der letzten Woche, gelernt an {days} von 7 Tagen",
 "home": "Start",
 "homeAllWatered": " · alles gegossen",
 "homeCardsToWater": " · {n} Karten zu gießen",

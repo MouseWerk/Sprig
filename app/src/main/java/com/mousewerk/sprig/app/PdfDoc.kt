@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Point
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.RenderParams
 import android.graphics.pdf.models.selection.SelectionBoundary
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -55,6 +56,16 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     else runCatching { renderer.openPage(index).use { p -> ratios[index] = p.height.toFloat() / p.width; work(p) } }.getOrNull()
   }
 
+  /** Highlights and notes other apps put into the file are left out by Android unless asked for, which works since version 15. */
+  private fun draw(p: PdfRenderer.Page, b: Bitmap, m: Matrix) {
+    if (Build.VERSION.SDK_INT >= 35) try {
+      val flags = RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS or RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS
+      p.render(b, null, m, RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY).setRenderFlags(flags).build())
+      return
+    } catch (_: IllegalArgumentException) { }
+    p.render(b, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+  }
+
   /** The picture at this size if it was made before. */
   fun ready(page: Int, width: Int): Bitmap? = cache.get(page to width)
 
@@ -65,7 +76,7 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     val w = (width * scale).toInt().coerceAtLeast(1)
     val b = Bitmap.createBitmap(w, (w.toLong() * p.height / p.width).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     b.eraseColor(Color.WHITE)
-    p.render(b, null, Matrix().apply { setScale(b.width.toFloat() / p.width, b.height.toFloat() / p.height) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+    draw(p, b, Matrix().apply { setScale(b.width.toFloat() / p.width, b.height.toFloat() / p.height) })
     b.also { cache.put(index to width, it) }
   }
 
@@ -77,7 +88,7 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     val h = ((r.bottom - r.top) * p.width * scale).toInt().coerceIn(1, 2400)
     val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     b.eraseColor(Color.WHITE)
-    p.render(b, null, Matrix().apply { setScale(scale, scale); postTranslate(-r.left * p.width * scale, -r.top * p.width * scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+    draw(p, b, Matrix().apply { setScale(scale, scale); postTranslate(-r.left * p.width * scale, -r.top * p.width * scale) })
     b
   }
 

@@ -223,7 +223,7 @@ fun Heatmap(reviews: Map<String, Int>) {
   val heat = C.heat
   val today = LocalDate.now()
   val week = (0..6).map { reviews[DayKey.of(today.minusDays(it.toLong()))] ?: 0 }
-  val spoken = L("heatmapSpoken", "n" to week.sum(), "days" to week.count { it > 0 })
+  val spoken = L("heatmapSpoken", "cards" to plural(week.sum(), "cardsCountOne", "deckDetailsCardsCount"), "days" to week.count { it > 0 })
   BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }) {
     val weeks = ((maxWidth + 3.dp) / 18.dp).toInt().coerceIn(8, 53)
     val cell = (maxWidth + 3.dp) / weeks - 3.dp

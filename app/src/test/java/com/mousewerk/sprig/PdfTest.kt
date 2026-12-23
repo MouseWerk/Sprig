@@ -85,6 +85,19 @@ class PdfTest {
     assertEquals(listOf(105, 20, 200, 39), at(180)); assertEquals(listOf(180, 120, 200, 220), at(270))
   }
 
+  @Test fun linesInAFileAreFoundAgain() {
+    for (turn in listOf(0, 90, 180, 270)) {
+      val b = plain(body.toMutableList().also { it[2] = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]/Rotate $turn/Annots[<</Subtype/Ink/F 2/InkList[[1 1 2 2]]>> <</Subtype/Ink/InkList 5>>]>>" }, "")
+      val to = file(ByteArray(0)); assertTrue(PdfMarks.write(file(b), mapOf(0 to listOf(pen, text)), to))
+      val all = PdfMarks.read(to, true)
+      assertEquals(setOf(0), all.keys); assertEquals(listOf("pen", "rects"), all[0]!!.map { it.kind }); assertEquals(listOf(0x14201B, 0x3FA37C), all[0]!!.map { it.color })
+      assertArrayEquals(pen.points.toFloatArray(), all[0]!![0].points.toFloatArray(), 0.001f); assertEquals(0.01f, all[0]!![0].width, 0.001f)
+      assertArrayEquals(text.points.toFloatArray(), all[0]!![1].points.toFloatArray(), 0.001f)
+      assertEquals(1, PdfMarks.read(to, false)[0]!!.size)
+    }
+    assertEquals(emptyMap<Int, Any>(), PdfMarks.read(file("%PDF".toByteArray()), true))
+  }
+
   @Test fun filesThatTakeNoMarks() {
     val to = file(ByteArray(0)); val marks = mapOf(0 to listOf(pen))
     assertFalse(PdfMarks.write(file(plain(body, "/Encrypt<</V 1>>")), marks, to)); assertFalse(PdfMarks.write(file("%PDF-1.4".toByteArray()), marks, to))

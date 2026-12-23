@@ -338,5 +338,9 @@
   "noSpaceText": {
     "en": "Your device’s storage is so full that Sprig can’t open your data. Nothing is lost. Free up some space, then open Sprig again.",
     "de": "Der Speicher deines Geräts ist so voll, dass Sprig deine Daten nicht öffnen kann. Es ist nichts verloren. Schaffe etwas Platz und öffne Sprig dann erneut."
+  },
+  "heatmapSpoken": {
+    "en": "{cards} in the last week, studied on {days} of 7 days",
+    "de": "{cards} in der letzten Woche, gelernt an {days} von 7 Tagen"
   }
 }
