@@ -1142,6 +1142,7 @@
 "pdfShareNotClean": "Sprig couldn’t make a clean copy of this PDF. The shared file may still contain marks and notes you removed or left out.",
 "pdfTapToJump": "Tap to jump",
 "pdfs": "PDFs",
+"percentValue": "{n}%",
 "photosPdf": "PDF from Photos",
 "photosPdfFailed": "The photos couldn't be turned into a PDF.",
 "photosPdfName": "Photos {date}",

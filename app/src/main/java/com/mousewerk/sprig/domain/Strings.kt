@@ -50,6 +50,11 @@ fun L(key: String, vararg args: Pair<String, Any>): String {
   return text
 }
 
+/** "95%" or, in German, "95 %". */
+fun percentText(n: Int): String = L("percentValue", "n" to n)
+/** What follows the number, for one that counts up. */
+val percentSuffix: String get() = L("percentValue", "n" to "")
+
 /** Picks the singular or plural key and fills `{n}`. */
 fun plural(n: Int, one: String, many: String, vararg args: Pair<String, Any>): String = L(if (n == 1) one else many, "n" to n, *args)
 

@@ -93,14 +93,17 @@ fun CardContent(raw: String, style: TextStyle, modifier: Modifier = Modifier, ce
 
 @Composable
 private fun RichText(raw: String, style: TextStyle, center: Boolean, color: Color) {
-  val blocks = remember(raw) { CardBlock.parse(raw) }
+  val blocks = remember(raw) { CardBlock.groups(CardBlock.parse(raw)) }
   val align = if (center) TextAlign.Center else TextAlign.Start
   Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
-    for (b in blocks) when (b) {
+    for (group in blocks) if (group.size > 1) {
+      // A centred card centres the list as a whole; its points line up
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (b in group) if (b is CardBlock.Numbered) ListPoint("${b.n}.", b.text, style, color) else if (b is CardBlock.Bullet) ListPoint("•", b.text, style, color) }
+    } else when (val b = group[0]) {
       is CardBlock.Paragraph -> Text(inline(b.text), style = style, color = color, textAlign = align)
       is CardBlock.Heading -> Text(inline(b.text), style = style.copy(fontWeight = FontWeight.Bold, fontSize = style.fontSize * (1.25f - 0.08f * b.level), lineHeight = 1.3.em), color = color, textAlign = align)
-      is CardBlock.Bullet -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("•", style = style, color = C.sprig); Text(inline(b.text), style = style, color = color) }
-      is CardBlock.Numbered -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("${b.n}.", style = style, color = C.sprig); Text(inline(b.text), style = style, color = color) }
+      is CardBlock.Bullet -> ListPoint("•", b.text, style, color)
+      is CardBlock.Numbered -> ListPoint("${b.n}.", b.text, style, color)
       is CardBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(C.leafPale, RoundedCornerShape(2.dp)))
         Text(inline(b.text), style = style.copy(fontStyle = FontStyle.Italic), color = color)
@@ -116,6 +119,9 @@ private fun RichText(raw: String, style: TextStyle, center: Boolean, color: Colo
     }
   }
 }
+
+@Composable
+private fun ListPoint(mark: String, text: String, style: TextStyle, color: Color) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(mark, style = style, color = C.sprig); Text(inline(text), style = style, color = color) }
 
 @Composable
 private fun inline(raw: String): AnnotatedString {

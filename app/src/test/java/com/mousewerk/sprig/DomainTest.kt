@@ -218,6 +218,11 @@ class ModesTest {
     assertEquals("fett kursiv code snake_case_name [Zwischenüberschriften]", text(GapText.of("Q", "# **fett** _kursiv_ `code` snake_case_name Zwischenüberschriften")!!))
   }
 
+  @Test fun pointsOfAListStayTogether() {
+    val groups = CardBlock.groups(CardBlock.parse("Newton\n1. Trägheit\n2. \$F = ma\$\n3. Actio\n\nDazu:\n- a\n- b"))
+    assertEquals(listOf(1, 3, 1, 2), groups.map { it.size }); assertEquals(1, CardBlock.groups(CardBlock.parse("Text")).size)
+  }
+
   @Test fun forecast() {
     val now = Instant.now()
     val f = MemoryForecast.make((0L until 10).map { MemoryForecast.Schedule(now.plus(Duration.ofDays(it)), 10.0) }, 30, now)!!

@@ -116,9 +116,12 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
 
   init { load(!r.all) }
 
-  fun load(due: Boolean) {
+  /** The same cards once more when nothing is due any longer; their schedules stay. */
+  fun again() = load(!r.all, if (r.cards == null && !r.all && app.store.summary(deck.id).due == 0) queue.items.map { it.card.index }.distinct() else null)
+
+  fun load(due: Boolean, same: List<Int>? = null) {
     val limit = app.prefs.int(Prefs.ROUND_SIZE)
-    val cards = r.cards?.let { app.store.cardsAt(deck.id, it) } ?: if (due) app.store.dueByPriority(deck.id, if (limit > 0) limit else -1) else app.store.cards(deck.id)
+    val cards = (same ?: r.cards)?.let { app.store.cardsAt(deck.id, it) } ?: if (due) app.store.dueByPriority(deck.id, if (limit > 0) limit else -1) else app.store.cards(deck.id)
     queue = SwipeQueue(cards.shuffled().map { it to (deck.direction == StudyDirection.REVERSED || deck.direction == StudyDirection.MIXED && Random.nextBoolean()) })
     history.clear(); fresh.clear()
     position = 0; total = queue.items.size; flipped = false; good = 0; hard = 0; again = 0; xp = 0; boosted = false
@@ -286,7 +289,7 @@ fun SessionPlant(progress: Float) {
   val spoken = if (wilted) L("sessionPlantWilted") else L("sessionPlantA11y", "n" to n)
   Row(Modifier.background(C.surface, CircleShape).padding(start = 8.dp, end = 12.dp, top = 3.dp, bottom = 3.dp).clearAndSetSemantics { contentDescription = spoken }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     PlantArt(plantStage(progress), Grove.Species.ROUND, Modifier.size(28.dp, 32.dp).graphicsLayer { val young = if (progress < 0.25f) 1.7f else 1f; scaleX = young; scaleY = young; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.92f) }, resting = wilted)
-    Text(if (wilted) L("sessionPlantWilted") else "$n%", style = T.smallBold, color = if (wilted) C.subtle else C.sprig)
+    Text(if (wilted) L("sessionPlantWilted") else percentText(n), style = T.smallBold, color = if (wilted) C.subtle else C.sprig)
   }
 }
 
@@ -560,7 +563,7 @@ private fun Summary(round: SwipeRound, deck: Deck, r: StudyRequest, close: () ->
       Column(Modifier.widthIn(max = Dim.readable).fillMaxWidth().padding(20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
         IconBadge(Icons.Rounded.EmojiEvents, 88.dp)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          CountUp(accuracy, "%")
+          CountUp(accuracy, percentSuffix)
           Text(plural(reviewed, "swipeReviewedOne", "swipeReviewedMany"), style = T.body, color = C.subtle, textAlign = TextAlign.Center)
         }
         Earned(round.xp, round.dew, round.boosted)
@@ -590,7 +593,7 @@ private fun Summary(round: SwipeRound, deck: Deck, r: StudyRequest, close: () ->
             PrimaryButton(L("swipeNext", "name" to next.deckName, "n" to next.cards.size)) { app.study = StudyRequest(StudyRequest.Kind.SWIPE, next.deckId, true, next.cards, r.chain.drop(1)) }
             QuietButton(L("swipeStopForToday"), onClick = close)
           }
-          else -> { PrimaryButton(L("swipeDone"), onClick = close); QuietButton(L("swipeStudyAgain")) { save(); round.load(!r.all) } }
+          else -> { PrimaryButton(L("swipeDone"), onClick = close); QuietButton(L("swipeStudyAgain")) { save(); round.again() } }
         }
       }
     }

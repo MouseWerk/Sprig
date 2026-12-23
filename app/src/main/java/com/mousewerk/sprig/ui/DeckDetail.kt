@@ -299,7 +299,7 @@ private fun CardRow(c: Card, open: () -> Unit) {
 /** What you'd still know until the exam, with and without the planned reviews. */
 @Composable
 private fun MemoryCurve(f: MemoryForecast, exam: Int?) {
-  fun pct(v: Double) = "${(v * 100).roundToInt()}%"
+  fun pct(v: Double) = percentText((v * 100).roundToInt())
   val last = f.points.last()
   val green = C.sprig; val red = C.streak; val grid = C.line
   Section(L("memoryTitle")) {
@@ -314,7 +314,7 @@ private fun MemoryCurve(f: MemoryForecast, exam: Int?) {
         drawPath(path { it.resting }, red, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 7.dp.toPx()))))
       }
       Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
-        Text(L("statsToday"), style = T.small, color = C.subtle); Text(L("memoryInDays", "n" to last.day / 2), style = T.small, color = C.subtle); Text(if (exam != null) L("groveExam") else L("memoryInDays", "n" to last.day), style = T.small, color = C.subtle)
+        Text(L("statsToday"), style = T.small, color = C.subtle); if (!hugeText()) Text(L("memoryInDays", "n" to last.day / 2), style = T.small, color = C.subtle); Text(if (exam != null) L("groveExam") else L("memoryInDays", "n" to last.day), style = T.small, color = C.subtle)
       }
       Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
         Legend(green, L(if (exam == null) "memoryWithReviews" else "memoryWithReviewsExam", "pct" to pct(last.reviewing), "n" to last.day))

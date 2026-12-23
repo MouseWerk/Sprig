@@ -254,6 +254,14 @@ sealed interface CardBlock {
     private val numbered = Regex("^(\\d{1,3})[.)]\\s+(.+)$")
     private val quote = Regex("^>\\s?(.*)$")
 
+    private fun isPoint(b: CardBlock?) = b is Bullet || b is Numbered
+
+    /** The blocks with the points of each list kept together. */
+    fun groups(blocks: List<CardBlock>): List<List<CardBlock>> = blocks.fold(ArrayList<ArrayList<CardBlock>>()) { out, b ->
+      if (isPoint(b) && isPoint(out.lastOrNull()?.last())) out.last().add(b) else out.add(arrayListOf(b))
+      out
+    }
+
     /** Splits card text into blocks; plain text stays one paragraph. */
     fun parse(text: String): List<CardBlock> {
       val out = ArrayList<CardBlock>()

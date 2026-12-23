@@ -43,6 +43,7 @@ import com.mousewerk.sprig.app.FocusSession.Phase
 import com.mousewerk.sprig.app.Reminders
 import com.mousewerk.sprig.domain.Grove
 import com.mousewerk.sprig.domain.L
+import com.mousewerk.sprig.domain.percentText
 
 val focusOptions = listOf(15, 25, 45, 60)
 
@@ -122,7 +123,7 @@ private fun FocusScene(f: FocusSession, modifier: Modifier) {
     Phase.WILTED -> "focusWilted"; Phase.DONE, Phase.BREAK -> "focusBloomed"
     else -> when (stage) { Grove.Stage.SEED, Grove.Stage.SPROUT -> "focusPlantSeedling"; Grove.Stage.SAPLING -> "focusPlantSprouting"; Grove.Stage.YOUNG_TREE -> "focusPlantGrowing"; else -> "focusPlantFlourishing" }
   })
-  val percent = "${(f.progress * 100).toInt()}%"
+  val percent = percentText((f.progress * 100).toInt())
   // Between two stages the plant keeps growing a little, so a long stage doesn't look frozen
   val limits = listOf(0f, 0.05f, 0.25f, 0.5f, 0.75f, 1f)
   val i = limits.indexOfLast { f.progress >= it }.coerceIn(0, 4)
