@@ -69,7 +69,7 @@ fun LibraryScreen(folder: String?) {
   }
   var newFolder by remember { mutableStateOf(false) }
   val here = store.folders.firstOrNull { it.id == folder }
-  if (folder != null && here == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  if (folder != null && here == null) { Gone(); return }
   val sort = app.prefs.string(Prefs.LIBRARY_SORT)
   val q = query.trim()
   val docs = sorted(store.documents.filter { if (q.isEmpty()) it.folderId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })

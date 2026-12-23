@@ -48,7 +48,7 @@ fun OcclusionScreen(deckId: String) {
   val app = LocalApp.current
   val nav = LocalNav.current
   val scope = rememberCoroutineScope()
-  val deck = app.store.deck(deckId) ?: run { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  val deck = app.store.deck(deckId) ?: run { Gone(); return }
   var picture by remember { mutableStateOf<Bitmap?>(null) }
   var loading by remember { mutableStateOf(false) }
   var boxes by remember { mutableStateOf<List<Field2>>(emptyList()) }

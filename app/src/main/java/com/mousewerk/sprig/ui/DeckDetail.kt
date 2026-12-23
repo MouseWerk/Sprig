@@ -75,7 +75,7 @@ fun DeckScreen(id: String) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val scope = rememberCoroutineScope()
   val deck = store.deck(id)
-  if (deck == null) { LaunchedEffect(Unit) { nav.popBackStack() }; Box(Modifier.fillMaxSize().background(C.screen)); return }
+  if (deck == null) { Gone(); Box(Modifier.fillMaxSize().background(C.screen)); return }
   val cards by produceState<List<Card>?>(null, id, store.version) { value = withContext(Dispatchers.IO) { store.cards(id) } }
   val exam = deck.examDate?.let { DayKey.daysBetween(DayKey.of(), it) }?.takeIf { it in 2..180 }
   val forecast by produceState<MemoryForecast?>(null, id, store.version, exam) { value = withContext(Dispatchers.IO) { MemoryForecast.make(store.forecastInput(id), exam ?: 30) } }
@@ -329,6 +329,7 @@ private fun Legend(color: androidx.compose.ui.graphics.Color, text: String) = Ro
 }
 
 /** Adds or edits one card: text, highlights and pictures on both sides. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Unit) {
   val app = LocalApp.current
@@ -340,21 +341,27 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
   var delete by remember { mutableStateOf(false) }
   val added = remember { mutableStateListOf<String>() }
   fun leave() { if (added.isNotEmpty()) store.dropImages(added.toList()); close() }
+  val ready = q.raw.isNotBlank() && a.raw.isNotBlank() && into != null
+  fun save() {
+    val target = into
+    if (card == null) { if (target != null) store.append(listOf(CardPair(q.raw, a.raw)), target.id) }
+    // A side that wasn't touched stays exactly as stored
+    else store.saveCard(card, if (q == EditableSide.of(card.question)) card.question else q.raw, if (a == EditableSide.of(card.answer)) card.answer else a.raw)
+    store.dropImages(added.filter { it !in q.raw && it !in a.raw })
+    if (card == null && deck == null) app.toast(L("deckDetailsCardAdded"))
+    close()
+  }
   Sheet(::leave) {
-    Text(L(if (card == null) "deckDetailsAddCard" else "deckDetailsEditCard"), style = T.title2, color = C.text)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(L(if (card == null) "deckDetailsAddCard" else "deckDetailsEditCard"), Modifier.weight(1f), style = T.title2, color = C.text)
+      // In reach while the keyboard covers the large button
+      if (WindowInsets.isImeVisible) TextButton(::save, enabled = ready) { Text(L("save"), style = T.head) }
+    }
     if (deck == null) Group { ChoiceRow(L("homeDeck").replaceFirstChar { it.uppercase() }, store.decks.map { it to it.name }, into, Icons.Rounded.Style) { into = it } }
     EditSide(sideName("deckDetailsQuestionLabel"), L("deckDetailsQuestionPlaceholder"), q, marking, added) { q = it }
     EditSide(L("swipeAnswer"), L("deckDetailsAnswerPlaceholder"), a, marking, added) { a = it }
     Group(footer = L(if (marking) "flashcardTapWordsToHighlight" else "editorHighlightFooter")) { ToggleRow(L("editorHighlightWords"), marking, Icons.Rounded.BorderColor) { marking = it } }
-    PrimaryButton(L("save"), enabled = q.raw.isNotBlank() && a.raw.isNotBlank() && into != null) {
-      val target = into
-      if (card == null) { if (target != null) store.append(listOf(CardPair(q.raw, a.raw)), target.id) }
-      // A side that wasn't touched stays exactly as stored
-      else store.saveCard(card, if (q == EditableSide.of(card.question)) card.question else q.raw, if (a == EditableSide.of(card.answer)) card.answer else a.raw)
-      store.dropImages(added.filter { it !in q.raw && it !in a.raw })
-      if (card == null && deck == null) app.toast(L("deckDetailsCardAdded"))
-      close()
-    }
+    PrimaryButton(L("save"), enabled = ready, onClick = ::save)
     if (card != null) QuietButton(L("deckDetailsDeleteCard"), danger = true) { delete = true }
   }
   if (delete && card != null) Ask(L("deckDetailsDeleteCard"), L("deckDetailsDeleteFlashcardMessage"), L("delete"), true, { delete = false }) { app.haptics.play(Haptics.Event.DELETE); store.delete(card); close() }
@@ -423,7 +430,7 @@ fun Highlightable(text: String, style: TextStyle, center: Boolean, change: (Stri
 fun NotebookScreen(id: String) {
   val store = LocalApp.current.store
   val nav = LocalNav.current
-  val deck = store.deck(id) ?: run { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  val deck = store.deck(id) ?: run { Gone(); return }
   var text by rememberSaveable { mutableStateOf(deck.notes) }
   var editing by rememberSaveable { mutableStateOf(false) }
   fun save() { store.deck(id)?.let { if (it.notes != text) store.update(it.copy(notes = text)) } }

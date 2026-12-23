@@ -127,8 +127,8 @@ class AppModel(val context: Context) {
     sync.stop(); upload.stop()
     store.deleteEverything()
     sync.forget()
-    File(context.cacheDir, "incoming").deleteRecursively()
-    File(context.cacheDir, "share").deleteRecursively()
+    // Covers of the PDFs, received and shared files
+    context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
     for (name in listOf("SQLite-2.x", "decks")) File(context.filesDir, name).deleteRecursively()
     settingsChanged()
   }

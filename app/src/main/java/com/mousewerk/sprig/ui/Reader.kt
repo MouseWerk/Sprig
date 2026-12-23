@@ -213,7 +213,7 @@ fun ReaderScreen(id: String) {
   val nav = LocalNav.current
   val scope = rememberCoroutineScope()
   val d = app.store.document(id)
-  if (d == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  if (d == null) { Gone(); return }
   var password by remember { mutableStateOf<String?>(null) }
   val opened by produceState<Any?>(null, id, password) {
     val ink = Ink(app, d.fileName)

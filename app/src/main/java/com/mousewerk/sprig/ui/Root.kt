@@ -40,6 +40,14 @@ private val tabs = listOf(Tab("home", "home", Icons.Rounded.Home), Tab("decks", 
 /** Goes to a screen once, even when tapped twice. */
 fun NavController.go(route: String) { if (currentDestination?.route != route) navigate(route) { launchSingleTop = true } }
 
+/** What a screen shows was deleted: leaves it, unless it's already on its way out. */
+@Composable
+fun Gone() {
+  val nav = LocalNav.current
+  val entry = androidx.lifecycle.compose.LocalLifecycleOwner.current
+  LaunchedEffect(Unit) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
+}
+
 private fun NavController.tab(route: String) = navigate(route) { popUpTo(graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
 
 /** Closes everything that is open and shows a tab's first screen. */

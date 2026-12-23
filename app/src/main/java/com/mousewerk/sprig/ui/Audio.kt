@@ -53,7 +53,7 @@ fun AudioScreen(folder: String?) {
   val pick = remember { Picking() }
   var newFolder by remember { mutableStateOf(false) }
   val here = store.folders.firstOrNull { it.id == folder }
-  if (folder != null && here == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  if (folder != null && here == null) { Gone(); return }
   val sort = app.prefs.string(AUDIO_SORT)
   val q = query.trim()
   val tracks = sorted(store.tracks.filter { if (q.isEmpty()) it.folderId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })

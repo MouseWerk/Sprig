@@ -40,7 +40,7 @@ fun NoteCardsScreen(deckId: String, notes: Boolean) {
   val app = LocalApp.current
   val nav = LocalNav.current
   val context = LocalContext.current
-  val deck = app.store.deck(deckId) ?: run { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  val deck = app.store.deck(deckId) ?: run { Gone(); return }
   val start = rememberSaveable { if (notes) deck.notes else "" }
   var text by rememberSaveable { mutableStateOf(start) }
   var found by remember { mutableStateOf<List<CardPair>?>(null) }

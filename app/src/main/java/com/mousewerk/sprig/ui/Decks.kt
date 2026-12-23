@@ -107,7 +107,7 @@ fun DecksScreen(folder: String?) {
   var menu by remember { mutableStateOf(false) }
   var newFolder by remember { mutableStateOf(false) }
   val here = store.folders.firstOrNull { it.id == folder }
-  if (folder != null && here == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
+  if (folder != null && here == null) { Gone(); return }
   val sort = app.prefs.string(Prefs.DECK_SORT)
   val all = store.folders(FolderKind.DECK)
   val q = query.trim()
