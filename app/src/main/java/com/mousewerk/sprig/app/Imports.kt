@@ -94,6 +94,7 @@ private fun AppModel.readCards(file: File, name: String, progress: (Int, Int) ->
 fun AppModel.importFile(file: File, name: String, chosen: String? = null, folder: String? = null, progress: (Int, Int) -> Unit = { _, _ -> }): Imported {
   val title = chosen?.trim()?.ifEmpty { null } ?: name.substringBeforeLast('.').trim()
   val kind = fileKind(name, file)
+  var copied: File? = null
   return try { store.db.strictly {
     when (kind) {
       FileKind.DECK, FileKind.ANKI -> {
@@ -103,17 +104,17 @@ fun AppModel.importFile(file: File, name: String, chosen: String? = null, folder
         Imported.NewDeck(deck, c.cards.size)
       }
       FileKind.PDF -> {
-        val saved = files.add(file.inputStream(), if (name.endsWith(".pdf", true)) name else "$name.pdf", files.library, "document.pdf")
+        val saved = files.add(file.inputStream(), if (name.endsWith(".pdf", true)) name else "$name.pdf", files.library, "document.pdf").also { copied = File(files.library, it) }
         Imported.Pdf(store.addDocument(title.ifEmpty { L("pdfDocument") }, saved, pdfPages(File(files.library, saved)), folder))
       }
       FileKind.AUDIO -> {
-        val saved = files.add(file.inputStream(), name, files.audio, "audio.mp3")
+        val saved = files.add(file.inputStream(), name, files.audio, "audio.mp3").also { copied = File(files.audio, it) }
         Imported.Sound(store.addTrack(title.ifEmpty { L("incomingDefaultAudioName", "date" to today()) }, saved, audioSeconds(File(files.audio, saved)), folder))
       }
       FileKind.UNKNOWN -> Imported.Failed(L("incomingUnsupported"))
     } }
   // Also when memory runs out: a file must never close the app
-  } catch (e: Throwable) { Imported.Failed(if (kind == FileKind.PDF) L("exploreSaveDocFailed") else message(e, kind == FileKind.ANKI)) }
+  } catch (e: Throwable) { copied?.delete(); Imported.Failed(if (kind == FileKind.PDF) L("exploreSaveDocFailed") else message(e, kind == FileKind.ANKI)) }
 }
 
 private fun today() = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(Strings.locale))

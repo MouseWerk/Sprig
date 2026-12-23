@@ -120,7 +120,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
   /** Opens the server and makes a new code. */
   fun host(address: String?) {
     stop()
-    memory.belongTo(store.installation)
+    try { memory.belongTo(store.installation); memory.deviceId } catch (e: Exception) { phase = Phase.Failed(problem(e)); return }
     if (address == null) { phase = Phase.Failed(Problem.NO_WIFI); return }
     val r = Run()
     run = r
@@ -251,13 +251,13 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
 
   /** Runs the whole sync; call it off the main thread. */
   fun join(to: DeviceSync.Invitation) {
-    memory.belongTo(store.installation)
     stop()
     val r = Run()
     run = r
     r.show(Phase.Working(to.name, 0, 0))
     fun call(path: String, body: ByteArray, timeout: Int = 60_000) = SyncWire.call(to, path, body, timeout) { r.sockets.clear(); r.sockets += it; if (!r.live) throw IOException("Stopped") }
     try {
+      memory.belongTo(store.installation)
       val mine = snapshot()
       memory.keepBefore(mine)
       val request = DeviceSync.Exchange(DeviceSync.VERSION, device, memory.base(to.device)?.syncId, mine)
@@ -299,7 +299,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     } catch (e: Exception) { r.show(Phase.Failed(problem(e))) }
   }
 
-  private fun isFull(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() || "database or disk is full" in it.message.orEmpty() }
+  private fun isFull(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() || "database or disk is full" in it.message.orEmpty() || "disk I/O error" in it.message.orEmpty() }
 
   private fun problem(e: Exception): Problem = when {
     isFull(e) -> Problem.NO_SPACE

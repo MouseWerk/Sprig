@@ -194,6 +194,13 @@ class SyncTest {
     }
   }
 
+  @Test fun aFullStorageEndsTheSyncWithoutACrash() {
+    val root = File(tempDir(), "file").also { it.writeText("no folder can be made here") }
+    val s = SyncSession(TestStore().store, SyncMemory(File(root, "memory")), "A", "3.1.1")
+    s.host("127.0.0.1"); assertTrue(s.phase is SyncSession.Phase.Failed); assertNull(s.invitation)
+    s.join(DeviceSync.Invitation("127.0.0.1", 1, DeviceSync.newKey(), java.util.UUID.randomUUID().toString(), "B")); assertTrue(s.phase is SyncSession.Phase.Failed)
+  }
+
   @Test fun aWrongKeyGetsNothing() {
     val a = Device("A"); val b = Device("B")
     a.session.host("127.0.0.1")

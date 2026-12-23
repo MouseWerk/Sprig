@@ -1054,6 +1054,8 @@
 "next": "Weiter",
 "noAudioMessage": "Noch keine Audiodateien",
 "noDeckMessage": "Noch keine Decks. Erstelle dein erstes Deck!",
+"noSpaceText": "Der Speicher deines Geräts ist so voll, dass Sprig deine Daten nicht öffnen kann. Es ist nichts verloren. Schaffe etwas Platz und öffne Sprig dann erneut.",
+"noSpaceTitle": "Kein Speicherplatz mehr",
 "noteCardsAdd": "Karten hinzufügen",
 "noteCardsDiscard": "Diese Notizen verwerfen?",
 "noteCardsHint": "Sprig findet Begriffe mit Erklärung, Fragen mit der Antwort darunter, Überschriften mit einer Liste und Sätze mit ==markierten== Wörtern.",

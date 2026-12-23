@@ -1054,6 +1054,8 @@
 "next": "Next",
 "noAudioMessage": "No audio files yet",
 "noDeckMessage": "No decks yet. Create your first deck!",
+"noSpaceText": "Your device’s storage is so full that Sprig can’t open your data. Nothing is lost. Free up some space, then open Sprig again.",
+"noSpaceTitle": "No Space Left",
 "noteCardsAdd": "Add Cards",
 "noteCardsDiscard": "Discard these notes?",
 "noteCardsHint": "Sprig finds terms with their meaning, questions with the answer below, headings with a list and sentences with ==marked== words.",

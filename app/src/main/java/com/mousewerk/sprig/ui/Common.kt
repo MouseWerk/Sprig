@@ -20,6 +20,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -180,20 +185,27 @@ fun MenuItem(text: String, icon: ImageVector? = null, danger: Boolean = false, e
 
 // Buttons
 
+/** The icon belongs to the first word, so it stays there when large text needs a second line. */
+@Composable
+private fun ButtonLabel(text: String, icon: ImageVector?) {
+  if (icon == null) { Text(text, style = T.head, textAlign = TextAlign.Center); return }
+  val (wide, high) = with(LocalDensity.current) { 30.dp.toSp() to 22.dp.toSp() }
+  val label = remember(text) { buildAnnotatedString { appendInlineContent("icon", " "); append(text) } }
+  Text(label, style = T.head, textAlign = TextAlign.Center, inlineContent = mapOf("icon" to InlineTextContent(Placeholder(wide, high, PlaceholderVerticalAlign.TextCenter)) { Icon(icon, null, Modifier.size(22.dp)) }))
+}
+
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, color: Color = C.sprig, onColor: Color = C.onSprig, onClick: () -> Unit) =
   Button(onClick, modifier.fillMaxWidth().heightIn(min = 54.dp), enabled, RoundedCornerShape(27.dp),
     ButtonDefaults.buttonColors(color, onColor, C.fill, C.subtle), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
-    if (icon != null) { Icon(icon, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
-    Text(text, style = T.head, textAlign = TextAlign.Center)
+    ButtonLabel(text, icon)
   }
 
 @Composable
 fun QuietButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) =
   Button(onClick, modifier.fillMaxWidth().heightIn(min = 54.dp), enabled, RoundedCornerShape(27.dp),
     ButtonDefaults.buttonColors(if (danger) C.danger.copy(alpha = 0.12f) else C.sprigFill, if (danger) C.danger else C.sprig, C.fill, C.subtle), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
-    if (icon != null) { Icon(icon, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
-    Text(text, style = T.head, textAlign = TextAlign.Center)
+    ButtonLabel(text, icon)
   }
 
 @Composable
@@ -396,7 +408,9 @@ fun Context.shareFile(file: java.io.File, mime: String) {
   val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
   val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
   send.clipData = android.content.ClipData.newRawUri(null, uri)
-  startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+  // Sprig itself takes such files too, but not from itself
+  startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    .putExtra(android.content.Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(this, com.mousewerk.sprig.MainActivity::class.java))))
 }
 
 

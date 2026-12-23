@@ -36,6 +36,7 @@ class TodayWidget : AppWidgetProvider() {
     }
 
     private fun show(c: Context, m: AppWidgetManager, id: Int) {
+      if (!c.sprigReady) return
       if (Build.VERSION.SDK_INT >= 31) {
         m.updateAppWidget(id, RemoteViews(mapOf(SizeF(100f, 90f) to view(c, 0), SizeF(140f, 220f) to view(c, 2), SizeF(140f, 290f) to view(c, 3))))
       } else {

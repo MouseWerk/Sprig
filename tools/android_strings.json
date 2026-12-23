@@ -330,5 +330,13 @@
   "readerShareMarkedFailed": {
     "en": "Your marks can’t be added to a copy of this PDF, for example because it is protected or damaged. You can still share the PDF itself.",
     "de": "Deine Markierungen lassen sich nicht in eine Kopie dieses PDFs schreiben, zum Beispiel weil es geschützt oder beschädigt ist. Das PDF selbst kannst du trotzdem teilen."
+  },
+  "noSpaceTitle": {
+    "en": "No Space Left",
+    "de": "Kein Speicherplatz mehr"
+  },
+  "noSpaceText": {
+    "en": "Your device’s storage is so full that Sprig can’t open your data. Nothing is lost. Free up some space, then open Sprig again.",
+    "de": "Der Speicher deines Geräts ist so voll, dass Sprig deine Daten nicht öffnen kann. Es ist nichts verloren. Schaffe etwas Platz und öffne Sprig dann erneut."
   }
 }

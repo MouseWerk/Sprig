@@ -96,7 +96,8 @@ class PdfTest {
   /** Marks real files for a look with other PDF programs. */
   @Test fun markRealFiles() {
     val dir = System.getenv("SPRIG_PDFS"); assumeTrue(dir != null)
-    for (f in File(dir!!).listFiles()!!.filter { it.name.endsWith(".pdf") && !it.name.startsWith("marked-") }) {
+    File(dir!!, "packed.pdf").writeBytes(packed(body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>"; it[2] = "<</Type/Page/Rotate 90/Parent 2 0 R>>" }))
+    for (f in File(dir).listFiles()!!.filter { it.name.endsWith(".pdf") && !it.name.startsWith("marked-") }) {
       val ok = PdfMarks.write(f, mapOf(0 to listOf(pen, text, PdfMark("marker", 0xF2C200, 0.026f, listOf(0.1f, 0.7f, 0.5f, 0.72f, 0.9f, 0.7f)))), File(dir, "marked-${f.name}"))
       println("${f.name} $ok")
       if (!ok) File(dir, "marked-${f.name}").delete()

@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
@@ -140,6 +142,12 @@ private fun Main(app: AppModel) {
     app.notice?.let { n -> AlertDialog({ app.notice = null }, { TextButton({ app.notice = null }) { Text("OK") } }, text = { Text(n, style = T.body, color = C.text) }, containerColor = C.raised) }
     app.busy?.let { b -> AlertDialog({}, {}, containerColor = C.raised, text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) { CircularProgressIndicator(Modifier.size(28.dp)); Text(b, style = T.body, color = C.text) } }) }
   }
+}
+
+/** Instead of the app when storage is so full that the data can't be opened. */
+@Composable
+fun NoSpace(again: () -> Unit) = Box(Modifier.fillMaxSize().background(C.screen).safeDrawingPadding().verticalScroll(rememberScrollState()), Alignment.Center) {
+  Empty(Icons.Rounded.SdStorage, L("noSpaceTitle"), L("noSpaceText"), Modifier.widthIn(max = 460.dp)) { PrimaryButton(L("syncTryAgain"), Modifier.padding(top = 8.dp), onClick = again) }
 }
 
 /** Files dragged in from another app, side by side on a tablet for instance, are imported like picked ones. */

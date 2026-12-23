@@ -165,7 +165,7 @@ class Ink(private val app: AppModel, name: String) {
     waiting[file.path]?.let { pages = it; return }
     if (!file.isFile) return
     pages = runCatching { SprigJson.standard.decodeFromString(InkData.serializer(), file.readText()).pages }
-      .getOrElse { file.copyTo(File(file.path + ".damaged"), true); emptyMap() }
+      .getOrElse { runCatching { file.copyTo(File(file.path + ".damaged"), true) }; emptyMap() }
   }
 
   fun of(page: Int): List<Stroke> = pages[page].orEmpty()

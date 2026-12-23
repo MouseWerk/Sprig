@@ -13,18 +13,29 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.mousewerk.sprig.app.sprig
+import com.mousewerk.sprig.app.sprigReady
 import com.mousewerk.sprig.data.Prefs
 import com.mousewerk.sprig.domain.Strings
 import com.mousewerk.sprig.ui.LocalApp
+import com.mousewerk.sprig.ui.NoSpace
 import com.mousewerk.sprig.ui.Root
 import com.mousewerk.sprig.ui.SprigTheme
 
 class MainActivity : ComponentActivity() {
+  /** Opened while there was no space for the database. */
+  private var waiting = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     installSplashScreen()
     super.onCreate(savedInstanceState)
     Strings.systemChanged(resources.configuration.locales[0])
-    if (savedInstanceState == null) take(intent)
+    if (!sprigReady) {
+      enableEdgeToEdge()
+      setContent { SprigTheme("system") { NoSpace { if (sprigReady) recreate() } } }
+      waiting = true
+      return
+    }
+    if (savedInstanceState == null || savedInstanceState.getBoolean("waiting")) take(intent)
     val app = sprig
     setContent {
       val theme = app.prefs.string(Prefs.THEME)
@@ -39,16 +50,23 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putBoolean("waiting", waiting)
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    take(intent)
+    if (sprigReady) take(intent)
   }
 
   override fun onResume() {
     super.onResume()
-    // A new day may have begun while Sprig was away
+    if (!sprigReady) return
+    if (waiting) { recreate(); return }
     sprig.saveAgain()
+    // A new day may have begun while Sprig was away
     sprig.store.dayMayHaveChanged()
     sprig.refreshOutside()
   }

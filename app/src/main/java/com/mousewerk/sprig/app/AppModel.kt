@@ -49,8 +49,15 @@ class SprigApp : Application() {
   lateinit var model: AppModel; private set
   override fun onCreate() {
     super.onCreate()
-    model = AppModel(this)
+    start()
+  }
+
+  /** False when storage is so full that not even the database opens; whoever needs it tries again. */
+  fun start(): Boolean {
+    if (::model.isInitialized) return true
+    try { model = AppModel(this) } catch (e: Exception) { if (AndroidSql.isStorage(e)) return false else throw e }
     model.takeOverOldApp()
+    return true
   }
 
   override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -59,6 +66,8 @@ class SprigApp : Application() {
   }
 }
 
+/** Whether the data can be used; see [SprigApp.start]. */
+val Context.sprigReady: Boolean get() = (applicationContext as SprigApp).start()
 val Context.sprig: AppModel get() = (applicationContext as SprigApp).model
 
 /** What the whole app shares: the store, settings, sounds, and what is open. */
@@ -67,7 +76,7 @@ class AppModel(val context: Context) {
   val files = FileStore(context.filesDir).apply { covers = File(context.cacheDir, "covers") }
   private val settings = PrefsFile(context) { good -> scope.launch { if (good) saved("settings") else saveFailed("settings") } }
   val prefs = Prefs(settings)
-  val store: Store = Store(SavingSql(AndroidSql.open(File(context.filesDir, "sprig.db")), AndroidSql::isStorage) { good ->
+  val store: Store = Store(SavingSql(openDatabase(context), AndroidSql::isStorage) { good ->
     // A moment later, when the change on its way is through
     scope.launch(Dispatchers.Main) { if (good) { saved("database"); store.reload() } else saveFailed("database") }
   }, files, prefs)
@@ -144,7 +153,7 @@ class AppModel(val context: Context) {
     focus.reset()
     sync.stop(); upload.stop()
     try { store.deleteEverything() } catch (_: Exception) { notSaved = true; store.reload(); return }
-    sync.forget()
+    runCatching { sync.forget() }
     // Covers of the PDFs, received and shared files
     context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
     Covers.clear()
@@ -220,6 +229,23 @@ class AppModel(val context: Context) {
     }
     return uri.lastPathSegment?.substringAfterLast('/') ?: "file"
   }
+}
+
+/**
+ * SQLite needs a little space just to open. A small file keeps it: on a full
+ * device it makes way, and so do covers and other files that can be made again.
+ */
+private fun openDatabase(context: Context): Sql {
+  val file = File(context.filesDir, "sprig.db")
+  val reserve = File(context.noBackupFilesDir, "reserve")
+  val db = try { AndroidSql.open(file) } catch (e: Exception) {
+    if (!AndroidSql.isStorage(e)) throw e
+    reserve.delete()
+    context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+    AndroidSql.open(file)
+  }
+  if (!reserve.isFile && context.filesDir.usableSpace > 20_000_000) runCatching { FileStore.write(reserve, ByteArray(512 * 1024).inputStream()) }
+  return db
 }
 
 /** Settings in Android's own small key-value file. */

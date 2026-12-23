@@ -64,6 +64,7 @@ object Reminders {
     Intent(Intent.ACTION_VIEW, Uri.parse(link), c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
   internal fun fired(c: Context, action: String?) {
+    if (!c.sprigReady) return
     val m = c.sprig
     when (action) {
       "later" -> {
