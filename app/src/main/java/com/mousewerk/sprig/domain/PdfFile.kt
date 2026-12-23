@@ -54,7 +54,7 @@ internal class PdfLexer(val b: ByteBuffer, var at: Int) {
     if (w.all { it in '0'..'9' }) {
       val back = at
       val g = word()
-      if (g.isNotEmpty() && g.all { it in '0'..'9' }) { skip(); if (peek() == 'R'.code) { at++; if (isDelimiter(peek())) return PdfRef(w.toInt()).also { it.generation = g.toInt() } } }
+      if (g.isNotEmpty() && g.all { it in '0'..'9' }) { skip(); if (peek() == 'R'.code) { at++; if (isDelimiter(peek())) return w.toIntOrNull()?.let { PdfRef(it).also { r -> r.generation = g.toIntOrNull() ?: 0 } } /* Apple's writer sometimes points to objects with impossible numbers: nothing there */ } }
       at = back
     }
     return n

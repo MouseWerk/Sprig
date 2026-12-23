@@ -213,6 +213,15 @@ class MarksSyncTest {
     settled(a, b, listOf("pen 0.70", "rects 0.50"))
   }
 
+  @Test fun anUpdateAfterABrokenSync() {
+    val a = Device("A", pdf()); val b = Phone(); sync(a, b)
+    // The old version noted the guest's file as the outcome, but it never came
+    b.add(line(0.3f)); breakOff(a, b)
+    a.t.root.resolve("memory").listFiles()!!.filter { it.name.startsWith("marks-") || it.name.startsWith("tracks-") }.forEach { it.delete() }
+    a.add(line(0.1f)); sync(a, b); assertEquals(listOf("pen 0.10", "pen 0.30"), a.seen()); sync(a, b)
+    settled(a, b, listOf("pen 0.10", "pen 0.30"))
+  }
+
   @Test fun aDeletedMarkCanBeTakenBack() {
     val a = Device("A", pdf()); a.add(line(0.1f)); val b = Device("B"); sync(a, b)
     val before = a.here(); a.set(emptyList()); assertEquals(1, a.marks.get(NAME).gone[0]!!.size)

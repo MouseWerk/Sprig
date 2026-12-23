@@ -116,9 +116,9 @@ class PdfTest {
   private fun places(f: File, id: String) = PdfMarks.content(f)!!.own[0]!!.first { it.id == id }.at.toSet()
 
   @Test fun aSharedCopyHoldsNothingThatWasRemoved() {
-    val pages = body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>"; it[2] = "<</Type/Page/Annots[ <</Subtype/Text/Contents(Fremd)>> ]/Parent 2 0 R>>" }
+    val pages = body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>"; it[2] = "<</Type/Page/Annots[ <</Subtype/Text/Contents(Fremd)>> ]/Parent 2 0 R/Odd 18446744073386459286 0 R>>" }
     // One written by the iOS app, or packed by another program, is no update of ours
-    val foreign = pages.toMutableList().also { it[2] = "<</Type/Page/Annots[<</Subtype/Text/Contents(Fremd)>> <</Subtype/Highlight/SprigGroup(A)/Contents($secret)/C[0 1 0]/QuadPoints[20 200 120 200 20 190 120 190]>>]/Parent 2 0 R>>" }
+    val foreign = pages.toMutableList().also { it[2] = "<</Type/Page/Odd 18446744073386459286 0 R/Annots[<</Subtype/Text/Contents(Fremd)>> <</Subtype/Highlight/SprigGroup(A)/Contents($secret)/C[0 1 0]/QuadPoints[20 200 120 200 20 190 120 190]>>]/Parent 2 0 R>>" }
     for ((name, b) in listOf("plain" to plain(pages, ""), "packed" to packed(pages), "foreign" to plain(foreign, ""), "foreign packed" to packed(foreign))) {
       val lib = file(b); val to = file(ByteArray(0)); val step = file(ByteArray(0)); val inside = name.startsWith("foreign")
       // What two syncs leave: a note is written, then deleted, and another mark stays
@@ -145,14 +145,18 @@ class PdfTest {
 
   @Test fun anUpdateOfAnotherProgramOnTopIsKept() {
     val pages = body.toMutableList().also { it[1] = "<</Type/Pages/Count 3/MediaBox[0 0 200 300]/Kids[3 0 R 4 0 R]>>" }
-    val lib = file(plain(pages, "")); val step = file(ByteArray(0)); val to = file(ByteArray(0))
-    assertTrue(PdfMarks.write(lib, mapOf(0 to listOf(note("A", 0.3f, secret))), step)); step.copyTo(lib, true)
-    // It replaces the third page and copies our key into its trailer, as some do
-    val old = lib.readText(Charsets.ISO_8859_1); val prev = old.substringAfterLast("startxref\n").substringBefore("\n"); val from = Regex("/SprigFrom (\\d+)").findAll(old).last().groupValues[1]
-    val more = "9 0 obj\n<</Type/Page/Parent 4 0 R/Annots[<</Subtype/Text/Contents(Fremd)>>]>>\nendobj\n"
-    lib.writeText(old + more + "xref\n9 1\n%010d 00000 n \ntrailer\n<</Size 40/Root 1 0 R/Prev $prev/SprigFrom $from>>\nstartxref\n${old.length + more.length}\n%%%%EOF".format(old.length), Charsets.ISO_8859_1)
-    assertTrue(PdfMarks.clean(lib, emptyMap(), mapOf(0 to places(lib, "A")), emptyMap(), to))
-    assertFalse(holds(to, secret)); assertTrue("the other program's change stays", holds(to, "Fremd"))
+    for (deleted in listOf(false, true)) {
+      val lib = file(plain(pages, "")); val step = file(ByteArray(0)); val to = file(ByteArray(0))
+      assertTrue(PdfMarks.write(lib, mapOf(0 to listOf(note("A", 0.3f, secret))), step)); step.copyTo(lib, true)
+      // Hidden before the other program comes, so nothing but the older bytes still has it
+      if (deleted) { assertTrue(PdfMarks.change(lib, mapOf(0 to places(lib, "A")), emptyMap(), step)); step.copyTo(lib, true) }
+      // It replaces the third page and copies our key into its trailer, as some do
+      val old = lib.readText(Charsets.ISO_8859_1); val prev = old.substringAfterLast("startxref\n").substringBefore("\n"); val from = Regex("/SprigFrom (\\d+)").findAll(old).last().groupValues[1]
+      val more = "9 0 obj\n<</Type/Page/Parent 4 0 R/Annots[<</Subtype/Text/Contents(Fremd)>>]>>\nendobj\n"
+      lib.writeText(old + more + "xref\n9 1\n%010d 00000 n \ntrailer\n<</Size 40/Root 1 0 R/Prev $prev/SprigFrom $from>>\nstartxref\n${old.length + more.length}\n%%%%EOF".format(old.length), Charsets.ISO_8859_1)
+      assertTrue(PdfMarks.clean(lib, emptyMap(), if (deleted) emptyMap() else mapOf(0 to places(lib, "A")), emptyMap(), to))
+      assertFalse(holds(to, secret)); assertTrue("the other program's change stays", holds(to, "Fremd"))
+    }
   }
 
   @Test fun filesThatCannotBeCleanedSaySo() {
@@ -180,7 +184,16 @@ class PdfTest {
     for (f in File(dir).listFiles()!!.filter { it.name.endsWith(".pdf") && !it.name.startsWith("marked-") }) {
       val ok = PdfMarks.write(f, mapOf(0 to listOf(pen, text, PdfMark("marker", 0xF2C200, 0.026f, listOf(0.1f, 0.7f, 0.5f, 0.72f, 0.9f, 0.7f)))), File(dir, "marked-${f.name}"))
       println("${f.name} $ok")
-      if (!ok) File(dir, "marked-${f.name}").delete()
+      if (!ok) { File(dir, "marked-${f.name}").delete(); continue }
+      // As after two syncs: a note was written and deleted, another mark stays
+      val a = File(dir, "marked-1.tmp"); val lib = File(dir, "marked-2.tmp"); val keep = mapOf(0 to listOf(note("B", 0.6f, "Bleibt")))
+      assertTrue(PdfMarks.write(f, mapOf(0 to listOf(note("A", 0.3f, secret))), a)); assertTrue(PdfMarks.change(a, mapOf(0 to places(a, "A")), keep, lib))
+      for ((name, from) in listOf("cut" to lib, "anew" to File(dir, "marked-3.tmp").also { it.writeText(lib.readText(Charsets.ISO_8859_1).replace("/SprigFrom", "/SprigXxxx"), Charsets.ISO_8859_1) })) {
+        val to = File(dir, "marked-$name-${f.name}"); val good = PdfMarks.clean(from, keep, emptyMap(), emptyMap(), to)
+        println("${f.name} $name $good ${from.length()} ${if (good) to.length() else 0}")
+        if (good) assertFalse(holds(to, secret)) else to.delete()
+      }
+      listOf("1", "2", "3").forEach { File(dir, "marked-$it.tmp").delete() }
     }
   }
 
