@@ -50,6 +50,7 @@ class SprigApp : Application() {
   override fun onCreate() {
     super.onCreate()
     model = AppModel(this)
+    model.takeOverOldApp()
   }
 
   override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -128,6 +129,7 @@ class AppModel(val context: Context) {
     sync.forget()
     File(context.cacheDir, "incoming").deleteRecursively()
     File(context.cacheDir, "share").deleteRecursively()
+    for (name in listOf("SQLite-2.x", "decks")) File(context.filesDir, name).deleteRecursively()
     settingsChanged()
   }
 

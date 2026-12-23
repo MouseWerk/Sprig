@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mousewerk.sprig.data.FileStore
 import com.mousewerk.sprig.data.SprigJson
+import com.mousewerk.sprig.domain.PdfNotes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
@@ -109,10 +110,13 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     /** Selecting, searching and reading text came to Android's PDF renderer with version 15. */
     val hasText = Build.VERSION.SDK_INT >= 35
 
-    suspend fun open(file: File): PdfDoc = withContext(Dispatchers.IO) {
+    /** Opening with a password came with the same version. */
+    val takesPassword get() = hasText
+
+    suspend fun open(file: File, password: String? = null): PdfDoc = withContext(Dispatchers.IO) {
       if (!file.isFile) throw Failure(Problem.MISSING)
       val fd = try { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) } catch (_: Exception) { throw Failure(Problem.MISSING) }
-      try { PdfDoc(fd, PdfRenderer(fd)) } catch (e: Exception) { runCatching { fd.close() }; throw Failure(if (e is SecurityException) Problem.LOCKED else Problem.DAMAGED) }
+      try { PdfDoc(fd, if (password != null && Build.VERSION.SDK_INT >= 35) PdfRenderer(fd, android.graphics.pdf.LoadParams.Builder().setPassword(password).build()) else PdfRenderer(fd)) } catch (e: Exception) { runCatching { fd.close() }; throw Failure(if (e is SecurityException) Problem.LOCKED else Problem.DAMAGED) }
     }.also { it.measure(0) }
   }
 }
@@ -137,7 +141,7 @@ object Covers {
 
 /** One pen line, marker line or a stretch of marked text; positions in shares of the page's width. */
 @Serializable
-data class Stroke(val kind: String, val color: String, val width: Float = 0f, val points: List<Float>)
+data class Stroke(val kind: String, val color: String, val width: Float = 0f, val points: List<Float>, /** What was marked, and what was written about it. */ val text: String = "", val note: String = "")
 
 @Serializable
 private data class InkData(val version: Int = 1, val pages: Map<Int, List<Stroke>> = emptyMap())
@@ -162,6 +166,15 @@ class Ink(private val app: AppModel, name: String) {
   }
 
   fun of(page: Int): List<Stroke> = pages[page].orEmpty()
+
+  /** The marks for the list: marked text from top to bottom, then a page's drawings as one. */
+  fun notes(): List<PdfNotes.Item> = pages.toSortedMap().flatMap { (page, list) ->
+    val texts = list.withIndex().filter { it.value.kind == "rects" }.sortedBy { it.value.points.getOrElse(1) { 0f } }.map { (i, s) -> PdfNotes.Item(page, i, s.text, s.note, s.color) }
+    val lines = list.filter { it.kind != "rects" }
+    if (lines.isEmpty()) texts else texts + PdfNotes.Item(page, -1, "", "", lines.first().color, lines.size)
+  }
+  fun setNote(i: PdfNotes.Item, note: String) = change(i.page, of(i.page).mapIndexed { n, s -> if (n == i.index) s.copy(note = note) else s })
+  fun delete(i: PdfNotes.Item) = change(i.page, if (i.isText) of(i.page).filterIndexed { n, _ -> n != i.index } else of(i.page).filter { it.kind == "rects" })
 
   fun change(page: Int, strokes: List<Stroke>) { undo = (undo + (page to of(page))).takeLast(60); redo = emptyList(); put(page, strokes) }
   /** Goes on with the change that was just made (rubbing over several lines is one step). */

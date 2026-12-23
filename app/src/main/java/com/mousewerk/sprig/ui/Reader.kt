@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -34,6 +35,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
+import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -83,6 +86,7 @@ import kotlin.math.roundToInt
 const val READER_SCROLL = "pref.readerScroll"
 const val READER_SOURCE = "pref.readerCardSource"
 const val READER_COLOR = "pref.readerHighlight"
+const val READER_CHAPTER = "pref.readerChapterProgress"
 const val READER_SPEED = "pref.readerSpeechRate"
 private const val READER_DECK = "pref.readerCardDeck"
 
@@ -121,7 +125,11 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
   var reading by mutableStateOf(false)
   private var readJob: Job? = null
 
-  class CardSeed(val page: Int, val question: String, val image: String?)
+  var outline by mutableStateOf<List<OutlineEntry>?>(null)
+  /** The mark whose note is being written. */
+  var noting by mutableStateOf<PdfNotes.Item?>(null)
+
+  class CardSeed(val page: Int, val question: String, val image: String?, val answer: String = "")
 
   val document: Document? get() = app.store.document(id)
 
@@ -138,8 +146,10 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
     app.toast(L(if (on) "readerBookmarkRemoved" else "readerBookmarkAdded"))
   }
 
-  fun mark(page: Int, s: PdfDoc.Selection) {
-    ink.change(page, ink.of(page) + Stroke("rects", color, 0f, s.rects.flatMap { listOf(it.left, it.top, it.right, it.bottom) }))
+  fun mark(page: Int, s: PdfDoc.Selection, note: Boolean = false) {
+    val text = PdfNotes.clean(s.text)
+    ink.change(page, ink.of(page) + Stroke("rects", if (color == "black") "green" else color, 0f, s.rects.flatMap { listOf(it.left, it.top, it.right, it.bottom) }, text))
+    if (note) noting = PdfNotes.Item(page, ink.of(page).lastIndex, text, "", color)
     app.store.bump { it.copy(highlights = it.highlights + 1) }
     app.haptics.play(Haptics.Event.SELECT)
     picked = null
@@ -162,7 +172,7 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
       var silent = 0
       app.store.bump { it.copy(readAlouds = it.readAlouds + 1) }
       while (reading && at < doc.pages) {
-        val text = doc.text(at).replace(Regex("-\\n(?=\\p{Ll})"), "").replace('\n', ' ')
+        val text = PdfNotes.clean(doc.text(at))
         if (at != page) jump(at)
         if (text.isBlank()) { if (++silent > 3) break; at++; continue }
         silent = 0
@@ -195,11 +205,12 @@ fun ReaderScreen(id: String) {
   val scope = rememberCoroutineScope()
   val d = app.store.document(id)
   if (d == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
-  val opened by produceState<Any?>(null, id) {
+  var password by remember { mutableStateOf<String?>(null) }
+  val opened by produceState<Any?>(null, id, password) {
     val ink = Ink(app, d.fileName)
     value = try {
       withContext(Dispatchers.IO) { ink.load() }
-      val doc = PdfDoc.open(File(app.files.library, d.fileName))
+      val doc = PdfDoc.open(File(app.files.library, d.fileName), password)
       ReaderState(app, id, doc, ink, scope, d.page.coerceIn(0, maxOf(0, doc.pages - 1)))
     } catch (e: PdfDoc.Failure) { e.problem }
   }
@@ -210,7 +221,15 @@ fun ReaderScreen(id: String) {
       Box(Modifier.fillMaxSize().padding(p), Alignment.Center) {
         when (s) {
           PdfDoc.Problem.MISSING -> Empty(Icons.Rounded.SearchOff, L("readerMissingTitle"), L("readerMissingMessage"))
-          PdfDoc.Problem.LOCKED -> Empty(Icons.Rounded.Lock, L("readerLockedTitle"), L("readerLockedAndroid"))
+          PdfDoc.Problem.LOCKED -> if (!PdfDoc.takesPassword) Empty(Icons.Rounded.Lock, L("readerLockedTitle"), L("readerLockedAndroid")) else Column(Modifier.widthIn(max = 460.dp).padding(horizontal = Dim.gutter), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            var typed by remember { mutableStateOf("") }
+            Empty(Icons.Rounded.Lock, L("readerLockedTitle"), L(if (password == null) "readerLockedMessage" else "readerWrongPassword"))
+            val go = { if (typed.isNotEmpty()) password = typed }
+            TextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text(L("readerPassword")) }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), shape = RoundedCornerShape(18.dp),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Go), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { go() }),
+              colors = TextFieldDefaults.colors(focusedContainerColor = C.surface, unfocusedContainerColor = C.surface, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+            PrimaryButton(L("readerUnlock"), Modifier.fillMaxWidth(), enabled = typed.isNotEmpty() && typed != password) { go() }
+          }
           PdfDoc.Problem.DAMAGED -> Empty(Icons.Rounded.BrokenImage, L("readerDamagedTitle"), L("readerDamagedMessage"))
         }
       }
@@ -230,6 +249,7 @@ private fun Reader(s: ReaderState) {
   var ask by remember { mutableStateOf(false) }
   KeepAwake()
   LaunchedEffect(Unit) { if (s.page > 0) app.toast(L("pdfResumedOnPage", "n" to s.page + 1)); s.document?.let { app.store.save(it.copy(lastReadAt = Instant.now(), totalPages = s.doc.pages)) } }
+  LaunchedEffect(s) { s.outline = withContext(Dispatchers.IO) { s.document?.let { PdfOutline.read(File(app.files.library, it.fileName)) } ?: emptyList() } }
   LaunchedEffect(s.page) { delay(700); s.savePlace() }
   androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { s.savePlace() }
   BackHandler(s.tool != null || s.area || s.picked != null || s.searching) {
@@ -245,7 +265,8 @@ private fun Reader(s: ReaderState) {
           IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, L("back"), tint = C.text) { nav.popBackStack() }
           Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = L("pdfJumpToPage")) { ask = true }.padding(8.dp, 6.dp)) {
             Text(s.document?.name ?: "", style = T.head, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(L("readerPageOf", "page" to s.page + 1, "total" to s.doc.pages), style = T.foot, color = C.subtle, maxLines = 1)
+            val left = remember(s.outline, s.page) { s.outline?.let { PdfOutline.pagesLeft(it, s.page, s.doc.pages) } }?.takeIf { app.prefs.chosen(READER_CHAPTER) != "false" }
+            Text(L("readerPageOf", "page" to s.page + 1, "total" to s.doc.pages) + when (left) { null -> ""; 0 -> " · " + L("readerChapterLastShort"); else -> " · " + L("readerChapterLeftShort", "n" to left) }, style = T.foot, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           val marked = s.page in (s.document?.bookmarks ?: emptyList())
           IconBtn(if (marked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, L(if (marked) "readerRemoveBookmark" else "readerAddBookmark"), tint = C.sprig) { s.toggleBookmark() }
@@ -299,6 +320,7 @@ private fun Reader(s: ReaderState) {
     Ask(L("pdfJumpToPage"), null, L("pdfGo"), close = { ask = false }, enabled = n != null && n in 1..s.doc.pages, content = { Field(text, { text = it.filter(Char::isDigit).take(6) }, "1 – ${s.doc.pages}", single = true, options = KeyboardOptions(keyboardType = KeyboardType.Number)) }) { s.jump(n!! - 1) }
   }
   s.card?.let { MakeCard(s, it) { s.card = null } }
+  s.noting?.let { NoteEditor(s, it) { s.noting = null } }
 }
 
 // The pages
@@ -547,7 +569,8 @@ private fun SelectionTools(modifier: Modifier, s: ReaderState, page: Int, sel: P
   Row(modifier.background(C.raised, RoundedCornerShape(22.dp)).border(1.dp, C.line, RoundedCornerShape(22.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     for ((key, icon, work) in listOf(
       Triple("readerHighlight", Icons.Rounded.BorderColor) { s.mark(page, sel) },
-      Triple("readerMakeCard", Icons.Rounded.Style) { s.card = ReaderState.CardSeed(page, sel.text.replace(Regex("-\\n(?=\\p{Ll})"), "").replace('\n', ' '), null); s.picked = null },
+      Triple("readerAddNote", Icons.AutoMirrored.Rounded.StickyNote2) { s.mark(page, sel, true) },
+      Triple("readerMakeCard", Icons.Rounded.Style) { s.card = ReaderState.CardSeed(page, PdfNotes.clean(sel.text), null); s.picked = null },
       Triple("readerCopyText", Icons.Rounded.ContentCopy) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sprig", sel.text)); s.picked = null }))
       TextButton(work, Modifier.heightIn(min = 52.dp)) { Icon(icon, null, Modifier.size(20.dp), C.sprig); Spacer(Modifier.width(8.dp)); Text(L(key), style = T.subBold, color = C.text) }
   }
@@ -586,30 +609,170 @@ private fun SearchBar(s: ReaderState) {
   }
 }
 
-/** Small pages, bookmarks, and everything that was marked. */
+/** Small pages, the table of contents, bookmarks, and everything that was marked. */
 @Composable
 private fun Panels(s: ReaderState, close: () -> Unit) = Sheet(close, scroll = false) {
   var tab by remember { mutableIntStateOf(0) }
-  Segments(listOf(0 to L("readerPages"), 1 to L("readerBookmarks"), 2 to L("readerMarkup")), tab, Modifier.fillMaxWidth()) { tab = it }
-  val marks = s.document?.bookmarks ?: emptyList()
-  val list = when (tab) { 0 -> (0 until s.doc.pages).toList(); 1 -> marks; else -> s.ink.pages.keys.sorted() }
-  if (list.isEmpty()) Empty(if (tab == 1) Icons.Rounded.BookmarkBorder else Icons.Rounded.BorderColor, L(if (tab == 1) "readerNoBookmarks" else "readerNoNotes"), L(if (tab == 1) "readerNoBookmarksMessage" else "readerNoMarkupAndroid"))
-  else {
-    val grid = rememberLazyGridState(if (tab == 0) maxOf(0, s.page - 3) else 0)
-    key(tab) {
-      LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxWidth().heightIn(max = 560.dp), if (tab == 0) grid else rememberLazyGridState(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(list, { it }) { i ->
-          val b by produceState(s.doc.ready(i, 260), i) { if (value == null) value = s.doc.render(i, 260) }
-          val label = L("explorePage", "page" to i + 1)
-          Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { close(); s.jump(i) }.semantics(true) { contentDescription = label; selected = i == s.page }.padding(4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1 / s.doc.ratio(i)).clip(RoundedCornerShape(8.dp)).background(Color.White).border(if (i == s.page) 3.dp else 1.dp, if (i == s.page) C.sprig else C.line, RoundedCornerShape(8.dp))) {
-              Canvas(Modifier.matchParentSize()) { b?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium) }; for (k in s.ink.of(i)) stroke(k, false) }
-              if (i in marks) Icon(Icons.Rounded.Bookmark, null, Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp), C.sprig)
+  var cards by remember { mutableStateOf(false) }
+  val c = LocalContext.current
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+    for ((i, key) in listOf("readerPages", "readerContents", "readerBookmarks", "readerNotes").withIndex()) Chip(L(key), tab == i) { tab = i }
+  }
+  val tall = Modifier.fillMaxWidth().heightIn(max = 560.dp)
+  val go = { page: Int -> close(); s.jump(page) }
+  /** The chapter a page is in. */
+  fun chapter(page: Int) = s.outline?.lastOrNull { it.page in 0..page }?.title
+  when (tab) {
+    0 -> PageGrid(s, (0 until s.doc.pages).toList(), rememberLazyGridState(maxOf(0, s.page - 3)), tall, go)
+    1 -> {
+      val list = s.outline
+      if (list == null) Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { CircularProgressIndicator(color = C.sprig) }
+      else if (list.isEmpty()) Empty(Icons.AutoMirrored.Rounded.Toc, L("readerNoOutline"), L("readerNoOutlineMessage"))
+      else {
+        val now = list.indexOfLast { it.page in 0..s.page }
+        LazyColumn(tall.clip(RoundedCornerShape(Dim.card)).background(C.surface), rememberLazyListState(maxOf(0, now - 3))) {
+          items(list.size) { i ->
+            val e = list[i]
+            val label = e.title + if (e.page >= 0) ", " + L("explorePage", "page" to e.page + 1) else ""
+            Row(Modifier.fillMaxWidth().background(if (i == now) C.sprigFill else Color.Transparent).clickable(e.page >= 0) { go(e.page) }.semantics(true) { contentDescription = label; selected = i == now }.heightIn(min = 48.dp)
+              .padding(start = 18.dp + 16.dp * minOf(e.depth, 4), end = 18.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+              Text(e.title, Modifier.weight(1f), style = if (e.depth == 0) T.bodyBold else T.body, color = C.text)
+              if (e.page >= 0) Text(number(e.page + 1), style = T.sub, color = C.subtle)
             }
-            Text(number(i + 1), style = T.footBold, color = if (i == s.page) C.sprig else C.subtle)
           }
         }
       }
+    }
+    2 -> {
+      val marks = s.document?.bookmarks ?: emptyList()
+      if (marks.isEmpty()) Empty(Icons.Rounded.BookmarkBorder, L("readerNoBookmarks"), L("readerNoBookmarksMessage")) else PageGrid(s, marks, rememberLazyGridState(), tall, go, ::chapter)
+    }
+    else -> {
+      val notes = s.ink.notes()
+      if (notes.isEmpty()) Empty(Icons.Rounded.BorderColor, L("readerNoNotes"), L(if (PdfDoc.hasText) "readerNoNotesMessage" else "readerNoMarkupAndroid"))
+      else {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+          items(notes.groupBy { it.page }.toList(), key = { it.first }) { (page, list) ->
+            Group(header = listOfNotNull(L("explorePage", "page" to page + 1), chapter(page)).joinToString(" · ")) {
+              list.forEachIndexed { i, n -> if (i > 0) Line(); NoteRow(s, n, { go(n.page) }, close) }
+            }
+          }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+          PrimaryButton(L("readerMakeCards"), Modifier.weight(1f), Icons.Rounded.Style, enabled = notes.any { it.isText && it.text.isNotEmpty() }) { cards = true }
+          QuietButton(L("readerExportNotes"), Modifier.weight(1f), Icons.Rounded.Share) {
+            val name = s.document?.name ?: ""
+            val text = PdfNotes.markdown(notes, name, { L("explorePage", "page" to it) }, L("readerDrawing"))
+            c.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, L("readerHighlightsOf", "name" to name)).putExtra(android.content.Intent.EXTRA_TEXT, text), null))
+          }
+        }
+      }
+    }
+  }
+  if (cards) BulkCards(s) { cards = false }
+}
+
+@Composable
+private fun PageGrid(s: ReaderState, list: List<Int>, state: androidx.compose.foundation.lazy.grid.LazyGridState, modifier: Modifier, go: (Int) -> Unit, title: (Int) -> String? = { null }) {
+  val marks = s.document?.bookmarks ?: emptyList()
+  LazyVerticalGrid(GridCells.Adaptive(104.dp), modifier, state, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    items(list, { it }) { i ->
+      val b by produceState(s.doc.ready(i, 260), i) { if (value == null) value = s.doc.render(i, 260) }
+      val label = L("explorePage", "page" to i + 1) + if (i in marks) ", " + L("readerBookmarked") else ""
+      Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { go(i) }.semantics(true) { contentDescription = label; selected = i == s.page }.padding(4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1 / s.doc.ratio(i)).clip(RoundedCornerShape(8.dp)).background(Color.White).border(if (i == s.page) 3.dp else 1.dp, if (i == s.page) C.sprig else C.line, RoundedCornerShape(8.dp))) {
+          Canvas(Modifier.matchParentSize()) { b?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium) }; for (k in s.ink.of(i)) stroke(k, false) }
+          if (i in marks) Icon(Icons.Rounded.Bookmark, null, Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp), C.sprig)
+        }
+        Text(number(i + 1), style = T.footBold, color = if (i == s.page) C.sprig else C.subtle)
+        title(i)?.let { Text(it, style = T.foot, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun NoteRow(s: ReaderState, n: PdfNotes.Item, go: () -> Unit, close: () -> Unit) {
+  val c = LocalContext.current
+  ListRowFrame(Modifier, go) {
+    if (n.isText) Box(Modifier.size(5.dp, 34.dp).background(inkColor(n.color), CircleShape)) else Icon(Icons.Rounded.Draw, null, Modifier.size(22.dp), inkColor(n.color).let { if (it == black) C.text else it })
+    Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+      Text(if (!n.isText) plural(n.strokes, "readerStrokesOne", "readerStrokes") else n.text.ifEmpty { L("readerNoText") }, style = T.body, color = C.text, maxLines = 5, overflow = TextOverflow.Ellipsis)
+      if (n.note.isNotEmpty()) Text(n.note, style = T.sub, color = C.subtle, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    }
+    RowMenu { shut ->
+      if (n.isText) {
+        MenuItem(L(if (n.note.isEmpty()) "readerAddNote" else "readerEditNote"), Icons.AutoMirrored.Rounded.StickyNote2) { shut(); s.noting = n }
+        if (n.text.isNotEmpty()) {
+          MenuItem(L("readerMakeCard"), Icons.Rounded.Style) { shut(); close(); s.card = ReaderState.CardSeed(n.page, n.text, null, n.note) }
+          MenuItem(L("readerCopyText"), Icons.Rounded.ContentCopy) { shut(); c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sprig", n.text)) }
+        }
+      }
+      MenuItem(L("delete"), Icons.Rounded.Delete, danger = true) { shut(); s.app.haptics.play(Haptics.Event.DELETE); s.ink.delete(n) }
+    }
+  }
+}
+
+@Composable
+private fun NoteEditor(s: ReaderState, n: PdfNotes.Item, close: () -> Unit) {
+  var text by remember { mutableStateOf(n.note) }
+  Sheet(close) {
+    Text(L(if (n.note.isEmpty()) "readerAddNote" else "readerEditNote"), style = T.title2, color = C.text)
+    if (n.text.isNotEmpty()) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+      Box(Modifier.width(4.dp).fillMaxHeight().background(inkColor(n.color), CircleShape))
+      Text(n.text, style = T.sub, color = C.subtle, maxLines = 8, overflow = TextOverflow.Ellipsis)
+    }
+    Field(text, { text = it }, L("readerNotePlaceholder"), lines = 4)
+    PrimaryButton(L("save"), icon = Icons.Rounded.Check, enabled = text.trim() != n.note) { s.ink.setNote(n, text.trim()); s.app.haptics.play(Haptics.Event.SELECT); close() }
+    if (n.note.isNotEmpty()) QuietButton(L("readerDeleteNote"), icon = Icons.Rounded.Delete) { s.ink.setNote(n, ""); close() }
+  }
+}
+
+/** Many cards at once from the marked text. */
+@Composable
+private fun BulkCards(s: ReaderState, close: () -> Unit) {
+  val app = s.app
+  val items = remember { s.ink.notes().filter { it.isText && it.text.isNotEmpty() } }
+  val chosen = remember { mutableStateListOf<Int>().apply { addAll(items.indices) } }
+  val decks = app.store.decks
+  var deck by remember { mutableStateOf(app.prefs.string(READER_DECK).takeIf { app.store.deck(it) != null }) }
+  var name by remember { mutableStateOf(s.document?.name ?: "") }
+  val source = app.prefs.chosen(READER_SOURCE)?.let { it == "true" || it == "1" } ?: true
+  Sheet(close) {
+    Text(L("readerMakeCards"), style = T.title2, color = C.text)
+    Group(footer = L("readerBulkFooter")) {
+      ChoiceRow(L("readerDeck"), decks.map { it.id to it.name } + (null to L("readerNewDeck")), deck, Icons.Rounded.Style) { deck = it }
+      Line(56.dp)
+      ToggleRow(L("readerIncludeSource"), source, Icons.Rounded.Link) { app.prefs.set(READER_SOURCE, it) }
+    }
+    if (deck == null) Field(name, { name = it }, L("decksDeckName"), single = true)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(L("readerBulkChosen", "n" to chosen.size, "total" to items.size), Modifier.weight(1f), style = T.subBold, color = C.subtle)
+      val all = chosen.size == items.size
+      TextButton({ chosen.clear(); if (!all) chosen.addAll(items.indices) }) { Text(L(if (all) "readerSelectNone" else "readerSelectAll"), style = T.subBold) }
+    }
+    Group {
+      items.forEachIndexed { i, n ->
+        if (i > 0) Line()
+        val on = i in chosen
+        ListRowFrame(Modifier.semantics { selected = on }, { if (!chosen.remove(i)) chosen += i }) {
+          PickMark(on)
+          Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(n.text, style = T.body, color = C.text, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (n.note.isNotEmpty()) Text(n.note, style = T.sub, color = C.subtle, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(L("explorePage", "page" to n.page + 1), style = T.foot, color = C.subtle)
+          }
+        }
+      }
+    }
+    PrimaryButton(plural(chosen.size, "readerAddCardOne", "readerAddCards"), icon = Icons.Rounded.Check, enabled = chosen.isNotEmpty() && (deck != null || name.isNotBlank())) {
+      val title = s.document?.name ?: ""
+      val pairs = PdfNotes.pairs(items.filterIndexed { i, _ -> i in chosen }, source) { L("readerCardSource", "page" to it + 1, "name" to title) }
+      val to = deck
+      if (to == null) app.store.createDeck(name.trim(), cards = pairs).let { app.prefs.set(READER_DECK, it.id) } else { app.store.append(pairs, to); app.prefs.set(READER_DECK, to) }
+      app.haptics.play(Haptics.Event.CORRECT)
+      app.toast(plural(pairs.size, "readerCardsAddedOne", "readerCardsAdded"))
+      close()
     }
   }
 }
@@ -620,7 +783,7 @@ private fun MakeCard(s: ReaderState, seed: ReaderState.CardSeed, close: () -> Un
   val app = s.app
   val decks = app.store.decks
   var question by remember { mutableStateOf(seed.question) }
-  var answer by remember { mutableStateOf("") }
+  var answer by remember { mutableStateOf(seed.answer) }
   var deck by remember { mutableStateOf(app.prefs.string(READER_DECK).takeIf { app.store.deck(it) != null } ?: decks.firstOrNull()?.id) }
   var name by remember { mutableStateOf(s.document?.name ?: "") }
   var pictureAsks by remember { mutableStateOf(true) }
@@ -671,6 +834,7 @@ fun ReaderSettingsScreen() {
         ChoiceRow(L("readerHighlightColor"), inkColors.map { it.first to L(colorKey(it.first)) }, prefs.string(READER_COLOR).ifEmpty { "green" }, Icons.Rounded.BorderColor) { prefs.set(READER_COLOR, it) }
         if (PdfDoc.hasText) { Line(56.dp); ChoiceRow(L("readerSpeechRate"), speeds.map { it.first to L(speedKey(it.first)) }, prefs.string(READER_SPEED).ifEmpty { "normal" }, Icons.Rounded.RecordVoiceOver) { prefs.set(READER_SPEED, it) } }
       }
+      Group(header = L("readerSettingsReading"), footer = L("readerSettingsReadingFooter")) { ToggleRow(L("readerShowChapterProgress"), prefs.chosen(READER_CHAPTER) != "false", Icons.AutoMirrored.Rounded.Toc) { prefs.set(READER_CHAPTER, it) } }
       Group(header = L("readerSettingsCards")) { ToggleRow(L("readerIncludeSource"), prefs.chosen(READER_SOURCE)?.let { it == "true" || it == "1" } ?: true, Icons.Rounded.Link) { prefs.set(READER_SOURCE, it) } }
     }
   }

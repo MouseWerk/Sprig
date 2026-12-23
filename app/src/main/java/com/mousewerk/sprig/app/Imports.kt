@@ -175,6 +175,66 @@ fun AppModel.importStraight(uris: List<Uri>, folder: String?) {
 }
 
 /** Reads a backup file and adds what is missing. Returns the text to show. */
+/** One PDF from photos (of a board, a book, notes), a page each, upright and not larger than needed. */
+suspend fun AppModel.photosToPdf(uris: List<Uri>, folder: String?): Imported = withContext(Dispatchers.IO) {
+  val work = File(context.cacheDir, "photos-${java.util.UUID.randomUUID()}")
+  try {
+    work.mkdirs()
+    val name = L("photosPdfName", "date" to java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(Strings.locale).format(java.time.LocalDate.now()))
+    val pdf = File(work, "photos.pdf")
+    pdf.outputStream().buffered().use { out ->
+      val w = PhotoPdf(out)
+      for (uri in uris) {
+        val file = File(work, java.util.UUID.randomUUID().toString())
+        FileStore.write(file, context.contentResolver.openInputStream(uri)!!)
+        val b = com.mousewerk.sprig.ui.Images.load(file, 2000) ?: throw java.io.IOException("not a picture")
+        // Pictures with see-through parts get a white ground
+        val flat = android.graphics.Bitmap.createBitmap(b.width, b.height, android.graphics.Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(b, 0f, 0f, null) } }
+        val jpeg = java.io.ByteArrayOutputStream(); flat.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, jpeg); flat.recycle()
+        w.add(jpeg.toByteArray(), b.width, b.height)
+        file.delete()
+      }
+      w.finish()
+    }
+    val saved = files.add(pdf.inputStream(), "$name.pdf", files.library, "photos.pdf")
+    withContext(Dispatchers.Main) { Imported.Pdf(store.addDocument(name, saved, uris.size, folder)) }
+  } catch (_: Exception) { Imported.Failed(L("photosPdfFailed")) } catch (_: OutOfMemoryError) { Imported.Failed(L("photosPdfFailed")) } finally { work.deleteRecursively() }
+}
+
+/** The settings of the first Sprig for Android, which kept them in a database of its own. */
+private fun oldSettings(c: Context): Map<String, String> = runCatching {
+  val file = c.getDatabasePath("RKStorage")
+  if (!file.isFile) return emptyMap()
+  AndroidSql.reader.open(file).let { db -> try { db.query("SELECT key, value FROM catalystLocalStorage") { it.string(0) to it.string(1) }.toMap() } finally { db.close() } }
+}.getOrDefault(emptyMap())
+
+/** Once, when this version was installed over Sprig 2.x: brings its decks, files, progress and settings along. */
+fun AppModel.takeOverOldApp() {
+  val old = OldApp(context.filesDir)
+  if (!old.present) return
+  busy = L("settingsWorking")
+  scope.launch {
+    val said = withContext(Dispatchers.IO) {
+      val links = File(context.cacheDir, "old-${java.util.UUID.randomUUID()}")
+      try {
+        val settings = oldSettings(context)
+        val db = AndroidSql.open(old.database)
+        val b = try { old.read(db, settings, links) { pagesOf(context, it) } } finally { db.close() }
+        val r = store.mergeBackup(b)
+        settings["sprig_language"]?.takeIf { it == "en" || it == "de" }?.let { prefs.set(Prefs.LANGUAGE, it) }
+        settings["sprig_theme_mode"]?.takeIf { it == "light" || it == "dark" }?.let { prefs.set(Prefs.THEME, it) }
+        val missing = r.failed + b.skipped
+        if (missing.isEmpty()) { old.clear(store); null } else { old.setAside(); L("restoreFilesFailed", "files" to missing.joinToString(", ")) }
+      } catch (e: Exception) { android.util.Log.e("Sprig", "Taking over the old app failed", e); old.setAside(); L("oldDataFailed") }
+      catch (_: OutOfMemoryError) { old.setAside(); L("oldDataFailed") }
+      finally { links.deleteRecursively() }
+    }
+    settingsChanged()
+    busy = null
+    if (said != null) notice = said
+  }
+}
+
 suspend fun AppModel.restoreBackup(uri: Uri): String = withContext(Dispatchers.IO) {
   val temp = File(context.cacheDir, "restore-${java.util.UUID.randomUUID()}")
   try {

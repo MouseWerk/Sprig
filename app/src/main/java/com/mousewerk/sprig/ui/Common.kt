@@ -354,8 +354,8 @@ fun AskName(title: String, value: String, label: String, yes: String, close: () 
 
 @Composable
 fun Field(value: String, change: (String) -> Unit, label: String, modifier: Modifier = Modifier, single: Boolean = false, lines: Int = 1, hint: String? = null, options: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences)) =
-  OutlinedTextField(value, change, modifier.fillMaxWidth(), label = { Text(label) }, placeholder = hint?.let { { Text(it, color = C.subtle) } }, singleLine = single, minLines = lines, shape = RoundedCornerShape(18.dp), textStyle = T.body, keyboardOptions = options,
-    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = C.surface, unfocusedContainerColor = C.surface, unfocusedBorderColor = C.line, unfocusedLabelColor = C.subtle))
+  TextField(value, change, modifier.fillMaxWidth(), label = { Text(label) }, placeholder = hint?.let { { Text(it, color = C.subtle) } }, singleLine = single, minLines = lines, shape = RoundedCornerShape(18.dp), textStyle = T.body, keyboardOptions = options,
+    colors = TextFieldDefaults.colors(focusedContainerColor = C.surface, unfocusedContainerColor = C.surface, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, unfocusedLabelColor = C.subtle, focusedLabelColor = C.sprig))
 
 /** The quiet search field above lists. */
 @Composable

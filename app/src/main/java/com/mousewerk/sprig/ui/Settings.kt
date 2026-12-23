@@ -124,7 +124,7 @@ fun SettingsScreen() {
           }
         }
         Line(56.dp)
-        ListRow(L("settingsRestoreFromBackup"), icon = Icons.Rounded.Unarchive) { runCatching { restore.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }.onFailure { app.notice = L("error") } }
+        ListRow(L("settingsRestoreFromBackup"), icon = Icons.Rounded.Unarchive) { runCatching { restore.launch(arrayOf("*/*")) }.onFailure { app.notice = L("error") } }
       }
       Group(header = L("settingsCommunity")) {
         ListRow(L("settingsShareWithFriends"), icon = Icons.Rounded.Share) {

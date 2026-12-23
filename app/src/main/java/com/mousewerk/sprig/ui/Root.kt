@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -93,7 +94,7 @@ fun Root(app: AppModel) {
       Column(Modifier.weight(1f)) {
         Box(Modifier.weight(1f)) {
           Screens(nav, app)
-          SnackbarHost(app.snackbar, Modifier.align(Alignment.BottomCenter).then(if (showTabs && !isWide()) Modifier else Modifier.navigationBarsPadding()))
+          SnackbarHost(app.snackbar, Modifier.align(Alignment.BottomCenter).then(if (showTabs && !isWide()) Modifier else Modifier.navigationBarsPadding().padding(bottom = if (route?.startsWith("reader/") == true) 60.dp else 0.dp))) { Snackbar(it, shape = RoundedCornerShape(18.dp), containerColor = C.raised, contentColor = C.text, actionColor = C.sprig, dismissActionContentColor = C.subtle) }
         }
         if (showTabs && !isWide()) {
           if (app.player.track != null) MiniPlayer { nav.go("player") }

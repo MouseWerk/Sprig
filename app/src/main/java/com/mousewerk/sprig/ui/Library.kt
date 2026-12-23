@@ -57,6 +57,14 @@ fun LibraryScreen(folder: String?) {
   val store = app.store
   var query by rememberSaveable { mutableStateOf("") }
   val pick = remember { Picking() }
+  val photos = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(100)) { uris ->
+    if (uris.isNotEmpty()) app.scope.launch {
+      app.busy = L("settingsWorking")
+      val r = app.photosToPdf(uris, folder)
+      app.busy = null
+      if (r is Imported.Pdf) nav.go("reader/${r.document.id}") else if (r is Imported.Failed) app.notice = r.message
+    }
+  }
   var newFolder by remember { mutableStateOf(false) }
   val here = store.folders.firstOrNull { it.id == folder }
   if (folder != null && here == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
@@ -73,6 +81,7 @@ fun LibraryScreen(folder: String?) {
       IconBtn(Icons.Rounded.Add, L("a11yAddPdfDocument")) { menu = true }
       Menu(menu, { menu = false }) {
         MenuItem(L("addPdfDocument"), Icons.Rounded.NoteAdd) { menu = false; app.pickInto(folder) }
+        MenuItem(L("photosPdf"), Icons.Rounded.AddPhotoAlternate) { menu = false; photos.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         if (folder == null) MenuItem(L("newFolder"), Icons.Rounded.CreateNewFolder) { menu = false; newFolder = true }
         if (docs.isNotEmpty()) MenuItem(L("select"), Icons.Rounded.Checklist) { menu = false; pick.start() }
         MenuItem(L("uploadTitle"), Icons.Rounded.Wifi) { menu = false; nav.go("upload") }
