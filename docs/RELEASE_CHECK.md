@@ -5,6 +5,11 @@ How it was tested:
 - **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, signed with the debug key, unless noted.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
+**The release candidate itself** (commit c6e719f, SHA-256 `cc6cec16c34ffdd4aa94d31b6c627432dca7a275320904030d4d03c1856b7443`, installed on clean data, no crash):
+start and introduction, CSV import, a study round begun, restore of a backup, backup > delete everything > restore (same counts, PDF marks the same byte for byte),
+sync as guest with a test program on the Mac, Listen after an audio track (goes on behind the home screen), a card picture of 9500 x 7000 pixels full screen, password PDF, tablet layout, dark, German and large text.
+Every other "Emulator" row was seen in an earlier build of the same night, not again in this file.
+
 No physical phone or tablet was used. No other Android version than 16 was run; minimum is Android 8 (API 26).
 
 | iOS feature | Android | Tested |
@@ -36,7 +41,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | PDF: contents, thumbnails, notes list, cards from marks, way back | done | Unit and Emulator |
 | PDF: bookmarks, search, read aloud, one page at a time, card from an area | done | Emulator; the voice itself can't be heard there |
 | PDF: two pages side by side | done | Not tried |
-| PDF: password | partly: Android 15 or newer | Not tried |
+| PDF: password | partly: Android 15 or newer | Emulator: wrong and right password, sent with the keyboard's key |
 | PDF: marking text, search, read aloud | partly: Android 15 or newer | Marking: Emulator |
 | Marks written into the PDF file | missing: they stay in Sprig on this device, are not synced and not in the file | |
 | Document scanner | missing; "PDF from Photos" instead | Unit for the file; screen not tried |
@@ -55,12 +60,14 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Reminders | done | Emulator: arrives at the set hour with both actions, after setting the clock |
 | Taking over the data of Sprig 2.x | Android only | Unit and Emulator (planted files) |
 | German and English, light and dark, large text | done | Emulator, main screens |
-| Tablet layout | done | Emulator at 800 dp; two panes not seen |
+| Tablet layout | done | Emulator, landscape: rail, two columns on Home; Decks is one centred column; reader opened |
 | iCloud, Siri, Live Activities, rating request | not on Android | |
 
 ## Known problems
 
 - **The APK is signed with this Mac's debug key.** Android refuses it as an update of the released Sprig 2.x, which has another key. To update without losing data it must be signed with the key of the old release (`keystore.properties`). Otherwise: back up in the old app, uninstall, install, restore.
+- In the password screen of a PDF the keyboard covers the Unlock button and half of the field; the keyboard's own key works.
+- What is marked or drawn in PDFs is in the backup but is not synced.
 - **Backups by the system**: Sprig keeps out of Google's cloud backup, as its privacy text promises. Moving to a new phone by cable or Wi-Fi still brings the data along (Android 12 or newer). Neither was tried.
 - Without that key, taking over the 2.x data has no effect for real users, because the update can't be installed.
 
