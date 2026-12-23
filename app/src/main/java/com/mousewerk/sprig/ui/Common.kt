@@ -174,7 +174,8 @@ fun Menu(open: Boolean, close: () -> Unit, content: @Composable ColumnScope.() -
 fun MenuItem(text: String, icon: ImageVector? = null, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
   val color = if (danger) C.danger else C.text
   DropdownMenuItem({ Text(text, style = T.body, color = if (enabled) color else C.subtle) }, onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 16.dp),
-    leadingIcon = if (icon == null) null else ({ Icon(icon, null, tint = if (danger) C.danger else C.sprig) }))
+    // Without one (what isn't chosen) the text still lines up with the others
+    leadingIcon = { if (icon == null) Spacer(Modifier.size(24.dp)) else Icon(icon, null, tint = if (danger) C.danger else C.sprig) })
 }
 
 // Buttons

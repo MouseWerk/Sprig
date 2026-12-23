@@ -11,28 +11,31 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 |---|---|---|
 | Onboarding | done | Emulator: all six pages to the end |
 | Home: today's plan, level, streak, goal, garden | done | Emulator |
-| Home: arrange cards | done | Not tried |
+| Home: arrange cards | done | Emulator: order changed and kept; hiding a section not tried |
 | Decks: list, folders, sort, delete with undo | done | Emulator |
 | Search in every deck's cards | done | Unit and Emulator |
+| Cards from notes | done | Unit and Emulator |
+| What's New after an update | done | Unit and Emulator |
 | Remove duplicate cards | done | Unit and Emulator |
 | Card editor | done | Emulator: card added and saved, delete dialog |
-| Cards from a picture (cover parts) | done | Unit; the editor screen not tried |
+| Cards from a picture (cover parts) | done | Unit and Emulator: two parts covered, two cards made |
 | Picture cards while studying: covered, then framed on the back | done | Unit and Emulator (own and Anki masks) |
-| Study by swiping, undo | done | Emulator: full round with undo; the undone grade isn't counted |
+| Study by swiping, undo | done | Emulator: full round with undo; the undone grade isn't counted; a grade is saved even when the app is killed while the card still flies |
 | Long cards open at the top, both sides | done | Emulator |
 | Quiz, type, gaps, exam, match | done | Emulator: a full round each to the result, with a planned mistake in all but the exam |
-| Listen, feed | done | Emulator: opened only |
+| Listen, feed | done | Emulator: Listen also at large text (1.8); feed opened only |
 | Import CSV | done | Unit and Emulator |
 | Import TSV | done | Unit and Emulator (web upload) |
-| Import .sprig, .apkg, .colpkg | done | Unit only |
+| Import .sprig, .apkg, .colpkg | done | Unit and Emulator: .sprig, an old and a new .apkg through the file picker, pictures there. .colpkg unit only |
 | Several files at once | done | Emulator: file picker with PDF and CSV |
-| Files shared from other apps | done | Not tried |
+| Files shared from other apps | done | Emulator: a CSV shared from the Files app; "Open with" not tried |
 | Drag and drop of files | missing | |
-| Print or export cards, notebook | done | Not tried |
+| Print or export cards, notebook | done | Emulator: cards as PDF, looked at the file; not sent to a printer |
 | PDF reader: scrolling, resume, chapter pages left | done | Emulator |
 | PDF: highlights, notes, pen; kept when the app is killed right after | done | Emulator |
 | PDF: contents, thumbnails, notes list, cards from marks, way back | done | Unit and Emulator |
-| PDF: bookmarks, search, read aloud, one page at a time, two pages, card from an area | done | Not tried |
+| PDF: bookmarks, search, read aloud, one page at a time, card from an area | done | Emulator; the voice itself can't be heard there |
+| PDF: two pages side by side | done | Not tried |
 | PDF: password | partly: Android 15 or newer | Not tried |
 | PDF: marking text, search, read aloud | partly: Android 15 or newer | Marking: Emulator |
 | Marks written into the PDF file | missing: they stay in Sprig on this device, are not synced and not in the file | |
@@ -42,13 +45,13 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Focus session with plant | done | Emulator: 15 minutes with the clock set forward, reward; wilts after leaving, both messages arrive |
 | Garden, plant sheet | done | Emulator |
 | Statistics | done | Emulator |
-| Backup | done | Unit; Emulator up to the share sheet |
-| Restore | done | Unit and Emulator |
-| Delete everything | done | Not tried |
-| Sync with another device by QR code | done | Unit (shared fixtures). Emulator with the real iOS app in the simulator, both directions, by pasted code: every record the same on both sides afterwards. Repeated sync with changes and deletions on both sides: unit only. Never between two real devices |
+| Backup | done | Unit and Emulator, with the marks in PDFs |
+| Restore | done | Unit and Emulator: back up, delete everything, restore; marks in the PDF the same byte for byte |
+| Delete everything | done | Emulator: nothing is left but an empty database, also after a restart; the next sync is a first one (unit) |
+| Sync with another device by QR code | done | Unit (shared fixtures). Emulator with the real iOS app in the simulator, by pasted code: both directions, again after changes and deletions on both sides, and after a broken attempt; every record the same afterwards, nothing counted twice. Never between two real devices |
 | Scanning the code with the camera | done | Not tried (needs a phone) |
 | Web upload | done | Emulator: page, wrong code, two files, refused type, closed on leaving; no real browser |
-| Widget | done | Not tried |
+| Widget | done | Emulator: added to the home screen, "Study now" opens a round |
 | Reminders | done | Emulator: arrives at the set hour with both actions, after setting the clock |
 | Taking over the data of Sprig 2.x | Android only | Unit and Emulator (planted files) |
 | German and English, light and dark, large text | done | Emulator, main screens |
@@ -58,6 +61,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 ## Known problems
 
 - **The APK is signed with this Mac's debug key.** Android refuses it as an update of the released Sprig 2.x, which has another key. To update without losing data it must be signed with the key of the old release (`keystore.properties`). Otherwise: back up in the old app, uninstall, install, restore.
+- **Backups by the system**: Sprig keeps out of Google's cloud backup, as its privacy text promises. Moving to a new phone by cable or Wi-Fi still brings the data along (Android 12 or newer). Neither was tried.
 - Without that key, taking over the 2.x data has no effect for real users, because the update can't be installed.
 
 ## Sync test between the iOS simulator and the Android emulator
