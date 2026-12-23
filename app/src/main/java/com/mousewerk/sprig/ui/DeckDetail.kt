@@ -101,7 +101,14 @@ fun DeckScreen(id: String) {
     cards.orEmpty().filter { filter.shows(it) && (q.isEmpty() || it.question.contains(q, true) || it.answer.contains(q, true)) }
   }
   Screen(deck.name, back = { nav.popBackStack() }, actions = {
-    IconBtn(Icons.Rounded.Add, L("deckDetailsAddCard")) { adding = true }
+    var plus by remember { mutableStateOf(false) }
+    Box {
+      IconBtn(Icons.Rounded.Add, L("deckDetailsAddCard")) { plus = true }
+      Menu(plus, { plus = false }) {
+        MenuItem(L("deckDetailsAddCard"), Icons.Rounded.Add) { plus = false; adding = true }
+        MenuItem(L("occlusionTitle"), Icons.Rounded.AddPhotoAlternate) { plus = false; nav.go("pictureCards/$id") }
+      }
+    }
     RowMenu { close ->
       MenuItem(L("deckDetailsNotebook"), Icons.AutoMirrored.Rounded.Notes) { close(); nav.go("notebook/$id") }
       MenuItem(L("edit"), Icons.Rounded.Edit) { close(); rename = true }

@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -109,8 +110,8 @@ private fun RichText(raw: String, style: TextStyle, center: Boolean, color: Colo
       }
       is CardBlock.Math -> {
         val node = remember(b.tex) { MathText.parse(b.tex) }
-        val spoken = remember(b.tex) { MathText.plain(b.tex) }
-        Box(Modifier.horizontalScroll(rememberScrollState()).semantics(mergeDescendants = true) {}.clearAndSetSemantics { contentDescription = spoken }) { MathView(node, style, color) }
+        val spoken = remember(b.tex) { MathText.spoken(b.tex) }
+        Box(Modifier.shrinkToFit().clearAndSetSemantics { contentDescription = spoken }) { MathView(node, style, color) }
       }
     }
   }
@@ -136,6 +137,13 @@ private fun inline(raw: String): AnnotatedString {
 }
 
 /** A formula with real fractions, roots and scripts. */
+/** Smaller until it fits; sideways scrolling would fight with the card swipe. */
+private fun Modifier.shrinkToFit() = layout { m, k ->
+  val p = m.measure(androidx.compose.ui.unit.Constraints())
+  val f = if (k.hasBoundedWidth && p.width > k.maxWidth) max(0.4f, k.maxWidth.toFloat() / p.width) else 1f
+  layout((p.width * f).toInt(), (p.height * f).toInt()) { p.placeWithLayer(0, 0) { scaleX = f; scaleY = f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) } }
+}
+
 @Composable
 private fun MathView(n: MathNode, style: TextStyle, color: Color) {
   val small = style.copy(fontSize = style.fontSize * 0.7f, lineHeight = 1.2.em)

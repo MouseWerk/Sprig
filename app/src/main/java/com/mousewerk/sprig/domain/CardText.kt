@@ -166,7 +166,7 @@ object CardText {
   /** Text for read-aloud. */
   fun speakable(raw: String): String = raw.replace(Regex("!\\[[^\\]]*\\]\\([^)]*\\)"), " ")
     .replace(highlight) { it.groupValues[1] }
-    .replace(inlineMath) { MathText.plain(it.groupValues[1]) }
+    .replace(blockMath) { MathText.spoken(it.groupValues[1]) }.replace(inlineMath) { MathText.spoken(it.groupValues[1]) }
     .replace(Regex("<[^>]+>"), " ").replace(escaped, " ").replace(Regex("[*_~#`$]"), "").trim()
 
   /** Every image file a card's text refers to (both halves of occlusion tokens). */
@@ -331,6 +331,18 @@ object MathText {
 
   /** One-line text for previews: x² stays x², fractions become a/b. */
   fun plain(tex: String): String = linear(parse(tex))
+
+  /** The formula in words of the app's language, for voices and TalkBack. */
+  fun spoken(tex: String): String = say(parse(tex)).replace(Regex("\\s{2,}"), " ").trim()
+
+  private fun say(n: MathNode): String = when (n) {
+    is MathNode.Text -> n.s
+    is MathNode.Row -> n.items.joinToString(" ") { say(it) }
+    is MathNode.Frac -> L("mathOver", "a" to say(n.top), "b" to say(n.bottom))
+    is MathNode.Sqrt -> if (n.index == null) L("mathRoot", "a" to say(n.x)) else L("mathRootN", "n" to say(n.index), "a" to say(n.x))
+    is MathNode.Scripts -> say(n.base) + (n.sub?.let { " " + L("mathSub", "a" to say(it)) } ?: "") +
+      (n.sup?.let { " " + if (it == MathNode.Text("2")) L("mathSquared") else L("mathPower", "a" to say(it)) } ?: "")
+  }
 
   private fun linear(n: MathNode): String = when (n) {
     is MathNode.Text -> n.s.replace('\u2009', ' ')
