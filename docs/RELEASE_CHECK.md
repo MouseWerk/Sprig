@@ -2,7 +2,7 @@
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
-- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, signed with the debug key, unless noted.
+- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, signed with the debug key, unless noted. The published file has the same contents apart from the commit note, was signed with the release key, installed cleanly and opened on every tab.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
 **The release candidate itself** (commit c6e719f, SHA-256 `cc6cec16c34ffdd4aa94d31b6c627432dca7a275320904030d4d03c1856b7443`, installed on clean data, no crash):
@@ -65,11 +65,9 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 
 ## Known problems
 
-- **The APK is signed with this Mac's debug key.** Android refuses it as an update of the released Sprig 2.x, which has another key. To update without losing data it must be signed with the key of the old release (`keystore.properties`). Otherwise: back up in the old app, uninstall, install, restore.
-- In the password screen of a PDF the keyboard covers the Unlock button and half of the field; the keyboard's own key works.
-- What is marked or drawn in PDFs is in the backup but is not synced.
+- **New signing key since 3.1.0** (owner's decision, 2026-12-23): Android refuses it as an update of the older Sprig releases. Back up in the old app, uninstall, install, restore. The key is in `~/.android/sprig/`, outside git; `keystore.properties` points to it. Losing it means users can't update any more.
 - **Backups by the system**: Sprig keeps out of Google's cloud backup, as its privacy text promises. Moving to a new phone by cable or Wi-Fi still brings the data along (Android 12 or newer). Neither was tried.
-- Without that key, taking over the 2.x data has no effect for real users, because the update can't be installed.
+- With the new key, taking over the 2.x data has no effect for real users, because the update can't be installed over the old app.
 
 ## Sync test between the iOS simulator and the Android emulator
 
