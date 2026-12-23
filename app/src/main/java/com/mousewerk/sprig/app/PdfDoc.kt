@@ -126,6 +126,7 @@ object Covers {
   private val lock = Mutex()
   private val memory = LruCache<String, Bitmap>(60)
   fun ready(file: File): Bitmap? = memory.get(file.name)
+  fun clear() = memory.evictAll()
 
   suspend fun of(c: Context, file: File): Bitmap? = ready(file) ?: withContext(Dispatchers.IO) {
     val saved = File(c.cacheDir, "covers/${file.name}.webp")

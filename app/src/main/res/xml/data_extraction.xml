@@ -1,8 +1,13 @@
-<!-- What a sync remembers belongs to one device: a restored phone must start as a new one. -->
+<!-- Everything stays on the device: nothing goes into Google's cloud backup, only straight to a new phone. -->
 <data-extraction-rules>
   <cloud-backup>
-    <exclude domain="file" path="sync/" />
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
   </cloud-backup>
+  <!-- What a sync remembers belongs to one device: a new phone must start as a new one. -->
   <device-transfer>
     <exclude domain="file" path="sync/" />
   </device-transfer>

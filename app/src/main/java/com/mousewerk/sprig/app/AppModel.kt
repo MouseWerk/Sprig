@@ -64,7 +64,7 @@ val Context.sprig: AppModel get() = (applicationContext as SprigApp).model
 /** What the whole app shares: the store, settings, sounds, and what is open. */
 class AppModel(val context: Context) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-  val files = FileStore(context.filesDir)
+  val files = FileStore(context.filesDir).apply { covers = File(context.cacheDir, "covers") }
   val prefs = Prefs(PrefsFile(context))
   val store = Store(AndroidSql.open(File(context.filesDir, "sprig.db")), files, prefs)
   val haptics = Haptics(context, prefs)
@@ -129,7 +129,11 @@ class AppModel(val context: Context) {
     sync.forget()
     // Covers of the PDFs, received and shared files
     context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-    for (name in listOf("SQLite-2.x", "decks")) File(context.filesDir, name).deleteRecursively()
+    Covers.clear()
+    for (name in listOf("SQLite-2.x", "SQLite", "decks", "old-data-tries")) File(context.filesDir, name).deleteRecursively()
+    // Databases that were set aside as damaged hold cards too, and the first Sprig kept its settings in one
+    context.filesDir.listFiles()?.filter { it.name.startsWith("sprig.db.damaged-") }?.forEach { it.delete() }
+    context.deleteDatabase("RKStorage")
     settingsChanged()
   }
 
