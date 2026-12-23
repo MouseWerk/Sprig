@@ -128,7 +128,7 @@ fun DeckScreen(id: String) {
     val gap = 20.dp
     LazyColumn(Modifier.fillMaxSize().consumeWindowInsets(p).imePadding(), contentPadding = PaddingValues(Dim.gutter, p.calculateTopPadding() + 4.dp, Dim.gutter, p.calculateBottomPadding() + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       val wide = Modifier.widthIn(max = Dim.readable)
-      item("head") { Box(wide.padding(bottom = gap)) { Header(deck, s) } }
+      item("head") { Box(wide.padding(bottom = gap)) { Header(deck, s) { adding = true } } }
       item("modes") { Box(wide.padding(bottom = gap)) { Modes(deck, s) } }
       val f = forecast
       if (f != null && f.cards >= 5) item("memory") { Box(wide.padding(bottom = gap)) { MemoryCurve(f, exam) } }
@@ -173,7 +173,7 @@ fun DeckScreen(id: String) {
 fun Modifier.horizontalScrollRow() = horizontalScroll(rememberScrollState())
 
 @Composable
-private fun Header(deck: Deck, s: DeckSummary) {
+private fun Header(deck: Deck, s: DeckSummary, add: () -> Unit) {
   val app = LocalApp.current
   Hero(symbol(deck.icon)) {
     Adaptive(16.dp) { m ->
@@ -190,7 +190,8 @@ private fun Header(deck: Deck, s: DeckSummary) {
     }
     val size = app.prefs.int(Prefs.ROUND_SIZE)
     val round = if (size > 0) min(size, s.due) else s.due
-    PrimaryButton(if (s.due > 0) L(if (round < s.due) "deckReviewRound" else "deckDetailsReviewDueCount", "n" to round) else L("deckDetailsAllClear"), Modifier.padding(top = 18.dp),
+    if (s.total == 0) PrimaryButton(L("deckDetailsAddCard"), Modifier.padding(top = 18.dp), Icons.Rounded.Add, onClick = add)
+    else PrimaryButton(if (s.due > 0) L(if (round < s.due) "deckReviewRound" else "deckDetailsReviewDueCount", "n" to round) else L("deckDetailsAllClear"), Modifier.padding(top = 18.dp),
       if (s.due > 0) Icons.Rounded.PlayArrow else Icons.Rounded.Check, s.due > 0) { app.study = StudyRequest(Kind.SWIPE, deck.id, false) }
   }
 }

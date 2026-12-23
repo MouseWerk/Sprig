@@ -1,5 +1,7 @@
 package com.mousewerk.sprig.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -389,7 +391,8 @@ fun GapStudy(deck: Deck, close: () -> Unit) {
             else -> { if (joined && out.last().isNotEmpty()) out.last().last() += i else out.last() += arrayListOf(i); joined = false } } }
           out.filter { it.isNotEmpty() }
         }
-        for (line in lines) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        val space = with(LocalDensity.current) { 6.sp.toDp() }
+        for (line in lines) FlowRow(horizontalArrangement = Arrangement.spacedBy(space, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
           for (unit in line) FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
             for (i in unit) when (val x = item.gaps.pieces[i]) {
               is GapText.Piece.Word -> Text(x.text, style = cardType.prompt.copy(fontWeight = FontWeight.Normal), color = C.text)

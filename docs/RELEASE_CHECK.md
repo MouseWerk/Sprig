@@ -45,7 +45,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Backup | done | Unit; Emulator up to the share sheet |
 | Restore | done | Unit and Emulator |
 | Delete everything | done | Not tried |
-| Sync with another device by QR code | done | Unit (shared fixtures) and Emulator, as host and as guest (pasted code), against a test program on the Mac; never tried against a real iPhone |
+| Sync with another device by QR code | done | Unit (shared fixtures). Emulator with the real iOS app in the simulator, both directions, by pasted code: every record the same on both sides afterwards. Repeated sync with changes and deletions on both sides: unit only. Never between two real devices |
 | Scanning the code with the camera | done | Not tried (needs a phone) |
 | Web upload | done | Emulator: page, wrong code, two files, refused type, closed on leaving; no real browser |
 | Widget | done | Not tried |

@@ -1,5 +1,8 @@
 package com.mousewerk.sprig.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -256,7 +259,13 @@ fun ListenStudy(deck: Deck, close: () -> Unit) {
       Column(Modifier.widthIn(max = 640.dp).weight(1f), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
         Bar((if (l.finished) l.items.size else l.index).toFloat() / l.items.size, height = 5.dp)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(C.surface)) {
-          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(28.dp), Arrangement.spacedBy(22.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+          // Long cards don't fit: what is being said comes into view
+          val scroll = rememberScrollState()
+          var answerAt by remember { mutableIntStateOf(0) }
+          val answers = l.phase == Listener.Phase.ANSWER
+          LaunchedEffect(l.index) { scroll.scrollTo(0) }
+          LaunchedEffect(answers) { scroll.animateScrollTo(if (answers) (answerAt - 40).coerceAtLeast(0) else 0) }
+          Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(28.dp), Arrangement.spacedBy(22.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Box(Modifier.size(76.dp).background(C.sprigFill, CircleShape), Alignment.Center) {
               if (l.finished) Icon(Icons.Rounded.Check, null, Modifier.size(38.dp), C.sprig) else if (l.phase == Listener.Phase.THINKING) Icon(Icons.Rounded.MoreHoriz, null, Modifier.size(38.dp), C.sprig) else Wave(Modifier.size(36.dp, 32.dp), l.playing)
             }
@@ -264,7 +273,7 @@ fun ListenStudy(deck: Deck, close: () -> Unit) {
             // Keeps its room, so the card doesn't jump when the answer comes
             val open = l.phase == Listener.Phase.ANSWER || l.finished
             val a by animateFloatAsState(if (open) 1f else 0f, tween(260), label = "answer")
-            Text(item.answer, Modifier.graphicsLayer { alpha = a }.then(if (open) Modifier else Modifier.clearAndSetSemantics { }), style = cardType.answer.copy(fontWeight = FontWeight.SemiBold), color = C.sprig, textAlign = TextAlign.Center)
+            Text(item.answer, Modifier.onPlaced { answerAt = it.positionInParent().y.roundToInt() }.graphicsLayer { alpha = a }.then(if (open) Modifier else Modifier.clearAndSetSemantics { }), style = cardType.answer.copy(fontWeight = FontWeight.SemiBold), color = C.sprig, textAlign = TextAlign.Center)
             Text(if (l.finished) L("listenDone") else if (l.phase == Listener.Phase.THINKING) L("listenThink") else " ", style = T.sub, color = C.subtle)
           }
         }
