@@ -294,7 +294,7 @@ private fun CardRow(c: Card, open: () -> Unit) {
 /** What you'd still know until the exam, with and without the planned reviews. */
 @Composable
 private fun MemoryCurve(f: MemoryForecast, exam: Int?) {
-  fun pct(v: Double) = "${(v * 100).roundToInt()} %"
+  fun pct(v: Double) = "${(v * 100).roundToInt()}%"
   val last = f.points.last()
   val green = C.sprig; val red = C.streak; val grid = C.line
   Section(L("memoryTitle")) {

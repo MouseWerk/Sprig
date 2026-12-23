@@ -591,7 +591,7 @@ fun ExamStudy(deck: Deck, close: () -> Unit) {
             }
             val past = app.prefs.examResults(deck.id)
             if (past.isNotEmpty()) Group(header = L("examPast")) {
-              past.takeLast(5).reversed().forEachIndexed { i, r -> if (i > 0) Line(); ListRow(dayText(r.date), end = { Text("${r.percent} %", style = T.head, color = if (r.percent >= 50) C.sprig else C.danger) }) }
+              past.takeLast(5).reversed().forEachIndexed { i, r -> if (i > 0) Line(); ListRow(dayText(r.date), end = { Text("${r.percent}%", style = T.head, color = if (r.percent >= 50) C.sprig else C.danger) }) }
             }
           }
         }
@@ -659,7 +659,7 @@ private fun ExamResults(p: PaddingValues, deck: Deck, questions: List<PracticeEx
   Box(Modifier.fillMaxSize()) {
     Page(p, spacing = 16.dp) {
       SCard(padding = 24.dp) { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        Ring(ring, 150.dp, 13.dp, if (pct >= 50) C.sprig else C.danger) { CountUp(pct, " %", T.large) }
+        Ring(ring, 150.dp, 13.dp, if (pct >= 50) C.sprig else C.danger) { CountUp(pct, "%", T.large) }
         Text(L("quizResultCorrect", "n" to right, "total" to questions.size), style = T.head, color = C.text)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
           Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Schedule, null, Modifier.size(18.dp), C.subtle); Text(clock(took.toDouble()), style = T.sub, color = C.subtle) }

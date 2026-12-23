@@ -2,25 +2,26 @@
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
-- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), signed release build with R8, unless noted.
+- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, signed with the debug key, unless noted.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
 No physical phone or tablet was used. No other Android version than 16 was run; minimum is Android 8 (API 26).
 
 | iOS feature | Android | Tested |
 |---|---|---|
-| Onboarding | done | Emulator: first page and Skip only |
+| Onboarding | done | Emulator: all six pages to the end |
 | Home: today's plan, level, streak, goal, garden | done | Emulator |
 | Home: arrange cards | done | Not tried |
-| Decks: list, folders, sort | done | Emulator: list; moving and sorting not tried |
-| Search in every deck's cards | done | Unit; screen not tried |
-| Remove duplicate cards | done | Unit; screen not tried |
-| Card editor | done | Emulator: opening and delete dialog; saving not tried |
+| Decks: list, folders, sort, delete with undo | done | Emulator |
+| Search in every deck's cards | done | Unit and Emulator |
+| Remove duplicate cards | done | Unit and Emulator |
+| Card editor | done | Emulator: card added and saved, delete dialog |
 | Cards from a picture (cover parts) | done | Unit; the editor screen not tried |
 | Picture cards while studying: covered, then framed on the back | done | Unit and Emulator (own and Anki masks) |
-| Study by swiping, undo | done | Emulator; undo not tried |
+| Study by swiping, undo | done | Emulator: full round with undo; the undone grade isn't counted |
 | Long cards open at the top, both sides | done | Emulator |
-| Quiz, type, gaps, exam, match, listen, feed | done | Emulator: each opened, one answer in quiz, type and gaps; no full round |
+| Quiz, type, gaps, exam, match | done | Emulator: a full round each to the result, with a planned mistake in all but the exam |
+| Listen, feed | done | Emulator: opened only |
 | Import CSV | done | Unit and Emulator |
 | Import TSV | done | Unit and Emulator (web upload) |
 | Import .sprig, .apkg, .colpkg | done | Unit only |
@@ -37,19 +38,19 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Marks written into the PDF file | missing: they stay in Sprig on this device, are not synced and not in the file | |
 | Document scanner | missing; "PDF from Photos" instead | Unit for the file; screen not tried |
 | Audio player, mini player | done | Emulator |
-| Background playback, lock screen, sounds | done | Not tried |
-| Focus session with plant | done | Emulator: start screen only |
+| Background playback, notification controls | done | Emulator: goes on behind the home screen, pause and play by media key, stops at the end. Sound itself can't be heard there |
+| Focus session with plant | done | Emulator: 15 minutes with the clock set forward, reward; wilts after leaving, both messages arrive |
 | Garden, plant sheet | done | Emulator |
 | Statistics | done | Emulator |
 | Backup | done | Unit; Emulator up to the share sheet |
 | Restore | done | Unit and Emulator |
 | Delete everything | done | Not tried |
-| Sync with another device by QR code | done | Unit (shared fixtures) and Emulator: full sync with a test program that shows no iOS app; never tried against a real iPhone |
-| Scanning the code with the camera | done | Not tried |
+| Sync with another device by QR code | done | Unit (shared fixtures) and Emulator, as host and as guest (pasted code), against a test program on the Mac; never tried against a real iPhone |
+| Scanning the code with the camera | done | Not tried (needs a phone) |
 | Web upload | done | Emulator: page, wrong code, two files, refused type, closed on leaving; no real browser |
 | Widget | done | Not tried |
-| Reminders | done | Not tried |
-| Taking over the data of Sprig 2.x | Android only | Unit |
+| Reminders | done | Emulator: arrives at the set hour with both actions, after setting the clock |
+| Taking over the data of Sprig 2.x | Android only | Unit and Emulator (planted files) |
 | German and English, light and dark, large text | done | Emulator, main screens |
 | Tablet layout | done | Emulator at 800 dp; two panes not seen |
 | iCloud, Siri, Live Activities, rating request | not on Android | |
