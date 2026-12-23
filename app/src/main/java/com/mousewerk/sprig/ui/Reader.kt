@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -686,9 +687,9 @@ private fun Panels(s: ReaderState, close: () -> Unit) = Sheet(close, scroll = fa
             }
           }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-          PrimaryButton(L("readerMakeCards"), Modifier.weight(1f), Icons.Rounded.Style, enabled = notes.any { it.isText && it.text.isNotEmpty() }) { cards = true }
-          QuietButton(L("readerExportNotes"), Modifier.weight(1f), Icons.Rounded.Share) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+          PrimaryButton(L("readerMakeCards"), Modifier.fillMaxWidth(), Icons.Rounded.Style, enabled = notes.any { it.isText && it.text.isNotEmpty() }) { cards = true }
+          QuietButton(L("readerExportNotes"), Modifier.fillMaxWidth(), Icons.Rounded.Share) {
             val name = s.document?.name ?: ""
             val text = PdfNotes.markdown(notes, name, { L("explorePage", "page" to it) }, L("readerDrawing"))
             c.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, L("readerHighlightsOf", "name" to name)).putExtra(android.content.Intent.EXTRA_TEXT, text), null))
@@ -744,13 +745,15 @@ private fun NoteRow(s: ReaderState, n: PdfNotes.Item, go: () -> Unit, close: () 
 @Composable
 private fun NoteEditor(s: ReaderState, n: PdfNotes.Item, close: () -> Unit) {
   var text by remember { mutableStateOf(n.note) }
+  val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+  LaunchedEffect(Unit) { delay(250); runCatching { focus.requestFocus() } }
   Sheet(close) {
     Text(L(if (n.note.isEmpty()) "readerAddNote" else "readerEditNote"), style = T.title2, color = C.text)
     if (n.text.isNotEmpty()) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
       Box(Modifier.width(4.dp).fillMaxHeight().background(inkColor(n.color), CircleShape))
       Text(n.text, style = T.sub, color = C.subtle, maxLines = 8, overflow = TextOverflow.Ellipsis)
     }
-    Field(text, { text = it }, L("readerNotePlaceholder"), lines = 4)
+    Field(text, { text = it }, L("readerNotePlaceholder"), Modifier.focusRequester(focus), lines = 4)
     PrimaryButton(L("save"), icon = Icons.Rounded.Check, enabled = text.trim() != n.note) { s.ink.setNote(n, text.trim()); s.app.haptics.play(Haptics.Event.SELECT); close() }
     if (n.note.isNotEmpty()) QuietButton(L("readerDeleteNote"), icon = Icons.Rounded.Delete) { s.ink.setNote(n, ""); close() }
   }

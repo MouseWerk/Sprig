@@ -202,5 +202,9 @@
  "photosPdfFailed": {
   "en": "The photos couldn't be turned into a PDF.",
   "de": "Aus den Fotos konnte kein PDF erstellt werden."
+ },
+ "settingsStudyFooter": {
+  "en": "Large piles are split into rounds: overdue cards first, then new ones. With an exam date, no card is scheduled for after the exam.",
+  "de": "Große Decks werden in Runden geteilt: zuerst überfällige Karten, dann neue. Mit Prüfungstermin wird keine Karte erst nach der Prüfung fällig."
  }
 }

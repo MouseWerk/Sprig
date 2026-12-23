@@ -169,7 +169,7 @@ class Ink(private val app: AppModel, name: String) {
 
   /** The marks for the list: marked text from top to bottom, then a page's drawings as one. */
   fun notes(): List<PdfNotes.Item> = pages.toSortedMap().flatMap { (page, list) ->
-    val texts = list.withIndex().filter { it.value.kind == "rects" }.sortedBy { it.value.points.getOrElse(1) { 0f } }.map { (i, s) -> PdfNotes.Item(page, i, s.text, s.note, s.color) }
+    val texts = list.withIndex().filter { it.value.kind == "rects" }.sortedWith(compareBy({ (it.value.points.getOrElse(1) { 0f } * 100).toInt() }, { it.value.points.getOrElse(0) { 0f } })).map { (i, s) -> PdfNotes.Item(page, i, s.text, s.note, s.color) }
     val lines = list.filter { it.kind != "rects" }
     if (lines.isEmpty()) texts else texts + PdfNotes.Item(page, -1, "", "", lines.first().color, lines.size)
   }

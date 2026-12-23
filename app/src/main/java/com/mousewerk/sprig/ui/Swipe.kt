@@ -273,7 +273,7 @@ fun SessionPlant(progress: Float) {
   val n = (progress * 100).roundToInt()
   val spoken = if (wilted) L("sessionPlantWilted") else L("sessionPlantA11y", "n" to n)
   Row(Modifier.background(C.surface, CircleShape).padding(start = 8.dp, end = 12.dp, top = 3.dp, bottom = 3.dp).clearAndSetSemantics { contentDescription = spoken }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    PlantArt(plantStage(progress), Grove.Species.ROUND, Modifier.size(28.dp, 32.dp), resting = wilted)
+    PlantArt(plantStage(progress), Grove.Species.ROUND, Modifier.size(28.dp, 32.dp).graphicsLayer { val young = if (progress < 0.25f) 1.7f else 1f; scaleX = young; scaleY = young; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.92f) }, resting = wilted)
     Text(if (wilted) L("sessionPlantWilted") else "$n%", style = T.smallBold, color = if (wilted) C.subtle else C.sprig)
   }
 }
