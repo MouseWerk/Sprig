@@ -1578,6 +1578,7 @@
 "swipeWateringTitle": "Watering · {name}",
 "syncAdded": "New here",
 "syncAgain": "Sync Again",
+"syncAlmost": "Almost done",
 "syncChanged": "Updated here",
 "syncCodeLabel": "Sync code",
 "syncConnecting": "Comparing with {name}…",

@@ -1,14 +1,13 @@
-# Release check: Sprig for Android 3.1.1 (39)
+# Release check: Sprig for Android 3.1.2 (40)
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
-- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those of 3.1.1 with the release key.
+- **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those since 3.1.1 with the release key.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
-**The release candidate itself** (built at commit a6d9bc2, signed with the release key like 3.1.0, SHA-256 `aa0db2adb524d2411758915f70eb39d2cb4a116867eee2777ff08d425c6ef54c`, no crash):
-installed as an update over the published 3.1.0 with data in it (6 decks, 159 cards, 2 folders, 3 PDFs, 2 audio files, two cards just graded): every table, file and setting the same afterwards;
-a .sprig dragged from the Files app in split screen and imported; German and dark: "Not Saved" in a study round and a start with full storage, reader menu, share sheet of a PDF with its marks.
-Rows about 3.1.1's other changes were seen in earlier builds of the same day, the remaining "Emulator" rows in 3.1.0 or its test builds.
+**The release candidate itself** (signed with the release key like 3.1.1, SHA-256 `1e3a4c2b69b9e3df2af2b45da0308a6efe26c2edecfb8b48f6a4ed0edb5fd850`, no crash). Seen in it, in German and dark: marks drawn, deleted, synced and shared; a protected PDF with a drawing; the sync result.
+An earlier build of the same day, which differs only in the headline of that result, was installed over the published 3.1.1 with one PDF and three marks in it: database, settings, PDF and marks the same afterwards. In that build, in English and light: marks from the other device in the reader and the notes list, and the sync in both roles.
+All other "Emulator" rows were seen in 3.1.0, 3.1.1 or their test builds and not again.
 
 No physical phone or tablet was used. No other Android version than 16 was run; minimum is Android 8 (API 26).
 
@@ -41,10 +40,11 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | PDF: contents, thumbnails, notes list, cards from marks, way back | done | Unit and Emulator |
 | PDF: bookmarks, search, read aloud, one page at a time, card from an area | done | Emulator; the voice itself can't be heard there |
 | PDF: two pages side by side | done | Emulator, landscape at tablet size: cover alone, then pages 2 and 3 |
-| PDF: marks other apps wrote into the file | highlights: Android 15 or newer drawn by the system, older ones by Sprig; pen lines: drawn by Sprig | Unit; Emulator: highlight, marker and pen of a marked copy (Android 16). Older versions not tried |
+| PDF: marks other apps wrote into the file | done: drawn by Sprig; in protected files highlights by the system (Android 15 or newer) | Unit; Emulator in 3.1.1, when the system still drew the highlights. Not tried since |
+| PDF: marks from another device | done: shown once, can be edited, deleted and erased; the marked words are read from the page (Android 15 or newer) | Unit; Emulator: deleting and erasing |
 | PDF: password | partly: Android 15 or newer | Emulator: wrong and right password with the Unlock button above the open keyboard, also at text size 2.0 |
 | PDF: marking text, search, read aloud | partly: Android 15 or newer | Marking: Emulator |
-| Sharing a PDF with its marks | done: as a copy with ordinary annotations, text and sharpness unchanged. Not for protected or damaged files; those say so. Marks are still not synced | Unit; Emulator: marker and pen shared from the reader; the copies opened in two other PDF programs on the Mac (PDFKit, Poppler), same text, marks in place, notes kept |
+| Sharing a PDF, with or without its marks | done: a clean copy that holds only what was chosen; marks and notes removed earlier are not in its bytes. The library's file isn't touched. Protected and damaged files: without marks as they are, with marks not possible, and the app says so | Unit, also searching unpacked streams; 17 PDFs on the Mac: same pages and text in PDFKit, the same text in Poppler for 16 of them. Emulator: a synced and then deleted note was in the library's file and in neither copy; without marks the copy is the original byte for byte. The message for a readable PDF that can't be cleaned: not tried |
 | Full storage | done: one message per incident, changes are kept and written once there is space (they are lost if Sprig is closed before) | Unit; Emulator with its storage really filled: grading, drawing in a PDF, cold start, opening sync; no crash |
 | Document scanner | missing; "PDF from Photos" instead | Unit for the file; Emulator: two photos chosen, two pages |
 | Audio player, mini player | done | Emulator |
@@ -56,6 +56,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Restore | done | Unit and Emulator: back up, delete everything, restore; marks in the PDF the same byte for byte |
 | Delete everything | done | Emulator: nothing is left but an empty database, also after a restart; the next sync is a first one (unit) |
 | Sync with another device by QR code | done | Unit (shared fixtures). Emulator with the real iOS app in the simulator, by pasted code: both directions, again after changes and deletions on both sides, and after a broken attempt; every record the same afterwards, nothing counted twice. Never between two real devices |
+| Marks in PDFs in the sync | done, except in protected and damaged PDFs; the sync screen says so when there are such marks | Unit: both roles, against Android and an imitation of the iOS app 3.1.0; both devices marking, deletions, notes, broken transfer, no room (a locked folder), two more rounds without a transfer. Emulator with a test peer on the Mac: both devices marking, deletions, rounds without a transfer. **With the real iOS app: not tried** |
 | Scanning the code with the camera | done | Not tried (needs a phone) |
 | Web upload | done | Emulator: page, wrong code, two files, refused type, closed on leaving; no real browser |
 | Widget | done | Emulator: added to the home screen, "Study now" opens a round |
@@ -69,18 +70,14 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 
 - **New signing key since 3.1.0** (owner's decision, 2026-12-23): Android refuses it as an update of the older Sprig releases. Back up in the old app, uninstall, install, restore. The key is in `~/.android/sprig/`, outside git; `keystore.properties` points to it. Losing it means users can't update any more.
 - **Backups by the system**: Sprig keeps out of Google's cloud backup, as its privacy text promises. Moving to a new phone by cable or Wi-Fi still brings the data along (Android 12 or newer). Neither was tried.
+- **Older marks and notes stay in the bytes of a synced PDF**, also after they were deleted, because marks are added at the file's end. No program shows them, but they can be dug out. Accepted for the sync, since both devices belong to the same person; shared copies are free of them.
+- If both devices marked the same PDF, the other one runs iOS 3.1.0 and Android shows the code, the marks from Android go over with the second sync. The result says so.
+- A shared copy of a PDF that iOS or another program saved after it was marked is written anew; a digital signature in it is then no longer valid.
 - With the new key, taking over the 2.x data has no effect for real users, because the update can't be installed over the old app.
-
-## Coming with 3.1.2 (40)
-
-Written, not built and not tried yet; the rows above still describe 3.1.1.
-
-- Marks in PDFs go along with the sync: they are added to the PDF at its end. **Older marks and notes stay in the bytes of the synced file**, also after they were deleted; no program shows them, but they can be dug out. Accepted for the sync, since both devices belong to the same person.
-- A shared PDF is a clean copy without such leftovers. Where that can't be done, the file is shared as before and the app says that removed marks may still be in it. Protected and damaged files are shared unchanged, without a word about marks.
 
 ## Sync test between the iOS simulator and the Android emulator
 
-1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.1.apk`
+1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.2.apk`
 2. Start the only AVD without a window and with little memory; with the simulator running too this takes about 4 GB:
    `/opt/homebrew/share/android-commandlinetools/emulator/emulator -avd DeinLotse_Pixel -no-window -no-audio -no-boot-anim -no-snapshot-save -memory 2048`
 3. `adb wait-for-device`, wait until `adb shell getprop sys.boot_completed` says 1, then `adb install -r <APK>` and `adb shell am start -n com.mousewerk.sprig/.MainActivity`
@@ -89,4 +86,5 @@ Written, not built and not tried yet; the rows above still describe 3.1.1.
 5. `~/git/Sprig-Android/tools/paste_code.sh '<code>'` puts the code into the emulator's clipboard.
 6. In Sprig: Settings > Sync with Another Device > Scan Code > Paste Code (answer the camera question with "Don’t allow", then Paste Code; a code is valid only while the other device shows it). Screenshot: `adb exec-out screencap -p > shot.png`.
 7. If Android must show the code: `adb forward tcp:18766 tcp:<p of the code>`, then change `h=` to `127.0.0.1` and `p=` to `18766` in the code before pasting it on iOS.
-8. Afterwards: `adb emu kill`.
+8. Marks: mark the same PDF on both devices, sync, and look at both. Then delete one mark on each side and sync again (twice, if Android showed the code and iOS is 3.1.0). Two more syncs must say that nothing had changed, and the PDF must keep its checksum: `adb root`, then `adb shell "sha256sum /data/data/com.mousewerk.sprig/files/library/*.pdf"`; on iOS `shasum -a 256` on the same file name in the app's data container (`xcrun simctl get_app_container <UDID> <bundle id> data`).
+9. Afterwards: `adb emu kill`.

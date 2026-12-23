@@ -9,6 +9,17 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 
+/** What the iOS app 3.1.0 does with PDFs: the later file wins, and nothing is joined. */
+internal class PlainPdfs(marks: MarkStore, memory: SyncMemory) : PdfSync(marks, memory) {
+  override fun prepare(names: Collection<String>) {}
+  override fun pending(names: Collection<String>) = 0
+  override fun receive(peer: String, file: DeviceSync.SFile, temp: File, target: File) { if (!temp.renameTo(target)) throw IOException("Could not move into place") }
+  override fun agreed(peer: String, files: Collection<DeviceSync.SFile>) {}
+  override fun asHost(peer: String, mine: List<DeviceSync.SFile>, guest: List<DeviceSync.SFile>) = mine
+  override fun asGuest(peer: String, mine: List<DeviceSync.SFile>) = mine
+  override fun news(result: List<DeviceSync.SFile>) = emptySet<String>()
+}
+
 /** Marks in PDFs on their way between two devices, one of which may be an iPhone with 3.1.0 that replaces its file without looking. */
 class MarksSyncTest {
   private fun pdf(trailer: String = ""): ByteArray {
@@ -36,15 +47,7 @@ class MarksSyncTest {
 
   /** Like the iOS app 3.1.0: the marks are only in the PDF, the later file wins, and nothing is joined. */
   private inner class Phone(data: ByteArray? = null) : Device("Phone", data) {
-    override val session = SyncSession(t.store, memory, "Phone", "3.1.0", object : PdfSync(marks, memory) {
-      override fun prepare(names: Collection<String>) {}
-      override fun pending(names: Collection<String>) = 0
-      override fun receive(peer: String, file: DeviceSync.SFile, temp: File, target: File) { if (!temp.renameTo(target)) throw IOException("Could not move into place") }
-      override fun agreed(peer: String, files: Collection<DeviceSync.SFile>) {}
-      override fun asHost(peer: String, mine: List<DeviceSync.SFile>, guest: List<DeviceSync.SFile>) = mine
-      override fun asGuest(peer: String, mine: List<DeviceSync.SFile>) = mine
-      override fun news(result: List<DeviceSync.SFile>) = emptySet<String>()
-    })
+    override val session = SyncSession(t.store, memory, "Phone", "3.1.0", PlainPdfs(marks, memory))
     override fun here(page: Int) = PdfMarks.content(pdf)!!.own[page].orEmpty().map(Marks::stroke)
     /** A page's lines are made anew when one changes; their names are lost. */
     override fun set(list: List<Stroke>, page: Int) {

@@ -1578,6 +1578,7 @@
 "swipeWateringTitle": "Gießen · {name}",
 "syncAdded": "Neu hier",
 "syncAgain": "Nochmal abgleichen",
+"syncAlmost": "Fast fertig",
 "syncChanged": "Hier aktualisiert",
 "syncCodeLabel": "Abgleichcode",
 "syncConnecting": "Vergleiche mit {name}…",

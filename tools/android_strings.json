@@ -354,5 +354,9 @@
   "pdfShareNotClean": {
     "en": "Sprig couldn’t make a clean copy of this PDF. The shared file may still contain marks and notes you removed or left out.",
     "de": "Sprig konnte keine saubere Kopie dieses PDFs erstellen. Die geteilte Datei kann noch Markierungen und Notizen enthalten, die du entfernt oder weggelassen hast."
+  },
+  "syncAlmost": {
+    "en": "Almost done",
+    "de": "Fast fertig"
   }
 }

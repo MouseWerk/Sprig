@@ -111,7 +111,7 @@ fun SyncScreen() {
           SCard {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
               IconBadge(Icons.Rounded.Check, 72.dp, C.onSprig, C.sprig)
-              Text(L("syncDone"), style = T.title2, color = C.text, textAlign = TextAlign.Center)
+              Text(L(if (phase.waiting > 0) "syncAlmost" else "syncDone"), style = T.title2, color = C.text, textAlign = TextAlign.Center)
               Text(if (s.isEmpty) L("syncNothing") else phase.device, style = T.sub, color = C.subtle, textAlign = TextAlign.Center)
               if (phase.waiting > 0) Text(plural(phase.waiting, "syncMarksWaitOne", "syncMarksWaitMany"), style = T.sub, color = C.text, textAlign = TextAlign.Center)
             }
