@@ -1592,6 +1592,8 @@
 "undo": "Undo",
 "uploadAddedToAudio": "Added to Audio",
 "uploadAddedToLibrary": "Added to your Library",
+"uploadResting": "Closed after 10 minutes without a visitor",
+"uploadStartAgain": "Open Again",
 "uploadTitle": "Upload from Computer",
 "webPageAddAudio": "Add audio",
 "webPageAddAudioHint": "Click or drag audio files here",

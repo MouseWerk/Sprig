@@ -209,6 +209,15 @@ class ModesTest {
     assertNull(GapText.of("dog", "Hund")); assertNull(GapText.of("a", "Es gilt immer \$a^2 + b^2\$ oder nicht"))
   }
 
+  @Test fun gapsLeaveTheTextAsItIs() {
+    fun text(g: GapText) = buildString { var joined = true; for (p in g.pieces) when (p) { GapText.Piece.Joint -> joined = true; GapText.Piece.LineBreak -> { append('\n'); joined = true }
+      is GapText.Piece.Word -> { if (!joined) append(' '); append(p.text); joined = false }; is GapText.Piece.Gap -> { if (!joined) append(' '); append("[${p.text}]"); joined = false } } }
+    assertEquals("C# und my_var sind 3 * 4 [Programmiersprachen]", text(GapText.of("Q", "C# und my_var sind 3 * 4 Programmiersprachen")!!))
+    assertEquals("Es ist ein ([Mitochondrium]).", text(GapText.of("Q", "Es ist ein (Mitochondrium).")!!))
+    assertEquals("Das Herz[klappen]system, ([Aorta]).", text(GapText.of("Q", "Das Herz==klappen==system, (==Aorta==).")!!))
+    assertEquals("fett kursiv code snake_case_name [Zwischenüberschriften]", text(GapText.of("Q", "# **fett** _kursiv_ `code` snake_case_name Zwischenüberschriften")!!))
+  }
+
   @Test fun forecast() {
     val now = Instant.now()
     val f = MemoryForecast.make((0L until 10).map { MemoryForecast.Schedule(now.plus(Duration.ofDays(it)), 10.0) }, 30, now)!!

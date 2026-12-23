@@ -90,6 +90,78 @@ class SyncTest {
     b.s.delete(b.s.deck(da.id)!!); sync(a, b); assertEquals(listOf("Guest: 0z"), a.texts())
   }
 
+  private fun request(d: Device, base: String?) = SprigJson.standard.encodeToString(DeviceSync.Exchange.serializer(), DeviceSync.Exchange(DeviceSync.VERSION, DeviceSync.Device(SyncMemory(File(d.t.root, "memory")).deviceId, "g", "android", ""), base, d.s.deviceSnapshot())).toByteArray()
+
+  /** The guest sends its data and never hears back: the host has merged, the guest has not. */
+  private fun breakOff(host: Device, guest: Device) {
+    host.session.host("127.0.0.1")
+    val base = SyncMemory(File(guest.t.root, "memory")).base(SyncMemory(File(host.t.root, "memory")).deviceId)?.syncId
+    SyncWire.call(host.session.invitation!!, SyncSession.PATHS[0], request(guest, base))
+    host.session.stop()
+  }
+
+  @Test fun aBrokenSyncCountsNothingTwice() {
+    // The first sync of all may break off as well as a later one
+    for (first in listOf(true, false)) {
+      val a = Device("A"); val b = Device("B")
+      val d = a.s.createDeck("Host", cards = listOf(CardPair("x", "1"), CardPair("y", "2")))
+      if (!first) { sync(a, b); a.s.delete(a.s.cards(d.id)[1]) } else b.s.createDeck("Guest", cards = listOf(CardPair("z", "3")))
+      fun own() = b.s.cards(b.s.decks.first { first || it.id == d.id }.id)[0]
+      val start = a.s.grove.dew
+      repeat(2) { b.s.swipe(own(), 5, 1); breakOff(a, b) }
+      b.s.swipe(own(), 5, 1)
+      val xp = b.s.stats.totalXp; val dew = b.s.grove.dew
+      sync(a, b)
+      assertEquals(3, a.s.stats.totalCardsReviewed); assertEquals(3, b.s.stats.totalCardsReviewed); assertEquals(a.s.stats, b.s.stats); assertEquals(a.s.grove, b.s.grove)
+      if (!first) { assertEquals(xp, a.s.stats.totalXp); assertEquals(dew, a.s.grove.dew); assertEquals(listOf("Host: 0x"), a.texts()) }
+      assertTrue(a.s.grove.dew >= start); assertEquals(a.texts(), b.texts())
+    }
+  }
+
+  @Test fun workDuringASyncStays() {
+    val a = Device("A"); val d = a.s.createDeck("D", cards = listOf(CardPair("x", "1"))); val doc = a.s.addDocument("S", "l.pdf", 9, null)
+    val old = a.s.deviceSnapshot()
+    val new = old.copy(stats = old.stats.copy(totalCardsReviewed = old.stats.totalCardsReviewed + 5), cards = old.cards.map { it.copy(answer = "neu") }, documents = old.documents.map { it.copy(name = "T") })
+    a.s.swipe(a.s.cards(d.id)[0], 5, 2)
+    a.s.save(a.s.document(doc.id)!!.copy(page = 7, lastReadAt = java.time.Instant.now(), bookmarks = listOf(3)))
+    a.s.applySync(new, old)
+    assertEquals(6, a.s.stats.totalCardsReviewed)
+    val c = a.s.cards(d.id)[0]; assertNotNull(c.srs); assertEquals("neu", c.answer)
+    val now = a.s.document(doc.id)!!; assertEquals(7, now.page); assertEquals(listOf(3), now.bookmarks); assertEquals("T", now.name)
+  }
+
+  @Test fun theHostNoticesASilentGuest() {
+    val a = Device("A"); val b = Device("B")
+    a.session.silence = 300
+    a.session.host("127.0.0.1")
+    SyncWire.call(a.session.invitation!!, SyncSession.PATHS[0], request(b, null))
+    assertTrue(a.session.phase is SyncSession.Phase.Working)
+    val end = System.currentTimeMillis() + 3000
+    while (a.session.phase is SyncSession.Phase.Working && System.currentTimeMillis() < end) Thread.sleep(20)
+    assertEquals(SyncSession.Phase.Failed(SyncSession.Problem.UNREACHABLE), a.session.phase)
+  }
+
+  @Test fun aCancelledSyncAppliesNothing() {
+    val a = Device("A"); val b = Device("B")
+    a.s.createDeck("Host", cards = listOf(CardPair("x", "1")))
+    var step = 0
+    lateinit var guest: SyncSession
+    // The answer is there and about to be applied when the user cancels
+    guest = SyncSession(b.s, SyncMemory(File(b.t.root, "memory")), "B", "3.1.0") { work -> if (++step == 2) guest.stop(); work() }
+    a.session.host("127.0.0.1"); guest.join(a.session.invitation!!)
+    assertEquals(2, step); assertTrue(b.s.decks.isEmpty()); assertEquals(SyncSession.Phase.Idle, guest.phase)
+    assertNull(SyncMemory(File(b.t.root, "memory")).base(SyncMemory(File(a.t.root, "memory")).deviceId))
+    a.session.stop()
+  }
+
+  @Test fun beforeAnExamTheRepetitionsTellWhoStudiedLater() {
+    val a = Device("A"); val d = a.s.createDeck("D", cards = listOf(CardPair("x", "1"))); val s = a.s.deviceSnapshot()
+    fun side(exam: String?, due: String, interval: Double, n: Int) = s.copy(decks = s.decks.map { it.copy(examDate = exam) }, cards = s.cards.map { it.copy(srs = SrsState(interval, n, 2.5, java.time.Instant.parse(due))) })
+    fun kept(exam: String?, due: String = "2027-01-09T08:00:00Z") = DeviceSync.merge(null, side(exam, due, 1.0, 2), side(exam, due, 20.0, 5)).cards.single().srs!!.repetition
+    assertEquals(5, kept("2027-01-10")); assertEquals("no exam: the later last review", 2, kept(null)); assertEquals("due long before the exam", 2, kept("2027-06-01"))
+    assertEquals(5, kept("2027-01-10", "2027-01-04T00:00:00Z")); assertEquals(2, kept("2027-01-10", "2027-01-03T23:59:59Z")); assertEquals(2, kept("2027-01-10", "2027-01-11T00:00:00Z"))
+  }
+
   @Test fun anEmptiedDeviceDeletesNothing() {
     for (emptiedHosts in listOf(true, false)) {
       val a = Device("A"); val b = Device("B")

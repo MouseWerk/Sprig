@@ -382,16 +382,20 @@ fun GapStudy(deck: Deck, close: () -> Unit) {
       StudyCard(min = 260) {
         CardContent(if (item.gaps.inQuestion) item.card.answer else item.card.question, cardType.body.copy(fontWeight = FontWeight.Medium), center = true, color = C.subtle)
         Box(Modifier.size(44.dp, 4.dp).background(C.sprigFill, CircleShape))
-        val lines = remember(item) { val out = arrayListOf(ArrayList<Int>()); item.gaps.pieces.forEachIndexed { i, x -> if (x is GapText.Piece.LineBreak) out += ArrayList<Int>() else out.last() += i }; out.filter { it.isNotEmpty() } }
+        // Lines of units; a unit is what belongs together without a space
+        val lines = remember(item) {
+          val out = arrayListOf(ArrayList<ArrayList<Int>>()); var joined = false
+          item.gaps.pieces.forEachIndexed { i, x -> when (x) { GapText.Piece.LineBreak -> { out += ArrayList<ArrayList<Int>>(); joined = false }; GapText.Piece.Joint -> joined = true
+            else -> { if (joined && out.last().isNotEmpty()) out.last().last() += i else out.last() += arrayListOf(i); joined = false } } }
+          out.filter { it.isNotEmpty() }
+        }
         for (line in lines) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-          for (i in line) when (val x = item.gaps.pieces[i]) {
-            is GapText.Piece.Word -> Text(x.text, style = cardType.prompt.copy(fontWeight = FontWeight.Normal), color = C.text)
-            is GapText.Piece.Gap -> Row(verticalAlignment = Alignment.CenterVertically) {
-              if (x.before.isNotEmpty()) Text(x.before, style = cardType.prompt.copy(fontWeight = FontWeight.Normal), color = C.text)
-              Gap(x.text, i in open, gaps.indexOf(i) + 1) { app.haptics.play(Haptics.Event.FLIP); open = open + i }
-              if (x.after.isNotEmpty()) Text(x.after, style = cardType.prompt.copy(fontWeight = FontWeight.Normal), color = C.text)
+          for (unit in line) FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+            for (i in unit) when (val x = item.gaps.pieces[i]) {
+              is GapText.Piece.Word -> Text(x.text, style = cardType.prompt.copy(fontWeight = FontWeight.Normal), color = C.text)
+              is GapText.Piece.Gap -> Gap(x.text, i in open, gaps.indexOf(i) + 1) { app.haptics.play(Haptics.Event.FLIP); open = open + i }
+              else -> {}
             }
-            GapText.Piece.LineBreak -> {}
           }
         }
       }

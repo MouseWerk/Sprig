@@ -85,6 +85,9 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
   var phase by mutableStateOf<Phase>(Phase.Idle); private set
   var invitation by mutableStateOf<DeviceSync.Invitation?>(null); private set
 
+  /** A host that hears nothing for this long (ms) during a sync gives up; the guest leads, so only its silence tells that it is gone. */
+  var silence = 120_000L
+
   /** Everything of one run; a stopped run changes nothing any more. */
   private inner class Run {
     @Volatile var live = true
@@ -98,6 +101,8 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     var offered: Set<DeviceSync.FileKey> = emptySet()
     var total = 0
     var received = 0
+    @Volatile var heard = System.nanoTime()
+    @Volatile var busy = false
     fun show(p: Phase) { if (live) phase = p }
     fun close() { live = false; runCatching { server?.close() }; synchronized(sockets) { sockets.toList() }.forEach { runCatching { it.close() } } }
   }
@@ -125,6 +130,12 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     val key = DeviceSync.newKey()
     invitation = DeviceSync.Invitation(address, server.localPort, key, memory.deviceId, deviceName)
     phase = Phase.Waiting
+    thread(name = "sync-watch", isDaemon = true) {
+      while (r.live) {
+        Thread.sleep(minOf(1000L, silence / 4))
+        if (!r.busy && phase is Phase.Working && System.nanoTime() - r.heard > silence * 1_000_000) { r.show(Phase.Failed(Problem.UNREACHABLE)); r.close() }
+      }
+    }
     val pool = Executors.newFixedThreadPool(4)
     thread(name = "sync-host", isDaemon = true) {
       while (r.live) {
@@ -158,6 +169,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
         if (r.wrong >= WRONG_LIMIT) { r.show(Phase.Failed(Problem.WRONG_CODE)); r.close() }
         return
       }
+      r.busy = true
       val result = try {
         when (path) {
           PATHS[0] -> exchange(r, body)
@@ -172,7 +184,10 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
           else -> OK
         }
       } catch (e: SyncWire.StatusException) { return SyncWire.respond(s, e.status)
-      } catch (e: Exception) { return SyncWire.respond(s, if (isFull(e)) 507 else 400) }
+      } catch (e: Exception) {
+        if (phase is Phase.Working) r.show(Phase.Failed(if (isFull(e)) Problem.NO_SPACE else Problem.BROKEN))
+        return SyncWire.respond(s, if (isFull(e)) 507 else 400)
+      } finally { r.heard = System.nanoTime(); r.busy = false }
       SyncWire.respond(s, 200, DeviceSync.seal(result, key, false, path, id))
       if (path == PATHS[3]) r.show(Phase.Done(r.guest, r.summary ?: DeviceSync.Summary()))
     }
@@ -190,14 +205,14 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
       runCatching {
         mine = store.deviceSnapshot()
         memory.keepBefore(mine)
-        val base = memory.bases(request.device.id).firstOrNull { it.syncId == request.baseId }?.result
-        result = DeviceSync.merge(base, mine, request.snapshot)
+        result = DeviceSync.merge(memory.base(request.device.id)?.common(request.baseId), mine, request.snapshot)
+        if (!r.live) throw IOException("Stopped")
         store.applySync(result, mine)
       }.onFailure { failure = it }
     }
     failure?.let { throw it }
     val syncId = UUID.randomUUID().toString()
-    memory.remember(DeviceSync.Base(syncId, result), request.device.id)
+    memory.remember(DeviceSync.Base(syncId, result, request.snapshot, request.baseId), request.device.id)
     val have = mine.files.associate { it.key to it.sha256 }
     val missing = result.files.filter { have[it.key] != it.sha256 }
     r.expected.clear()
@@ -243,7 +258,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
       onStore { runCatching { mine = store.deviceSnapshot() }.onFailure { failure = it } }
       failure?.let { throw it }
       memory.keepBefore(mine)
-      val request = DeviceSync.Exchange(DeviceSync.VERSION, device, memory.bases(to.device).firstOrNull()?.syncId, mine)
+      val request = DeviceSync.Exchange(DeviceSync.VERSION, device, memory.base(to.device)?.syncId, mine)
       val merged = SprigJson.standard.decodeFromString(DeviceSync.Merged.serializer(),
         call(PATHS[0], SprigJson.standard.encodeToString(DeviceSync.Exchange.serializer(), request).toByteArray(), 180_000).decodeToString())
       if (merged.protocol != DeviceSync.VERSION) throw SyncWire.StatusException(409)
@@ -264,8 +279,8 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
         } while (offset < f.size)
         step()
       }
-      if (!r.live) return
-      onStore { runCatching { store.applySync(merged.result, mine) }.onFailure { failure = it } }
+      // A cancelled run applies nothing any more, even if its answer still came
+      onStore { runCatching { if (!r.live) throw IOException("Stopped"); store.applySync(merged.result, mine) }.onFailure { failure = it } }
       failure?.let { throw it }
       memory.remember(DeviceSync.Base(merged.syncId, merged.result), merged.device.id)
       for (f in fetching) {

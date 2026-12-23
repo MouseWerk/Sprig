@@ -217,13 +217,13 @@ fun UploadScreen() {
   val app = LocalApp.current
   val nav = LocalNav.current
   val up = app.upload
-  KeepAwake()
+  if (up.address != null) KeepAwake()
   DisposableEffect(Unit) { up.start(); onDispose { up.stop() } }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (up.address == null) up.start() }
   Screen(L("settingsWebUpload"), back = { nav.popBackStack() }) { p ->
     Page(p) {
       val address = up.address
-      if (address == null) SCard { Empty(Icons.Rounded.WifiOff, L("settingsConnectWifiFirst")) { PrimaryButton(L("syncTryAgain"), icon = Icons.Rounded.Refresh) { if (!up.start()) app.haptics.play(Haptics.Event.WRONG) } } }
+      if (address == null) SCard { Empty(if (up.resting) Icons.Rounded.Computer else Icons.Rounded.WifiOff, L(if (up.resting) "uploadResting" else "settingsConnectWifiFirst")) { PrimaryButton(L(if (up.resting) "uploadStartAgain" else "syncTryAgain"), icon = Icons.Rounded.Refresh) { if (!up.start()) app.haptics.play(Haptics.Event.WRONG) } } }
       else {
         SCard {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

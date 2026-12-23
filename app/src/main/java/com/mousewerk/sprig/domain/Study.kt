@@ -184,8 +184,9 @@ object MatchGame {
 data class GapText(val pieces: List<Piece>, /** The gaps are in the question; the answer is then the hint. */ val inQuestion: Boolean) {
   sealed interface Piece {
     data class Word(val text: String) : Piece
-    /** [before] and [after]: punctuation that stays readable around the gap. */
-    data class Gap(val text: String, val before: String = "", val after: String = "") : Piece
+    data class Gap(val text: String) : Piece
+    /** The pieces before and after belong together, without a space. */
+    data object Joint : Piece
     data object LineBreak : Piece
   }
 
@@ -197,7 +198,19 @@ data class GapText(val pieces: List<Piece>, /** The gaps are in the question; th
         ?: automatic(answer)?.let { GapText(it, false) } ?: automatic(question)?.let { GapText(it, true) }
 
     /** Math and code don't survive being cut into words. */
-    private fun plain(raw: String): String? = if ('$' in raw || "```" in raw) null else CardText.stripImages(raw).replace(Regex("\\\\?[*_`#]"), "")
+    private fun plain(raw: String): String? {
+      if ('$' in raw || "```" in raw) return null
+      // Only marks that format something: "C#", "3 * 4" and "my_var" stay as they are
+      return CardText.stripImages(raw).replace(heading, "").replace(code, "$1").replace(bold, "$1").replace(italic, "$1").replace(strong, "$1").replace(emphasis, "$1").replace(escaped, "$1")
+    }
+    private val heading = Regex("(?m)^#{1,6}[ \\t]+")
+    private val code = Regex("`([^`\\n]+)`")
+    private val bold = Regex("\\*\\*(\\S|\\S.*?\\S)\\*\\*")
+    private val italic = Regex("\\*(\\S|\\S.*?\\S)\\*")
+    private const val LETTER = "[\\p{L}\\p{N}\\p{M}_]"
+    private val strong = Regex("(?<!$LETTER)__(\\S|\\S.*?\\S)__(?!$LETTER)")
+    private val emphasis = Regex("(?<!$LETTER)_(\\S|\\S.*?\\S)_(?!$LETTER)")
+    private val escaped = Regex("\\\\([*_`~#])")
 
     private fun words(s: String): List<Piece> = buildList {
       s.split("\n").forEachIndexed { i, line ->
@@ -213,8 +226,11 @@ data class GapText(val pieces: List<Piece>, /** The gaps are in the question; th
       var at = 0
       for (m in CardText.highlight.findAll(s)) {
         out += words(s.substring(at, m.range.first))
+        // Punctuation, or the rest of the same word
+        if (m.range.first > at && !s[m.range.first - 1].isWhitespace()) out += Piece.Joint
         out += Piece.Gap(m.groupValues[1])
         at = m.range.last + 1
+        if (at < s.length && !s[at].isWhitespace()) out += Piece.Joint
       }
       return out + words(s.substring(at))
     }
@@ -225,11 +241,15 @@ data class GapText(val pieces: List<Piece>, /** The gaps are in the question; th
       val count = pieces.count { it is Piece.Word }
       val candidates = pieces.mapIndexedNotNull { i, p -> (p as? Piece.Word)?.text?.count { it.isLetter() }?.takeIf { it >= 4 }?.let { i to it } }
       if (count < 4 || candidates.isEmpty()) return null
-      for ((at, _) in candidates.sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first }).take(min(3, max(1, count / 6)))) {
-        val w = (pieces[at] as Piece.Word).text
-        val core = w.trim { !it.isLetterOrDigit() }
-        val from = w.indexOf(core)
-        pieces[at] = if (core.isEmpty()) Piece.Gap(w) else Piece.Gap(core, w.substring(0, from), w.substring(from + core.length))
+      // From the back, as a word with punctuation becomes several pieces
+      for ((at, _) in candidates.sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first }).take(min(3, max(1, count / 6))).sortedByDescending { it.first }) {
+        val w = (pieces.removeAt(at) as Piece.Word).text
+        val head = w.takeWhile { !it.isLetterOrDigit() }; val tail = w.takeLastWhile { !it.isLetterOrDigit() }
+        pieces.addAll(at, buildList {
+          if (head.isNotEmpty()) { add(Piece.Word(head)); add(Piece.Joint) }
+          add(Piece.Gap(w.substring(head.length, w.length - tail.length)))
+          if (tail.isNotEmpty()) { add(Piece.Joint); add(Piece.Word(tail)) }
+        })
       }
       return pieces
     }

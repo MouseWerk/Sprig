@@ -42,4 +42,19 @@ class PeerTest {
     File(System.getenv("SPRIG_OUT")!!).writeText("${s.phase}\n" + store.decks.joinToString("\n") { "${it.name}: ${store.cards(it.id).size}" } + "\n" + store.documents.joinToString("\n") { "${it.name} ${File(files.library, it.fileName).length()}" } + "\n" + store.tracks.joinToString("\n") { "${it.name} ${File(files.audio, it.fileName).length()}" })
     assertTrue("${s.phase}", s.phase is SyncSession.Phase.Done)
   }
+
+  /** The other way round: this side shows the code (written to SPRIG_CODE), the app on the emulator pastes it. */
+  @Test fun hostForTheApp() {
+    val code = System.getenv("SPRIG_CODE"); assumeTrue(code != null)
+    val home = File(System.getenv("SPRIG_HOME")!!).also { it.mkdirs() }
+    val files = FileStore(home); val store = Store(JdbcSql(File(home, "peer.db").path), files, Prefs(Prefs.Memory()))
+    if (store.decks.isEmpty()) store.createDeck("From the hosting peer", cards = listOf(CardPair("Hello", "there")))
+    val s = SyncSession(store, SyncMemory(File(home, "memory")), "Hosting peer", "3.1.0")
+    // How the emulator reaches the Mac
+    s.host("10.0.2.2"); File(code!!).writeText(s.invitation!!.text)
+    val end = System.currentTimeMillis() + 150_000
+    while (s.phase !is SyncSession.Phase.Done && s.phase !is SyncSession.Phase.Failed && System.currentTimeMillis() < end) Thread.sleep(100)
+    File(System.getenv("SPRIG_OUT")!!).writeText("${s.phase}\n" + store.decks.joinToString("\n") { "${it.name}: ${store.cards(it.id).size}" })
+    assertTrue("${s.phase}", s.phase is SyncSession.Phase.Done); s.stop()
+  }
 }

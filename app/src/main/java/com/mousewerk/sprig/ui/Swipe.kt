@@ -85,8 +85,10 @@ fun StudyScreen(r: StudyRequest, close: () -> Unit) {
 @Composable
 fun KeepAwake() {
   val view = androidx.compose.ui.platform.LocalView.current
-  DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+  // Counted: the next screen appears before the last one goes
+  DisposableEffect(view) { awake++; view.keepScreenOn = true; onDispose { awake--; view.keepScreenOn = awake > 0 } }
 }
+private var awake = 0
 
 /** Seconds since the last answer, at most a minute, so a forgotten phone doesn't count. */
 class StudyClock {

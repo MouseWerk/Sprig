@@ -32,6 +32,8 @@ class WebUpload(private val m: AppModel) {
   var code by mutableStateOf(""); private set
   val received = mutableStateListOf<Received>()
 
+  /** Closed because nobody came for a while. */
+  var resting by mutableStateOf(false); private set
   private var server: ServerSocket? = null
   private val sockets: MutableSet<Socket> = Collections.synchronizedSet(HashSet())
   private var wrong = 0
@@ -42,13 +44,22 @@ class WebUpload(private val m: AppModel) {
     val host = wifiAddress(m.context) ?: return false
     val s = listOf(PORT, 0).firstNotNullOfOrNull { port -> runCatching { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(InetAddress.getByName(host), port)) } }.getOrNull() } ?: return false
     server = s
+    resting = false
     synchronized(this) { newCode(); lockedUntil = 0 }
     received.clear()
     address = "http://$host:${s.localPort}"
     val pool = Executors.newFixedThreadPool(4)
     thread(name = "web-upload", isDaemon = true) {
+      s.soTimeout = 15_000
+      var visited = System.nanoTime()
       while (!s.isClosed) {
-        val c = try { s.accept() } catch (_: Exception) { break }
+        val c = try { s.accept() } catch (_: java.net.SocketTimeoutException) {
+          // Nobody leaves the door open for long
+          if (sockets.isNotEmpty()) visited = System.nanoTime()
+          if (System.nanoTime() - visited > IDLE_MINUTES * 60_000_000_000L) { m.scope.launch { if (server === s) { stop(); resting = true } }; break }
+          continue
+        } catch (_: Exception) { break }
+        visited = System.nanoTime()
         sockets += c
         pool.execute { try { c.use(::answer) } catch (_: Exception) {} finally { sockets -= c } }
       }
@@ -151,5 +162,5 @@ class WebUpload(private val m: AppModel) {
     }
   }
 
-  private companion object { const val PORT = 8765; const val MAX = 300L * 1024 * 1024 }
+  companion object { const val IDLE_MINUTES = 10L; private const val PORT = 8765; private const val MAX = 300L * 1024 * 1024 }
 }

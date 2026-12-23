@@ -99,6 +99,7 @@ fun SyncScreen() {
             if (phase.total == 0) CircularProgressIndicator(color = C.sprig) else Bar(phase.files.toFloat() / phase.total)
             Text(if (phase.total == 0) L("syncConnecting", "name" to phase.device.ifEmpty { L("syncOtherDevice") }) else L("syncFiles", "n" to phase.files, "total" to phase.total), style = T.head, color = C.text, textAlign = TextAlign.Center)
             Text(L("syncStay"), style = T.sub, color = C.subtle, textAlign = TextAlign.Center)
+            QuietButton(L("cancel"), onClick = again)
           }
         }
         is SyncSession.Phase.Done -> {

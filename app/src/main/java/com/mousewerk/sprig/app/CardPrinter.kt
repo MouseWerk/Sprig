@@ -15,7 +15,9 @@ import android.text.TextUtils
 import com.mousewerk.sprig.data.Card
 import com.mousewerk.sprig.domain.CardText
 import com.mousewerk.sprig.domain.InlineText
+import androidx.compose.ui.graphics.asAndroidPath
 import com.mousewerk.sprig.ui.Images
+import com.mousewerk.sprig.ui.MaskShapes
 import java.io.File
 import java.util.Locale
 import kotlin.math.min
@@ -68,6 +70,13 @@ object CardPrinter {
       val iw = picture.width * s; val ih = picture.height * s
       val x = box.centerX() - iw / 2; val y = if (text.isEmpty()) box.centerY() - ih / 2 else box.top
       c.drawBitmap(picture, null, RectF(x, y, x + iw, y + ih), Paint(Paint.FILTER_BITMAP_FLAG))
+      // The covered parts of a picture card: dark is asked, light only hidden
+      CardText.occlusionToken.find(raw)?.takeIf { it.groupValues[1] == file.name }?.let { m ->
+        val mask = MaskShapes.read(File(images, m.groupValues[2]))
+        c.save(); c.translate(x, y); c.scale(iw / mask.width, ih / mask.height)
+        for (shape in mask.shapes.sortedBy { it.asked }) c.drawPath(shape.path.asAndroidPath(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (shape.asked) 0xFF333333.toInt() else 0xFFBFBFBF.toInt() })
+        c.restore()
+      }
       top = y + ih + 6
     }
     if (text.isEmpty()) return

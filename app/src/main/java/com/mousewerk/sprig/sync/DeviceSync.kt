@@ -33,7 +33,14 @@ object DeviceSync {
   @Serializable data class Exchange(val protocol: Int, val device: Device, val baseId: String? = null, val snapshot: Snapshot)
   @Serializable data class Merged(val protocol: Int, val device: Device, val syncId: String, val result: Snapshot, val wanted: List<FileKey>)
   /** What a device remembers of its last sync with another one. */
-  @Serializable data class Base(val syncId: String, val result: Snapshot)
+  @Serializable data class Base(val syncId: String, val result: Snapshot, /** On the host: what the guest sent, and the baseId it sent it with. */ val guest: Snapshot? = null, val from: String? = null) {
+    /**
+     * The state both sides share when the guest comes with [baseId]. If it
+     * never got the last result, that is what it sent last time: the host has
+     * all of it already, so only what came later counts.
+     */
+    fun common(baseId: String?): Snapshot? = if (baseId == syncId) result else if (from == baseId) guest else null
+  }
   @Serializable data class Get(val kind: String, val name: String, val offset: Long)
   @Serializable data class Put(val kind: String, val name: String, val offset: Long, val total: Long, val sha256: String, val modifiedAt: @Contextual Instant)
 
@@ -80,8 +87,9 @@ object DeviceSync {
         pick(b, { it.examDate }, h.examDate, g.examDate), pick(b, { it.notes }, h.notes, g.notes), pick(b, { it.folderID }, h.folderID, g.folderID))
     }
     fun progress(c: SCard) = Triple(c.srs, c.learned, c.unsure)
+    val exams = decks.associate { it.id to it.examDate }
     val cards = records(old { it.cards }, host.cards, guest.cards, { it.uid }) { b, h, g ->
-      val p = pick(b, ::progress, progress(h), progress(g)) { a, c -> if (studiedLater(c.first, a.first)) c else a }
+      val p = pick(b, ::progress, progress(h), progress(g)) { a, c -> if (studiedLater(c.first, a.first, exams[h.deckID])) c else a }
       SCard(h.uid, pick(b, { it.deckID }, h.deckID, g.deckID), pick(b, { it.index }, h.index, g.index), pick(b, { it.question }, h.question, g.question), pick(b, { it.answer }, h.answer, g.answer), p.first, p.second, p.third)
     }
     val folders = records(old { it.folders }, host.folders, guest.folders, { it.id }) { b, h, g ->
@@ -106,9 +114,18 @@ object DeviceSync {
     return tidy(Snapshot(decks, cards, folders, documents, tracks, confusions, reflections, stats(base?.stats, host.stats, guest.stats), grove(base?.grove, host.grove, guest.grove), files))
   }
 
-  private fun studiedLater(a: SrsState?, b: SrsState?): Boolean {
+  /** The time an exam (a day, taken as UTC) can pull reviews into: up to five days before it, a day more for the time zones. */
+  private fun examWindow(day: String?): ClosedOpen? {
+    val e = runCatching { java.time.LocalDate.parse(day).atStartOfDay(java.time.ZoneOffset.UTC).toInstant() }.getOrNull() ?: return null
+    return ClosedOpen(e.minusSeconds(6 * 86_400), e.plusSeconds(86_400))
+  }
+  private class ClosedOpen(val from: Instant, val to: Instant) { operator fun contains(t: Instant) = t >= from && t < to }
+
+  private fun studiedLater(a: SrsState?, b: SrsState?, exam: String?): Boolean {
     if (a == null) return false
     if (b == null) return true
+    // Before an exam the due date no longer tells when the card was studied
+    if (a.repetition != b.repetition && a.repetition > 0 && b.repetition > 0) examWindow(exam)?.let { if (a.nextReview in it || b.nextReview in it) return a.repetition > b.repetition }
     // In milliseconds as a double, so fractions of a day count the same on both platforms
     fun review(s: SrsState) = s.nextReview.toEpochMilli() - s.interval * 86_400_000.0
     return if (review(a) != review(b)) review(a) > review(b) else a.repetition > b.repetition
@@ -308,7 +325,7 @@ fun Store.deviceSnapshot(): DeviceSync.Snapshot {
 /**
  * Brings the store from [old] (what it held when the sync began) to [new].
  * Only what differs is touched, and only what was in [old] can be deleted:
- * anything added meanwhile stays.
+ * anything added, studied or read meanwhile stays.
  */
 fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
   fun <T, K> gone(a: List<T>, b: List<T>, key: (T) -> K): List<T> { val keep = b.map(key).toSet(); return a.filter { key(it) !in keep } }
@@ -326,7 +343,9 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
     goneCards.forEach { db.exec("DELETE FROM card WHERE uid=?", it.uid) }
     val before = old.cards.associateBy { it.uid }
     for (c in changed(old.cards, new.cards)) {
-      insertCard(Card(c.uid, c.deckID, c.index, c.question, c.answer, c.srs, c.learned, c.unsure))
+      // Graded while the sync ran: that grade is the newer one
+      val now = before[c.uid]?.let { b -> card(c.uid)?.takeIf { it.srs != b.srs || it.learned != b.learned || it.unsure != b.unsure } }
+      insertCard(Card(c.uid, c.deckID, c.index, c.question, c.answer, if (now != null) now.srs else c.srs, now?.learned ?: c.learned, now?.unsure ?: c.unsure))
       before[c.uid]?.let { images += CardText.imageFiles(it.question + "\n" + it.answer) }
     }
     goneCards.forEach { images += CardText.imageFiles(it.question + "\n" + it.answer) }
@@ -339,8 +358,12 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
     changed(old.reflections, new.reflections).forEach { delete(it); insertReflection(Reflection(it.deckID, it.deckName, it.note, it.cardsReviewed, it.accuracy, it.createdAt)) }
 
     gone(old.documents, new.documents) { it.id }.forEach { db.exec("DELETE FROM document WHERE id=?", it.id); dead += File(files.library, it.fileName); dead += File(files.library, it.fileName + ".ink") }
+    val documentsBefore = old.documents.associateBy { it.id }
     changed(old.documents, new.documents).filter { FileStore.isPlainName(it.fileName) }.forEach {
-      save(Document(it.id, it.name, it.fileName, it.folderID, it.createdAt, it.page, it.totalPages, it.lastReadAt, it.bookmarks))
+      // Read on while the sync ran: the place and the bookmarks stay
+      val was = documentsBefore[it.id]; val now = if (was == null) null else document(it.id)
+      val read = now?.takeIf { n -> n.lastReadAt != was?.lastReadAt || n.page != was?.page }
+      save(Document(it.id, it.name, it.fileName, it.folderID, it.createdAt, read?.page ?: it.page, it.totalPages, if (read != null) read.lastReadAt else it.lastReadAt, now?.bookmarks?.takeIf { b -> b != was?.bookmarks } ?: it.bookmarks))
     }
     gone(old.tracks, new.tracks) { it.id }.forEach { db.exec("DELETE FROM track WHERE id=?", it.id); dead += File(files.audio, it.fileName) }
     changed(old.tracks, new.tracks).filter { FileStore.isPlainName(it.fileName) }.forEach { save(Track(it.id, it.name, it.fileName, it.folderID, it.createdAt, it.duration, it.position)) }
@@ -377,12 +400,9 @@ class SyncMemory(private val root: File) {
   }
 
   private fun file(peer: String) = runCatching { File(root, "base-${UUID.fromString(peer)}.json") }.getOrNull()
-  private val type = kotlinx.serialization.builtins.ListSerializer(DeviceSync.Base.serializer())
 
-  fun bases(peer: String): List<DeviceSync.Base> = file(peer)?.let { f -> runCatching { SprigJson.standard.decodeFromString(type, f.readText()) }.getOrNull() }.orEmpty()
-
-  /** The last two are kept: the other side may never have got the latest. */
-  fun remember(base: DeviceSync.Base, peer: String) { file(peer)?.let { write(it, SprigJson.standard.encodeToString(type, listOf(base) + bases(peer).take(1))) } }
+  fun base(peer: String): DeviceSync.Base? = file(peer)?.let { f -> runCatching { SprigJson.standard.decodeFromString(DeviceSync.Base.serializer(), f.readText()) }.getOrNull() }
+  fun remember(base: DeviceSync.Base, peer: String) { file(peer)?.let { write(it, SprigJson.standard.encodeToString(DeviceSync.Base.serializer(), base)) } }
 
   fun keepBefore(s: DeviceSync.Snapshot) = write(File(root, "before-sync.json"), SprigJson.standard.encodeToString(DeviceSync.Snapshot.serializer(), s))
 
