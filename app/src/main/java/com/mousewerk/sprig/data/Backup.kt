@@ -63,7 +63,7 @@ data class BackupFile(
   }
 }
 
-data class RestoreResult(val decks: Int, val audio: Int, val documents: Int, /** Files of the backup that could not be written. */ val failed: Int)
+data class RestoreResult(val decks: Int, val audio: Int, val documents: Int, /** Files of the backup that could not be written. */ val failed: List<String>)
 
 /** Everything in the store without file contents, plus the files to embed by kind and name. */
 fun Store.backupSnapshot(): Pair<BackupFile, List<Pair<String, String>>> {
@@ -143,14 +143,14 @@ object Backup {
 
 /** Adds what the device lacks: existing ids and files are never replaced. */
 fun Store.mergeBackup(b: BackupFile): RestoreResult {
-  var failed = 0
+  val failed = ArrayList<String>()
   val written = HashMap<Pair<String, String>, Boolean>()
   /** True when the file is in place afterwards. */
   fun put(kind: String, name: String): Boolean = written.getOrPut(kind to name) {
     val target = files.folder(kind)?.takeIf { FileStore.isPlainName(name) }?.let { File(it, name) } ?: return@getOrPut false
     if (target.exists()) return@getOrPut true
     val data = b.files[kind]?.get(name) ?: return@getOrPut false
-    try { FileStore.write(target, data.inputStream()); true } catch (e: Exception) { failed++; false }
+    try { FileStore.write(target, data.inputStream()); true } catch (_: Exception) { failed += name.substringAfter('_', name); false }
   }
   val haveDecks = decks.map { it.id }.toSet()
   val haveFolders = folders.map { it.id }.toSet()

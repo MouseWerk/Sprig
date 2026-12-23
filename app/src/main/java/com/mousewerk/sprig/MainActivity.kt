@@ -26,7 +26,6 @@ class MainActivity : ComponentActivity() {
     Strings.systemChanged(resources.configuration.locales[0])
     if (savedInstanceState == null) take(intent)
     val app = sprig
-    if (BuildConfig.DEBUG) com.mousewerk.sprig.app.Demo.start(app, intent)
     setContent {
       val theme = app.prefs.string(Prefs.THEME)
       val dark = when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }

@@ -90,6 +90,22 @@ class SyncTest {
     b.s.delete(b.s.deck(da.id)!!); sync(a, b); assertEquals(listOf("Guest: 0z"), a.texts())
   }
 
+  @Test fun anEmptiedDeviceDeletesNothing() {
+    for (emptiedHosts in listOf(true, false)) {
+      val a = Device("A"); val b = Device("B")
+      a.s.createDeck("Host", cards = listOf(CardPair("x", "1"))); b.s.createDeck("Guest", cards = listOf(CardPair("z", "3")))
+      sync(a, b)
+      val memory = SyncMemory(File(b.t.root, "memory")); val before = memory.deviceId
+      b.s.deleteEverything()
+      assertTrue(b.s.decks.isEmpty())
+      if (emptiedHosts) sync(b, a) else sync(a, b)
+      assertEquals(listOf("Guest: 0z", "Host: 0x"), a.texts()); assertEquals(a.texts(), b.texts())
+      assertNotEquals(before, SyncMemory(File(b.t.root, "memory")).deviceId)
+      // From here on deletions count again
+      b.s.delete(b.s.decks.first { it.name == "Host" }); sync(a, b); assertEquals(listOf("Guest: 0z"), a.texts())
+    }
+  }
+
   @Test fun aWrongKeyGetsNothing() {
     val a = Device("A"); val b = Device("B")
     a.session.host("127.0.0.1")

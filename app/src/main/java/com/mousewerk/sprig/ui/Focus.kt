@@ -141,3 +141,10 @@ private fun FocusScene(f: FocusSession, modifier: Modifier) {
     Text(name, Modifier.padding(14.dp).background(C.surface.copy(alpha = 0.9f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), style = T.subBold, color = if (wilted) C.subtle else C.sprig)
   }
 }
+
+/** The growing plant on its own, for the introduction. */
+@Composable
+fun FocusGarden(progress: Float, modifier: Modifier) = Box(modifier) {
+  GardenBackdrop(Modifier.fillMaxSize(), ground = 44.dp, scale = 0.7f, skyInset = 0.dp)
+  PlantArt(plantStage(progress), Grove.Species.entries.first(), Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(138.dp, 160.dp), animated = true)
+}

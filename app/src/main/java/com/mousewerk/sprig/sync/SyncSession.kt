@@ -105,6 +105,9 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
 
   private val device get() = DeviceSync.Device(memory.deviceId, deviceName, "android", app)
 
+  /** After everything was deleted: the next sync is a first one, from a new device. */
+  fun forget() = memory.belongTo(store.installation)
+
   fun stop() { run?.close(); run = null; invitation = null; phase = Phase.Idle }
 
   // Host
@@ -112,6 +115,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
   /** Opens the server and makes a new code. */
   fun host(address: String?) {
     stop()
+    memory.belongTo(store.installation)
     if (address == null) { phase = Phase.Failed(Problem.NO_WIFI); return }
     val r = Run()
     run = r
@@ -227,6 +231,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
 
   /** Runs the whole sync; call it off the main thread. */
   fun join(to: DeviceSync.Invitation) {
+    memory.belongTo(store.installation)
     stop()
     val r = Run()
     run = r

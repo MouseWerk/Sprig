@@ -69,6 +69,12 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     db.exec("CREATE TABLE IF NOT EXISTS record(name TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)")
   }
 
+  /**
+   * Names this database. A new or emptied one gets a new name, so device sync
+   * notices that what it remembers belongs to data that is gone.
+   */
+  val installation: String get() = record("installation") ?: UUID.randomUUID().toString().also { saveRecord("installation", it) }
+
   /** Reads everything again (start, restore, sync). */
   fun reload() {
     readDecks(); readFolders(); readDocuments(); readTracks()

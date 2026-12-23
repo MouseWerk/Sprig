@@ -38,6 +38,7 @@ class Palette(val dark: Boolean) {
   val surface = c(0xFFFFFF, 0x1A1D1B)
   val raised = c(0xFFFFFF, 0x252927)
   val fill = c(0xE7EAE8, 0x2C302E)
+  val track = c(0xC5CCC8, 0x444A47)
   val line = c(0xE1E5E3, 0x303532)
   val text = c(0x111513, 0xF1F4F2)
   val subtle = c(0x565B58, 0xB0B5B2)

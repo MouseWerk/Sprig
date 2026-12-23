@@ -1,0 +1,11 @@
+<resources>
+  <color name="tile">#EAF1EC</color>
+  <color name="screen">#F2F4F3</color>
+  <color name="widget">#FFFFFF</color>
+  <color name="accent">#2E5C4E</color>
+  <color name="on_accent">#FFFFFF</color>
+  <color name="ink">#14201B</color>
+  <color name="subtle">#5F6B66</color>
+  <color name="soft">#E3EEE8</color>
+  <color name="streak">#B8501E</color>
+</resources>

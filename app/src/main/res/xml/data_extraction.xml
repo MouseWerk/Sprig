@@ -1,0 +1,9 @@
+<!-- What a sync remembers belongs to one device: a restored phone must start as a new one. -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="file" path="sync/" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="file" path="sync/" />
+  </device-transfer>
+</data-extraction-rules>

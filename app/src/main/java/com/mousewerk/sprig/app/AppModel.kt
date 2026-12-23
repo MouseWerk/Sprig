@@ -88,6 +88,9 @@ class AppModel(val context: Context) {
   var link by mutableStateOf<Uri?>(null)
   /** The file picker should open (a shortcut or a menu asked for it). */
   var pickFiles by mutableStateOf(false)
+  /** Where picked files go, and whether PDFs and audio skip their sheet. */
+  var pickFolder: String? = null
+  var pickStraight = false
   /** The sheet for a new deck should open. */
   var newDeck by mutableStateOf(false)
   /** A message that needs an OK. */
@@ -101,11 +104,31 @@ class AppModel(val context: Context) {
     Strings.systemChanged(context.resources.configuration.locales[0])
     Strings.choice = prefs.string(Prefs.LANGUAGE)
     File(context.cacheDir, "incoming").deleteRecursively()
+    Reminders.channels(context)
     store.onChange = {
       // Widget and reminders follow every change, but not every single card of a fast round
       refresh?.cancel()
       refresh = scope.launch { kotlinx.coroutines.delay(400); refreshOutside() }
     }
+  }
+
+  /** Language or settings were replaced from outside (a restore). */
+  fun settingsChanged() {
+    Strings.choice = prefs.string(Prefs.LANGUAGE)
+    Reminders.channels(context)
+    refreshOutside()
+  }
+
+  /** Every deck, file and number goes. What past syncs left behind belongs to the old data and is forgotten with it. */
+  fun deleteEverything() {
+    player.stop(); mixer.stopAll(); listener.stop()
+    focus.reset()
+    sync.stop(); upload.stop()
+    store.deleteEverything()
+    sync.forget()
+    File(context.cacheDir, "incoming").deleteRecursively()
+    File(context.cacheDir, "share").deleteRecursively()
+    settingsChanged()
   }
 
   /** Brings widget, reminders and shortcuts up to date. */

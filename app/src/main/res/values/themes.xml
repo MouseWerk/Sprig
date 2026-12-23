@@ -1,0 +1,11 @@
+<resources>
+  <style name="Theme.Sprig" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/screen</item>
+    <item name="android:colorAccent">@color/accent</item>
+  </style>
+  <style name="Theme.Sprig.Start" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@color/screen</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    <item name="postSplashScreenTheme">@style/Theme.Sprig</item>
+  </style>
+</resources>

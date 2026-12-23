@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sprig</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23EAF1EC'/%3E%3Cg transform='translate(14 14) scale(.72)' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M46 20h8l-4 70z' fill='%230C1814' stroke='%230C1814'/%3E%3Cpath d='M42 45v30L15 25z' fill='%232E5C4E' stroke='%232E5C4E'/%3E%3Cpath d='M58 30v30l27-50z' fill='%23526B63' stroke='%23526B63'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--tint:#2E5C4E;--on-tint:#fff;--soft:#E3EEE9;--bg:#F2F2F7;--card:#fff;--text:#111;--muted:#5A5A60;--line:rgba(60,60,67,.16);--field:rgba(118,118,128,.12);--danger:#C00014}
+@media (prefers-color-scheme:dark){:root{--tint:#7CC4A8;--on-tint:#00140D;--soft:#1E3029;--bg:#000;--card:#1C1C1E;--text:#F5F5F7;--muted:#B0B0B6;--line:rgba(84,84,88,.6);--field:rgba(118,118,128,.24);--danger:#FF7A73}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:clamp(24px,8vh,88px) 20px 40px;-webkit-font-smoothing:antialiased}
+main{max-width:600px;margin:0 auto}
+header{display:flex;align-items:center;gap:16px;margin-bottom:28px}
+header svg{width:60px;height:60px;flex:none}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0}
+h2{font-size:20px;line-height:1.25;letter-spacing:-.01em;margin:0 0 4px}
+p{margin:0;color:var(--muted);text-wrap:pretty}
+.card{background:var(--card);border-radius:26px;padding:28px}
+/* Code */
+#digits{display:flex;gap:12px;margin:22px 0 0}
+#digits input{flex:1 1 0;min-width:0;height:80px;border:2px solid transparent;border-radius:18px;background:var(--field);color:inherit;font:600 34px/1 ui-rounded,-apple-system,system-ui,sans-serif;text-align:center;outline:none;padding:0;transition:border-color .15s}
+#digits input:focus{border-color:var(--tint)}
+#digits.wrong{animation:shake .35s}
+#digits.wrong input{border-color:var(--danger)}
+#codeError{color:var(--danger);font-size:15px}#codeError:not(:empty){margin-top:14px}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+/* Files */
+#drop{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;border:0;border-radius:26px;background:var(--card);color:inherit;font:inherit;text-align:center;padding:44px 24px 36px;cursor:pointer;box-shadow:inset 0 0 0 0 var(--tint);transition:background .15s,box-shadow .15s}
+#drop svg{width:64px;height:64px;padding:16px;border-radius:50%;background:var(--soft);color:var(--tint);margin-bottom:12px;transition:transform .2s}
+#drop p{font-size:15px}
+#drop .choose{margin-top:18px;background:var(--tint);color:var(--on-tint);font-weight:600;border-radius:99px;padding:12px 26px}
+#drop:focus-visible{outline:3px solid var(--tint);outline-offset:3px}
+.over #drop{background:var(--soft);box-shadow:inset 0 0 0 3px var(--tint)}
+.over #drop svg{transform:translateY(-4px)}
+dl{margin:16px 0 0;background:var(--card);border-radius:26px;padding:4px 24px}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+dl div:first-child{border:0}
+dt{font-weight:600}dd{margin:0;color:var(--muted);text-align:right}
+#files{list-style:none;margin:16px 0 0;background:var(--card);border-radius:26px;padding:4px 24px}
+#files li{display:grid;grid-template-columns:24px 1fr auto;column-gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+#files li:first-child{border:0}
+#files b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#files span{grid-column:2/4;color:var(--muted);font-size:15px;overflow-wrap:anywhere}
+#files em{font-style:normal;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}
+#files i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 system-ui;background:var(--field)}
+#files .ok i{background:var(--tint);color:var(--on-tint)}
+#files .bad i{background:var(--danger);color:var(--card)}
+#files .bad span{color:var(--danger)}
+#files progress{grid-column:2/4;appearance:none;-webkit-appearance:none;width:100%;height:4px;border:0;border-radius:2px;overflow:hidden;background:var(--field);margin-top:8px}
+#files progress::-webkit-progress-bar{background:var(--field)}
+#files progress::-webkit-progress-value{background:var(--tint);transition:width .15s}
+#files progress::-moz-progress-bar{background:var(--tint)}
+footer{font-size:14px;color:var(--muted);margin-top:20px;padding:0 24px}
+@media (max-width:480px){.card{padding:22px}#digits{gap:8px}#digits input{height:68px}dl,#files{padding:4px 20px}footer{padding:0 20px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#EAF1EC"/><g transform="translate(14 14) scale(.72)" stroke-width="2" stroke-linejoin="round"><path d="M46 20h8l-4 70z" fill="#0C1814" stroke="#0C1814"/><path d="M42 45v30L15 25z" fill="#2E5C4E" stroke="#2E5C4E"/><path d="M58 30v30l27-50z" fill="#526B63" stroke="#526B63"/></g></svg>
+<div><h1 data-t="title"></h1><p data-t="subtitle"></p></div>
+</header>
+
+<section id="codeStep" class="card">
+<h2 data-t="codeTitle"></h2><p data-t="codeHint"></p>
+<div id="digits" role="group"></div>
+<p id="codeError" role="alert"></p>
+</section>
+
+<section id="fileStep" hidden>
+<button id="drop" type="button">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+<h2 data-t="dropTitle"></h2><p data-t="dropHint"></p>
+<span class="choose" data-t="choose"></span>
+</button>
+<input id="file" type="file" multiple accept=".pdf,audio/*,.sprig,.csv,.tsv,.txt,.apkg,.colpkg" hidden>
+<ul id="files" aria-live="polite" hidden></ul>
+<dl>
+<div><dt data-t="decks"></dt><dd data-t="decksTypes"></dd></div>
+<div><dt data-t="library"></dt><dd>PDF</dd></div>
+<div><dt data-t="audio"></dt><dd>MP3, M4A, WAV, AAC, FLAC</dd></div>
+</dl>
+<footer data-t="keepOpen"></footer>
+</section>
+</main>
+<script>
+const T={en:{title:"Send to Sprig",subtitle:"From this computer, over your Wi-Fi",codeTitle:"Enter the code",codeHint:"The 4 digits are shown in Sprig under Settings, Upload from Computer.",digit:"Digit",
+dropTitle:"Drop your files here",dropHint:"Several at once is fine, up to 300 MB each",choose:"Choose Files",decks:"Decks",decksTypes:"Sprig, Anki, CSV, TXT",library:"Library",audio:"Audio",keepOpen:"Keep Sprig open on your device until everything has arrived.",
+waiting:"Waiting",importing:"Adding to Sprig…",wrong:"That code isn't right. Check it in Sprig and try again.",locked:"Too many wrong codes. Wait 30 seconds, then type the new code shown in Sprig.",offline:"Sprig can't be reached. Is it open, with the upload switched on?",big:"Too large, 300 MB is the limit.",type:"Sprig can't open this kind of file.",empty:"This file is empty.",space:"Not enough space on the device."},
+de:{title:"An Sprig senden",subtitle:"Von diesem Computer, über dein WLAN",codeTitle:"Code eingeben",codeHint:"Die 4 Ziffern stehen in Sprig unter Einstellungen, Vom Computer hochladen.",digit:"Ziffer",
+dropTitle:"Dateien hier ablegen",dropHint:"Auch mehrere auf einmal, bis 300 MB pro Datei",choose:"Dateien auswählen",decks:"Decks",decksTypes:"Sprig, Anki, CSV, TXT",library:"Bibliothek",audio:"Audio",keepOpen:"Lass Sprig auf deinem Gerät geöffnet, bis alles angekommen ist.",
+waiting:"Wartet",importing:"Wird in Sprig hinzugefügt …",wrong:"Der Code stimmt nicht. Schau in Sprig nach und versuch es noch einmal.",locked:"Zu viele falsche Codes. Warte 30 Sekunden und gib dann den neuen Code aus Sprig ein.",offline:"Sprig ist nicht erreichbar. Ist die App geöffnet und das Hochladen eingeschaltet?",big:"Zu groß, höchstens 300 MB.",type:"Diese Dateiart kann Sprig nicht öffnen.",empty:"Diese Datei ist leer.",space:"Auf dem Gerät ist nicht genug Platz."}};
+const t=T[document.documentElement.lang]||T.en,$=id=>document.getElementById(id);
+document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
+document.title=t.title;
+const errors={400:t.empty,403:t.wrong,413:t.big,415:t.type,429:t.locked,507:t.space};
+let code='',queue=[],busy=false;
+
+// Code: four boxes that behave like one field
+const boxes=[0,1,2,3].map(i=>{const b=document.createElement('input');b.inputMode='numeric';b.autocomplete='off';b.setAttribute('aria-label',t.digit+' '+(i+1));$('digits').append(b);return b});
+function fill(from,text){[...text.replace(/\D/g,'')].slice(0,4-from).forEach((c,k)=>{boxes[from+k].value=c;boxes[Math.min(3,from+k+1)].focus()});check()}
+boxes.forEach((b,i)=>{
+b.oninput=()=>{const v=b.value;b.value='';clearError();fill(i,v)};
+b.onfocus=()=>b.select();
+b.onpaste=e=>{e.preventDefault();clearError();fill(0,e.clipboardData.getData('text'))};
+b.onkeydown=e=>{if(e.key==='Backspace'&&!b.value&&i){boxes[i-1].value='';boxes[i-1].focus()}else if(e.key==='ArrowLeft'&&i)boxes[i-1].focus();else if(e.key==='ArrowRight'&&i<3)boxes[i+1].focus()}});
+function clearError(){$('digits').classList.remove('wrong');$('codeError').textContent=''}
+function askCode(message){code='';$('fileStep').hidden=true;$('codeStep').hidden=false;boxes.forEach(b=>{b.value='';b.disabled=false});$('codeError').textContent=message||'';$('digits').classList.toggle('wrong',!!message);boxes[0].focus()}
+async function check(){const c=boxes.map(b=>b.value).join('');if(c.length<4)return;boxes.forEach(b=>b.disabled=true);
+try{const r=await fetch('/code',{method:'POST',headers:{'X-Code':c}});if(!r.ok)return askCode(errors[r.status]||t.offline);
+code=c;$('codeStep').hidden=true;$('fileStep').hidden=false;next()}catch(e){askCode(t.offline)}}
+boxes[0].focus();
+
+// Files, one after the other
+$('drop').onclick=()=>$('file').click();
+$('file').onchange=()=>{add($('file').files);$('file').value=''};
+let depth=0;
+addEventListener('dragenter',e=>{e.preventDefault();if(code&&++depth)document.body.classList.add('over')});
+addEventListener('dragleave',()=>{if(code&&--depth<=0){depth=0;document.body.classList.remove('over')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();depth=0;document.body.classList.remove('over');if(code)add(e.dataTransfer.files)});
+const size=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' KB':(n/1e6).toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' MB';
+function el(tag,text){const e=document.createElement(tag);if(text!=null)e.textContent=text;return e}
+function add(files){for(const f of files){const li=el('li');li.append(el('i'),el('b',f.name),el('em',size(f.size)),el('span',t.waiting));$('files').prepend(li);$('files').hidden=false;
+if(f.size>300*1024*1024)done(li,false,t.big);else if(!f.size)done(li,false,t.empty);else queue.push({f,li})}next()}
+function done(li,ok,text){li.className=ok?'ok':'bad';li.querySelector('progress')?.remove();li.querySelector('i').textContent=ok?'✓':'!';li.querySelector('span').textContent=text}
+function next(){if(busy||!code||!queue.length)return;busy=true;const job=queue.shift(),{f,li}=job,note=li.querySelector('span'),bar=el('progress');
+bar.max=1;bar.value=0;li.append(bar);note.textContent='0 %';
+const x=new XMLHttpRequest();x.open('POST','/upload');x.setRequestHeader('X-Code',code);x.setRequestHeader('X-Filename',encodeURIComponent(f.name));
+x.upload.onprogress=e=>{if(e.lengthComputable){bar.value=e.loaded/e.total;note.textContent=e.loaded<e.total?Math.floor(e.loaded/e.total*100)+' %':t.importing}};
+const after=()=>{busy=false;next()};
+x.onload=()=>{
+// The code changed (the upload was switched off and on): ask again, keep the file
+if(x.status===403||x.status===429){bar.remove();note.textContent=t.waiting;queue.unshift(job);busy=false;return askCode(errors[x.status])}
+done(li,x.status===200,x.status===200?x.responseText:errors[x.status]||x.responseText);after()};
+x.onerror=()=>{done(li,false,t.offline);after()};
+x.send(f)}
+</script>
+</body>
+</html>

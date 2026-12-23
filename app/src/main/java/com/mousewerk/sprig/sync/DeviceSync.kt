@@ -357,9 +357,23 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
 
 /** What this device remembers between syncs: its own id, the last results per other device, and the copy taken before the last sync. */
 class SyncMemory(private val root: File) {
-  val deviceId: String by lazy {
+  private var id: String? = null
+  val deviceId: String get() = id ?: run {
     val file = File(root, "device-id")
-    runCatching { UUID.fromString(file.readText().trim()).toString() }.getOrElse { UUID.randomUUID().toString().also { id -> write(file, id) } }
+    runCatching { UUID.fromString(file.readText().trim()).toString() }.getOrElse { UUID.randomUUID().toString().also { new -> write(file, new) } }.also { id = it }
+  }
+
+  /**
+   * Forgets every past sync and this device's id when the database isn't the
+   * one they were made with (everything was deleted, or the file was damaged).
+   * Otherwise the next sync would read "was there, now missing" as deletions.
+   */
+  fun belongTo(installation: String) {
+    val file = File(root, "installation")
+    if (runCatching { file.readText() }.getOrNull() == installation) return
+    root.listFiles()?.forEach { it.delete() }
+    id = null
+    write(file, installation)
   }
 
   private fun file(peer: String) = runCatching { File(root, "base-${UUID.fromString(peer)}.json") }.getOrNull()

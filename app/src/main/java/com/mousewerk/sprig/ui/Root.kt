@@ -61,6 +61,8 @@ fun Root(app: AppModel) {
   LaunchedEffect(app.link) {
     val link = app.link ?: return@LaunchedEffect
     app.link = null
+    // These come from a running timer or player: just bring it to the front, don't end the round
+    if (link.host == "listen" && app.study != null || link.host == "focus" && nav.currentDestination?.route == "focus") return@LaunchedEffect
     // Only one open round, focus or document is kept in front; nothing opens hidden behind it
     app.study = null
     when (link.host) {
@@ -137,6 +139,8 @@ private fun Screens(nav: NavHostController, app: AppModel) {
     composable("achievements") { AchievementsScreen() }
     composable("settings") { SettingsScreen() }
     composable("homeLayout") { HomeLayoutScreen() }
+    composable("intro") { Onboarding(back) }
+    composable("readerSettings") { ReaderSettingsScreen() }
     composable("credits") { CreditsScreen() }
     composable("sync") { SyncScreen() }
     composable("upload") { UploadScreen() }

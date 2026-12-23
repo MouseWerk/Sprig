@@ -158,7 +158,7 @@ class StoreTest {
     t.files.images.mkdirs(); File(t.files.images, "p.png").writeText("bild"); s.createDeck("D", cards = listOf(CardPair("![img](cardimg/p.png)", "a")))
     val b = roundTrip(s)
     val o = TestStore(); o.files.root.mkdirs(); o.files.images.writeText("a file where the folder should be")
-    assertEquals(1, o.store.mergeBackup(b).failed)
+    assertEquals(1, o.store.mergeBackup(b).failed.size)
   }
 
   @Test fun originalAppBackup() {
