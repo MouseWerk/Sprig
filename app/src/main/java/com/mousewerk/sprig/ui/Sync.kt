@@ -92,7 +92,7 @@ fun SyncScreen() {
         is SyncSession.Phase.Idle, is SyncSession.Phase.Waiting -> {
           Segments(listOf(false to L("syncShow"), true to L("syncScan")), scan, Modifier.fillMaxWidth()) { scan = it; wrong = false; if (it) sync.stop() else host() }
           if (scan) Scanner(wrong) { join(it) } else sync.invitation?.let { ShowCode(it.text) }
-          Text(L("syncSameWifi"), Modifier.fillMaxWidth(), style = T.foot, color = C.subtle, textAlign = TextAlign.Center)
+          Text(L("syncSameWifi") + "\n" + L("syncMarksStay"), Modifier.fillMaxWidth(), style = T.foot, color = C.subtle, textAlign = TextAlign.Center)
         }
         is SyncSession.Phase.Working -> SCard {
           Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {

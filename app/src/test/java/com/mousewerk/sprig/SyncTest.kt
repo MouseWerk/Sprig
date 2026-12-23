@@ -130,6 +130,22 @@ class SyncTest {
     val now = a.s.document(doc.id)!!; assertEquals(7, now.page); assertEquals(listOf(3), now.bookmarks); assertEquals("T", now.name)
   }
 
+  @Test fun workOnTheHostWhileItMergesStays() {
+    val a = Device("A"); val b = Device("B")
+    val d = a.s.createDeck("D", cards = listOf(CardPair("x", "1"), CardPair("y", "2"))); b.s.createDeck("Guest", cards = listOf(CardPair("z", "3")))
+    var step = 0
+    val host = SyncSession(a.s, SyncMemory(File(a.t.root, "memory")), "A", "3.1.0") { work ->
+      // Between reading the rows and applying the result the main thread is free
+      if (++step == 2) { a.s.swipe(a.s.cards(d.id)[0], 5, 2); a.s.createDeck("Meanwhile", cards = listOf(CardPair("m", "4"))) }
+      work()
+    }
+    host.host("127.0.0.1"); b.session.join(host.invitation!!)
+    assertTrue("${b.session.phase}", b.session.phase is SyncSession.Phase.Done); assertEquals(2, step)
+    assertEquals(setOf("D", "Guest", "Meanwhile"), a.s.decks.map { it.name }.toSet()); assertNotNull(a.s.cards(d.id)[0].srs); assertEquals(1, a.s.stats.totalCardsReviewed)
+    host.stop(); sync(a, b)
+    assertEquals(a.texts(), b.texts()); assertNotNull(b.s.cards(d.id)[0].srs); assertEquals(1, b.s.stats.totalCardsReviewed)
+  }
+
   @Test fun theHostNoticesASilentGuest() {
     val a = Device("A"); val b = Device("B")
     a.session.silence = 300

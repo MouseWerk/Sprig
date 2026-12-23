@@ -109,4 +109,27 @@ class ImportTest {
     fails(ImportException.Reason.NO_COLLECTION) { anki(zip("m", "media" to "{}".toByteArray())) }
     fails(ImportException.Reason.EMPTY) { anki(apkg(emptyList(), "{}")) }
   }
+
+  @Test fun filesWithoutEndAreRefused() {
+    val store = FileStore(File(dir, "bomb"))
+    fun zeros(n: Long) = object : java.io.InputStream() { var left = n; override fun read() = if (left-- > 0) 0 else -1
+      override fun read(b: ByteArray, off: Int, len: Int): Int { if (left <= 0) return -1; val k = minOf(left, len.toLong()).toInt(); left -= k; return k } }
+    fun packed(name: String, vararg entries: Pair<String, java.io.InputStream>) = File(dir, name).also { f -> ZipOutputStream(f.outputStream()).use { z -> for ((n, i) in entries) { z.putNextEntry(ZipEntry(n)); i.copyTo(z) } } }
+    fails(ImportException.Reason.TOO_LARGE) { SprigDeckFile.read(packed("t.sprig", "deck.json" to zeros(Unpacking.MAX_TEXT + 1)), store) }
+    val deck = """{"format":"sprig-deck","cards":[{"question":"![img](cardimg/a.png) ![img](cardimg/b.png)","answer":"a"}]}"""
+    fails(ImportException.Reason.TOO_LARGE) { SprigDeckFile.read(packed("p.sprig", "deck.json" to deck.byteInputStream(), "images/a.png" to zeros(10), "images/b.png" to zeros(Unpacking.MAX_PICTURE + 1)), store) }
+    assertTrue("nothing stays behind", store.images.listFiles().orEmpty().isEmpty())
+    fails(ImportException.Reason.TOO_LARGE) { anki(packed("m.apkg", "collection.anki2" to zeros(10), "media" to zeros(Unpacking.MAX_TEXT + 1))) }
+    // The sum counts, not only each one
+    val u = Unpacking(100); u.bytes(zeros(60), 80); fails(ImportException.Reason.TOO_LARGE) { u.bytes(zeros(60), 80) }
+  }
+
+  @Test fun largePicturesFitInMemory() {
+    assertEquals(1f, PictureSize.scale(4000, 3000, 4096)); assertEquals(1, PictureSize.sample(4000, 3000, 4096))
+    for ((w, h) in listOf(12000 to 9000, 8191 to 8191, 4096 to 4096, 30000 to 500, 1 to 50000, 6000 to 4000)) for (p in listOf(900, 1600, 2400, 4096)) {
+      val n = PictureSize.sample(w, h, p); val a = maxOf(1, w / n); val b = maxOf(1, h / n); val s = PictureSize.scale(a, b, p)
+      assertTrue("$w x $h read", a.toLong() * b <= 24_100_000); assertTrue("$w x $h shown", maxOf(a, b) * s <= p + 1 && a * s * b * s <= 12_100_000)
+      assertTrue("$w x $h sharp enough", maxOf(a, b) * s >= minOf(maxOf(w, h), p) * 0.49)
+    }
+  }
 }

@@ -193,24 +193,29 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     }
   }
 
+  /** Only the rows are read where the store lives; the files are hashed on this thread. */
+  private fun snapshot(): DeviceSync.Snapshot {
+    lateinit var rows: Pair<DeviceSync.Snapshot, Set<DeviceSync.FileKey>>
+    onStoreOrThrow { rows = store.deviceRows() }
+    return rows.first.copy(files = DeviceSync.describe(store.files, rows.second))
+  }
+
+  private fun onStoreOrThrow(work: () -> Unit) {
+    var failure: Throwable? = null
+    onStore { runCatching(work).onFailure { failure = it } }
+    failure?.let { throw it }
+  }
+
   private fun exchange(r: Run, body: ByteArray): ByteArray {
     val request = SprigJson.standard.decodeFromString(DeviceSync.Exchange.serializer(), body.decodeToString())
     if (request.protocol != DeviceSync.VERSION) throw SyncWire.StatusException(409)
     r.guest = request.device.name
     r.show(Phase.Working(r.guest, 0, 0))
-    lateinit var mine: DeviceSync.Snapshot
-    lateinit var result: DeviceSync.Snapshot
-    var failure: Throwable? = null
-    onStore {
-      runCatching {
-        mine = store.deviceSnapshot()
-        memory.keepBefore(mine)
-        result = DeviceSync.merge(memory.base(request.device.id)?.common(request.baseId), mine, request.snapshot)
-        if (!r.live) throw IOException("Stopped")
-        store.applySync(result, mine)
-      }.onFailure { failure = it }
-    }
-    failure?.let { throw it }
+    val mine = snapshot()
+    memory.keepBefore(mine)
+    val result = DeviceSync.merge(memory.base(request.device.id)?.common(request.baseId), mine, request.snapshot)
+    // What was done since [mine] was read stays: applying touches only what differs from it
+    onStoreOrThrow { if (!r.live) throw IOException("Stopped"); store.applySync(result, mine) }
     val syncId = UUID.randomUUID().toString()
     memory.remember(DeviceSync.Base(syncId, result, request.snapshot, request.baseId), request.device.id)
     val have = mine.files.associate { it.key to it.sha256 }
@@ -253,10 +258,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     r.show(Phase.Working(to.name, 0, 0))
     fun call(path: String, body: ByteArray, timeout: Int = 60_000) = SyncWire.call(to, path, body, timeout) { r.sockets.clear(); r.sockets += it; if (!r.live) throw IOException("Stopped") }
     try {
-      lateinit var mine: DeviceSync.Snapshot
-      var failure: Throwable? = null
-      onStore { runCatching { mine = store.deviceSnapshot() }.onFailure { failure = it } }
-      failure?.let { throw it }
+      val mine = snapshot()
       memory.keepBefore(mine)
       val request = DeviceSync.Exchange(DeviceSync.VERSION, device, memory.base(to.device)?.syncId, mine)
       val merged = SprigJson.standard.decodeFromString(DeviceSync.Merged.serializer(),
@@ -280,8 +282,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
         step()
       }
       // A cancelled run applies nothing any more, even if its answer still came
-      onStore { runCatching { if (!r.live) throw IOException("Stopped"); store.applySync(merged.result, mine) }.onFailure { failure = it } }
-      failure?.let { throw it }
+      onStoreOrThrow { if (!r.live) throw IOException("Stopped"); store.applySync(merged.result, mine) }
       memory.remember(DeviceSync.Base(merged.syncId, merged.result), merged.device.id)
       for (f in fetching) {
         var offset = 0L

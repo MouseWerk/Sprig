@@ -56,12 +56,19 @@ data class BackupFile(
   }
 }
 
-data class RestoreResult(val decks: Int, val audio: Int, val documents: Int, /** Files of the backup that could not be written. */ val failed: List<String>)
+data class RestoreResult(val decks: Int, val audio: Int, val documents: Int, /** Files of the backup that could not be written. */ val failed: List<String>,
+  /** Names of what the backup itself holds only in part, as its files were left out. */ val missing: List<String> = emptyList())
+
+/** Marks in PDFs lie next to them. Only backups of the Android app have this kind; the iOS app passes over it. */
+private const val INK = "ink"
+private fun FileStore.backupFolder(kind: String): File? = if (kind == INK) library else folder(kind)
 
 /** Everything in the store without file contents, plus the files to embed by kind and name. */
 fun Store.backupSnapshot(): Pair<BackupFile, List<Pair<String, String>>> {
   val cards = allCards().groupBy { it.deckId }
   val refs = LinkedHashSet<Pair<String, String>>()
+  // Small, and nowhere else: before anything that could fill the backup
+  for (d in documents) refs += INK to d.fileName + ".ink"
   for (c in cards.values.flatten()) for (f in c.imageFiles()) refs += "images" to f
   for (d in documents) refs += "library" to d.fileName
   for (t in tracks) refs += "audio" to t.fileName
@@ -89,7 +96,7 @@ object Backup {
     val skipped = ArrayList<String>()
     var total = 0L
     val chosen = refs.filter { (kind, name) ->
-      val file = store.folder(kind)?.let { File(it, name) }
+      val file = store.backupFolder(kind)?.let { File(it, name) }
       if (file == null || !FileStore.isPlainName(name) || !file.isFile) false
       else if (file.length() > BackupFile.MAX_FILE || total + file.length() > BackupFile.MAX_TOTAL) { skipped += name; false }
       else { total += file.length(); true }
@@ -113,7 +120,7 @@ object Backup {
             override fun write(b: Int) = out.write(b)
             override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
           }
-          Base64.getEncoder().wrap(open).use { o -> File(store.folder(kind)!!, name).inputStream().use { it.copyTo(o) } }
+          Base64.getEncoder().wrap(open).use { o -> File(store.backupFolder(kind)!!, name).inputStream().use { it.copyTo(o) } }
           text("\"")
         }
         text("}")
@@ -138,11 +145,12 @@ object Backup {
 /** Adds what the device lacks: existing ids and files are never replaced. */
 fun Store.mergeBackup(b: BackupFile): RestoreResult {
   val failed = ArrayList<String>()
+  val missing = LinkedHashSet<String>()
   val fresh = ArrayList<File>()
   val written = HashMap<Pair<String, String>, Boolean>()
   /** True when the file is in place afterwards. */
   fun put(kind: String, name: String): Boolean = written.getOrPut(kind to name) {
-    val target = files.folder(kind)?.takeIf { FileStore.isPlainName(name) }?.let { File(it, name) } ?: return@getOrPut false
+    val target = files.backupFolder(kind)?.takeIf { FileStore.isPlainName(name) }?.let { File(it, name) } ?: return@getOrPut false
     if (target.exists()) return@getOrPut true
     val data = b.files[kind]?.get(name) ?: return@getOrPut false
     try { FileStore.write(target, data.open()); fresh += target; true } catch (_: Exception) { failed += name.substringAfter('_', name); false }
@@ -153,9 +161,14 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
   val haveTracks = tracks.map { it.id }.toSet()
   val newDecks = b.decks.filter { it.id !in haveDecks }.distinctBy { it.id }
   // Files first, so nothing in the database points at one that isn't there
-  for (d in newDecks) for (c in d.cards) for (f in CardText.imageFiles(c.question + "\n" + c.answer)) put("images", f)
-  val docs = b.documents.filter { it.id !in haveDocs && put("library", it.fileName) }
-  val audio = b.tracks.filter { it.id !in haveTracks && put("audio", it.fileName) }
+  for (d in newDecks) for (c in d.cards) for (f in CardText.imageFiles(c.question + "\n" + c.answer)) if (!put("images", f) && b.files["images"]?.containsKey(f) != true) missing += d.name
+  // Decks that are here already may still lack a picture an earlier attempt had no space for
+  if (newDecks.size < b.decks.size && b.files["images"].orEmpty().isNotEmpty()) usedImages().forEach { if (b.files["images"]!!.containsKey(it)) put("images", it) }
+  fun lacks(kind: String, file: String, name: String) { if (b.files[kind]?.containsKey(file) != true) missing += name }
+  val docs = b.documents.filter { it.id !in haveDocs && put("library", it.fileName).also { ok -> if (!ok) lacks("library", it.fileName, it.name) } }
+  val audio = b.tracks.filter { it.id !in haveTracks && put("audio", it.fileName).also { ok -> if (!ok) lacks("audio", it.fileName, it.name) } }
+  val held = documents.associate { it.id to it.fileName } + docs.associate { it.id to it.fileName }
+  for (d in b.documents) if (held[d.id] == d.fileName && b.files[INK]?.containsKey(d.fileName + ".ink") == true) put(INK, d.fileName + ".ink")
   try { db.transaction {
     val taken = db.query("SELECT uid FROM card") { it.string(0) }.toHashSet()
     for (d in newDecks) {
@@ -180,7 +193,7 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
   for ((k, v) in b.prefs) if (k in Prefs.backupKeys && prefs.chosen(k) == null) prefs.set(k, v)
   reload()
   onChange()
-  return RestoreResult(newDecks.size, audio.size, docs.size, failed)
+  return RestoreResult(newDecks.size, audio.size, docs.size, failed, missing.toList())
 }
 
 /** Backup file of the original app (versions 1 and 2), read into the current format. */

@@ -200,13 +200,31 @@ object Images {
     val key = "${file.path}|$pixels"
     cache.get(key)?.let { return it }
     val (w, h) = size(file) ?: return null
-    val o = BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(max(1, max(w, h) / max(1, pixels))) }
-    var b = runCatching { BitmapFactory.decodeFile(file.path, o) }.getOrNull() ?: return null
-    val t = turn(file)
-    if (t != 0) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(t.toFloat()) }, true)
-    cache.put(key, b)
+    // Running out of memory costs this picture, not the app
+    val b = runCatching {
+      val o = BitmapFactory.Options().apply { inSampleSize = PictureSize.sample(w, h, pixels) }
+      var b = BitmapFactory.decodeFile(file.path, o) ?: return null
+      val t = turn(file)
+      val scale = PictureSize.scale(b.width, b.height, pixels)
+      if (t != 0 || scale < 1f) {
+        val from = b
+        b = Bitmap.createBitmap(from, 0, 0, from.width, from.height, Matrix().apply { postScale(scale, scale); postRotate(t.toFloat()) }, true)
+        if (b !== from) from.recycle()
+      }
+      b
+    }.getOrNull() ?: return null
+    // One large picture would push out all the others
+    if (b.byteCount < cache.maxSize() / 3) cache.put(key, b)
     return b
   }
+}
+
+/** A card's first picture, small, for lists. */
+@Composable
+fun CardThumb(file: String) {
+  val f = File(LocalApp.current.files.images, file)
+  val bitmap by produceState<Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { Images.load(f, 160) } }
+  bitmap?.let { Image(it.asImageBitmap(), null, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White), contentScale = ContentScale.Crop) }
 }
 
 @Composable
@@ -219,7 +237,7 @@ fun CardImage(file: String, mask: String?, zoom: Boolean = true, maxHeight: Int 
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.BrokenImage, null, Modifier.size(18.dp), C.subtle); Text(L("cardImageMissing"), style = T.foot, color = C.subtle) }
     return
   }
-  val bitmap by produceState<Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { Images.load(f, 1080) } }
+  val bitmap by produceState<Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { Images.load(f, 1600) } }
   val ratio = size.first.toFloat() / size.second
   val label = L("cardImage")
   Box(Modifier.heightIn(max = maxHeight.dp).aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 0.8f).clip(RoundedCornerShape(12.dp)).background(C.fill)

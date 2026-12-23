@@ -57,4 +57,11 @@ class OldAppTest {
     assertEquals(listOf("Skript"), b.skipped); assertEquals(1, t.store.mergeBackup(b).decks); old.setAside()
     assertFalse(old.present); assertTrue(File(t.root, "SQLite-2.x/sprig.db").exists() && File(t.root, "decks/1764000000001.csv").exists())
   }
+
+  @Test fun aFailedTakeOverIsRepeated() {
+    val t = TestStore(); val old = OldApp(t.root); oldApp(t.root).close()
+    assertTrue(OldApp.mayPass(IllegalStateException(java.io.IOException("write failed: ENOSPC")))); assertTrue(OldApp.mayPass(OutOfMemoryError())); assertFalse(OldApp.mayPass(IllegalStateException("no such column")))
+    repeat(OldApp.MAX_TRIES - 1) { assertTrue(old.again()); assertTrue(old.present) }
+    assertFalse(old.again()); old.setAside(); assertFalse(old.present); assertTrue(File(t.root, "SQLite-2.x/sprig.db").isFile); assertFalse(File(t.root, "old-data-tries").exists())
+  }
 }

@@ -85,6 +85,17 @@ class OldApp(private val root: File) {
       skipped = (deckList + tracks).filter { d -> val id = d["id"]!!.jsonPrimitive.content; id !in deckFiles && id !in audioFiles }.map { it["name"]!!.jsonPrimitive.content })
   }
 
+  private val tries get() = File(root, "old-data-tries")
+
+  /** Whether a failed attempt should be repeated at the next start; after a few it won't get better. */
+  fun again(): Boolean {
+    val n = (runCatching { tries.readText().trim().toInt() }.getOrNull() ?: 0) + 1
+    if (n >= MAX_TRIES) return false
+    // Without space even this may fail; then it was simply not counted
+    runCatching { tries.writeText("$n") }
+    return true
+  }
+
   /** After everything was taken over: removes the old database and the copies nothing points at. */
   fun clear(store: Store) {
     val used = store.tracks.map { it.fileName }.toSet()
@@ -95,7 +106,16 @@ class OldApp(private val root: File) {
 
   /** Something could not be read: the old data stays, but is not tried again at every start. */
   fun setAside(delete: Boolean = false) {
+    tries.delete()
     val folder = database.parentFile!!
     if (delete) folder.deleteRecursively() else folder.renameTo(File(root, "SQLite-2.x"))
+  }
+  companion object {
+    const val MAX_TRIES = 5
+
+    /** Failures that say nothing about the old data: no space, no memory, a file that couldn't be read just now. */
+    fun mayPass(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(10).any {
+      it is java.io.IOException || it is OutOfMemoryError || it.javaClass.simpleName in setOf("SQLiteFullException", "SQLiteDiskIOException", "SQLiteCantOpenDatabaseException") || "disk is full" in it.message.orEmpty() || "disk I/O" in it.message.orEmpty()
+    }
   }
 }

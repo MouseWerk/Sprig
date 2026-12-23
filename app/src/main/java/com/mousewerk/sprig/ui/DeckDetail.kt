@@ -271,7 +271,7 @@ private fun Confused(deck: Deck, cards: List<Card>, modifier: Modifier) {
         if (i > 0) Line()
         Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            for (c in listOf(byIndex.getValue(p.a), byIndex.getValue(p.b))) Column { CardLine(c.question); Text("→ " + CardText.display(c.answer), style = T.sub, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            for (c in listOf(byIndex.getValue(p.a), byIndex.getValue(p.b))) Column { CardLine(c.question); Text("→ " + CardText.display(c.answer).ifBlank { L("deckDetailsImagePlaceholder") }, style = T.sub, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
           }
           Text("${p.count}×", style = T.subBold, color = C.subtle)
         }
@@ -288,7 +288,9 @@ private fun CardRow(c: Card, open: () -> Unit) {
     CardStatus.UNSURE -> Triple(Icons.AutoMirrored.Rounded.HelpOutline, C.hard, "deckDetailsFilterUnsure")
     CardStatus.NEW -> Triple(Icons.Rounded.RadioButtonUnchecked, C.subtle, "deckDetailsFilterNew")
   }
+  val picture = remember(c.question, c.answer) { (CardText.imageFiles(c.question) + CardText.imageFiles(c.answer)).firstOrNull() }
   ListRowFrame(Modifier, open) {
+    if (picture != null) CardThumb(picture)
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { CardLine(c.question, lines = 3); CardLine(c.answer, T.sub, C.subtle) }
     IconBtn(icon, L(key), Modifier.offset(x = 10.dp), tint = tint) { app.haptics.play(Haptics.Event.SELECT); app.store.cycleStatus(c) }
   }

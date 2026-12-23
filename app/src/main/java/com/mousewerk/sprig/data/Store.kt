@@ -161,10 +161,10 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   }
 
   internal fun insertDeck(d: Deck) = db.exec("INSERT OR REPLACE INTO deck(id, name, icon, created_at, direction, exam_date, notes, folder_id) VALUES(?,?,?,?,?,?,?,?)",
-    d.id, d.name, d.icon, d.createdAt.toEpochMilli(), d.direction.raw, d.examDate, d.notes, d.folderId)
+    d.id, d.name, d.icon, d.createdAt.toEpochMilli(), d.direction.raw, d.examDate, capped(d.notes), d.folderId)
 
   internal fun insertCard(c: Card) = db.exec("INSERT OR REPLACE INTO card(uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-    c.uid, c.deckId, c.index, c.question, c.answer, c.srs?.interval ?: 0.0, c.srs?.repetition ?: 0, c.srs?.easeFactor ?: 2.5, c.srs?.nextReview?.toEpochMilli(), c.learned, c.unsure)
+    c.uid, c.deckId, c.index, capped(c.question), capped(c.answer), c.srs?.interval ?: 0.0, c.srs?.repetition ?: 0, c.srs?.easeFactor ?: 2.5, c.srs?.nextReview?.toEpochMilli(), c.learned, c.unsure)
 
   private fun insertPairs(deck: String, first: Int, pairs: List<CardPair>) = pairs.forEachIndexed { i, p -> insertCard(Card(UUID.randomUUID().toString().uppercase(), deck, first + i, p.question, p.answer)) }
 
@@ -177,14 +177,15 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   }
 
   fun update(deck: Deck) {
-    db.exec("UPDATE deck SET name=?, icon=?, direction=?, exam_date=?, notes=?, folder_id=? WHERE id=?", deck.name, deck.icon, deck.direction.raw, deck.examDate, deck.notes, deck.folderId, deck.id)
+    db.exec("UPDATE deck SET name=?, icon=?, direction=?, exam_date=?, notes=?, folder_id=? WHERE id=?", deck.name, deck.icon, deck.direction.raw, deck.examDate, capped(deck.notes), deck.folderId, deck.id)
     readDecks()
     onChange()
   }
 
   /** Takes a deck away; [restore] brings it back, [finish] also deletes the images only it used. */
   fun remove(deck: Deck): RemovedDeck {
-    val cards = cards(deck.id)
+    // A deck must go even if its cards can't be read
+    val cards = runCatching { cards(deck.id) }.getOrDefault(emptyList())
     val confusions = confusions().filter { it.deckId == deck.id }
     val images = cards.flatMap { it.imageFiles() }.toSet()
     val removed = RemovedDeck(deck, cards, confusions, grove, images)
@@ -218,7 +219,7 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   fun finish(removed: RemovedDeck) {
     if (removed.images.isEmpty() || deck(removed.deck.id) != null) return
-    val used = usedImages()
+    val used = runCatching { usedImages() }.getOrNull() ?: return
     for (file in removed.images) if (file !in used) File(files.images, file).delete()
   }
 
@@ -245,7 +246,7 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   fun saveCard(card: Card, question: String, answer: String) {
     val before = card.imageFiles()
-    db.exec("UPDATE card SET question=?, answer=? WHERE uid=?", question, answer, card.uid)
+    db.exec("UPDATE card SET question=?, answer=? WHERE uid=?", capped(question), capped(answer), card.uid)
     dropImages(before)
     cardsChanged(card.deckId)
   }
@@ -499,7 +500,7 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   fun delete(d: Document) {
     db.exec("DELETE FROM document WHERE id=?", d.id)
-    if (FileStore.isPlainName(d.fileName)) { File(files.library, d.fileName).delete(); File(files.library, d.fileName + ".ink").delete() }
+    files.ofDocument(d.fileName).forEach { it.delete() }
     readDocuments()
   }
 
@@ -665,6 +666,10 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   }
 
   companion object {
+    /** Longer than any card; a row of more than 2 MB could never be read again on Android. */
+    const val MAX_TEXT = 300_000
+    fun capped(s: String) = if (s.length <= MAX_TEXT) s else s.take(MAX_TEXT).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
+
     /** Order by UTF-8 bytes, the same on every platform. */
     fun utf8Less(a: String, b: String) = compareUtf8(a, b) < 0
     fun compareUtf8(a: String, b: String): Int {

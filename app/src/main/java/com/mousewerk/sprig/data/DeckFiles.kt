@@ -14,6 +14,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.net.URLDecoder
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -21,10 +23,35 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 class ImportException(val reason: Reason) : Exception(reason.name) {
-  enum class Reason { NOT_SPRIG, EMPTY, NEW_ANKI, NO_COLLECTION, UNREADABLE }
+  enum class Reason { NOT_SPRIG, EMPTY, NEW_ANKI, NO_COLLECTION, UNREADABLE, TOO_LARGE }
 }
 
-private fun ZipFile.bytes(name: String): ByteArray? = getEntry(name)?.let { e -> getInputStream(e).use { it.readBytes() } }
+/**
+ * Counts what really comes out of a packed file; what its header promises
+ * proves nothing. A small file that unpacks without end is refused.
+ */
+class Unpacking(private var total: Long = MAX_TOTAL) {
+  fun limit(input: InputStream, max: Long): InputStream = object : FilterInputStream(input) {
+    private var left = max
+    private fun took(n: Int) { if (n > 0) { left -= n; total -= n; if (left < 0 || total < 0) throw ImportException(ImportException.Reason.TOO_LARGE) } }
+    override fun read(): Int = super.read().also { if (it >= 0) took(1) }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also(::took)
+    override fun skip(n: Long): Long = 0
+    override fun markSupported() = false
+  }
+  fun bytes(input: InputStream, max: Long): ByteArray = limit(input, max).use { it.readBytes() }
+
+  companion object {
+    const val MAX_TOTAL = 1024L * 1024 * 1024
+    const val MAX_TEXT = 32L * 1024 * 1024
+    const val MAX_PICTURE = 64L * 1024 * 1024
+    const val MAX_COLLECTION = 512L * 1024 * 1024
+  }
+}
+
+private fun ZipFile.stream(name: String): InputStream? = getEntry(name)?.let(::getInputStream)
+/** What can go wrong with one picture costs that picture; a file without end costs the import. */
+private fun <T> orNull(work: () -> T?): T? = try { work() } catch (e: ImportException) { throw e } catch (_: Exception) { null }
 
 /** `.sprig` deck file: ZIP with `deck.json` and `images/<file>`. */
 object SprigDeckFile {
@@ -60,8 +87,10 @@ object SprigDeckFile {
   fun read(file: File, store: FileStore): Contents {
     val notSprig = ImportException(ImportException.Reason.NOT_SPRIG)
     val zip = try { ZipFile(file) } catch (e: Exception) { throw notSprig }
-    zip.use {
-      val manifest = runCatching { Json.parseToJsonElement(zip.bytes("deck.json")!!.decodeToString()) as JsonObject }.getOrNull() ?: throw notSprig
+    val unpacking = Unpacking()
+    val written = ArrayList<String>()
+    try { zip.use {
+      val manifest = orNull { Json.parseToJsonElement(unpacking.bytes(zip.stream("deck.json")!!, Unpacking.MAX_TEXT).decodeToString()) as JsonObject } ?: throw notSprig
       fun text(o: JsonObject, key: String) = (o[key] as? JsonPrimitive)?.contentOrNull ?: ""
       val raw = manifest["cards"] as? JsonArray
       if (text(manifest, "format") != FORMAT || raw == null) throw notSprig
@@ -70,7 +99,7 @@ object SprigDeckFile {
       fun newName(old: String): String? {
         if (old in renamed) return renamed[old]
         val entry = if (FileStore.isPlainName(old)) zip.getEntry("images/$old") else null
-        return (if (entry == null) null else runCatching { store.addImage(zip.getInputStream(entry), old) }.getOrNull()).also { renamed[old] = it }
+        return (if (entry == null) null else orNull { store.addImage(unpacking.limit(zip.getInputStream(entry), Unpacking.MAX_PICTURE), old).also { written += it } }).also { renamed[old] = it }
       }
       fun convert(s: String): String = CardText.anyToken.replace(s) { m ->
         if (m.groupValues[1].isNotEmpty()) newName(m.groupValues[1])?.let { "![img](cardimg/$it)" } ?: ""
@@ -85,7 +114,7 @@ object SprigDeckFile {
         .filter { it.question.isNotEmpty() || it.answer.isNotEmpty() }
       if (cards.isEmpty()) throw ImportException(ImportException.Reason.EMPTY)
       return Contents(text(manifest, "name").trim().ifEmpty { "Imported Deck" }, DeckIcon.symbol(text(manifest, "icon")), cards)
-    }
+    } } catch (e: Throwable) { written.forEach { File(store.images, it).delete() }; throw e }
   }
 }
 
@@ -102,6 +131,7 @@ object AnkiImport {
     temp.mkdirs()
     val db = File.createTempFile("anki", ".sqlite", temp)
     val written = ArrayList<String>()
+    val unpacking = Unpacking()
     var used: Set<String> = emptySet()
     try {
       zip.use {
@@ -110,19 +140,19 @@ object AnkiImport {
         val plain = zip.getEntry("collection.anki21") ?: zip.getEntry("collection.anki2")
         when {
           packed != null -> try {
-            ZstdInputStream(zip.getInputStream(packed)).use { i -> db.outputStream().use { o -> i.copyTo(o) } }
-          } catch (e: Exception) { throw ImportException(ImportException.Reason.NEW_ANKI) }
-          plain != null -> zip.getInputStream(plain).use { i -> db.outputStream().use { o -> i.copyTo(o) } }
+            unpacking.limit(ZstdInputStream(zip.getInputStream(packed)), Unpacking.MAX_COLLECTION).use { i -> db.outputStream().use { o -> i.copyTo(o) } }
+          } catch (e: ImportException) { throw e } catch (e: Exception) { throw ImportException(ImportException.Reason.NEW_ANKI) }
+          plain != null -> unpacking.limit(zip.getInputStream(plain), Unpacking.MAX_COLLECTION).use { i -> db.outputStream().use { o -> i.copyTo(o) } }
           else -> throw none
         }
 
-        val zipNames = mediaNames(zip)
-        fun media(entry: String): ByteArray? = runCatching {
-          zip.bytes(entry)?.let { data ->
+        val zipNames = mediaNames(zip, unpacking)
+        fun media(entry: String): ByteArray? = orNull {
+          zip.stream(entry)?.let { unpacking.bytes(it, Unpacking.MAX_PICTURE) }?.let { data ->
             if (data.size > 4 && data[0] == 0x28.toByte() && data[1] == 0xB5.toByte() && data[2] == 0x2F.toByte() && data[3] == 0xFD.toByte())
-              ZstdInputStream(data.inputStream()).use { it.readBytes() } else data
+              unpacking.bytes(ZstdInputStream(data.inputStream()), Unpacking.MAX_PICTURE) else data
           }
-        }.getOrNull()
+        }
 
         val (models, notes) = try { sql.open(db).use { loadCollection(it) } } catch (e: Exception) { throw none }
         if (notes.isEmpty()) throw ImportException(ImportException.Reason.EMPTY)
@@ -194,11 +224,11 @@ object AnkiImport {
   }
 
   /** Real file names to zip entry names: JSON in older packages, a Zstd protobuf list (entry name = index) in new ones. */
-  private fun mediaNames(zip: ZipFile): Map<String, String> {
-    val data = zip.bytes("media") ?: return emptyMap()
+  private fun mediaNames(zip: ZipFile, unpacking: Unpacking): Map<String, String> {
+    val data = zip.stream("media")?.let { unpacking.bytes(it, Unpacking.MAX_TEXT) } ?: return emptyMap()
     val json = runCatching { Json.parseToJsonElement(data.decodeToString()) as JsonObject }.getOrNull()
     if (json != null) return json.entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { it to k } }.toMap()
-    val raw = runCatching { ZstdInputStream(data.inputStream()).use { it.readBytes() } }.getOrNull() ?: return emptyMap()
+    val raw = orNull { unpacking.bytes(ZstdInputStream(data.inputStream()), Unpacking.MAX_TEXT) } ?: return emptyMap()
     return mediaEntryNames(raw).withIndex().reversed().associate { it.value to it.index.toString() }
   }
 

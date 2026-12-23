@@ -154,6 +154,37 @@ class StoreTest {
     assertEquals(RestoreResult(0, 0, 0, emptyList()), o.store.mergeBackup(b)); assertEquals(1, o.store.reflections().size); assertEquals(1, o.store.grove.dew)
   }
 
+  @Test fun marksInPdfsAreInTheBackup() {
+    t.files.library.mkdirs(); File(t.files.library, "x.pdf").writeText("pdf"); File(t.files.library, "x.pdf.ink").writeText("marks ä")
+    val doc = s.addDocument("Doc", "x.pdf", 9, null)
+    val b = roundTrip(s)
+    val o = TestStore(); assertTrue(o.store.mergeBackup(b).missing.isEmpty()); assertEquals("marks ä", File(o.files.library, "x.pdf.ink").readText())
+    // Marks made since then are not replaced
+    File(o.files.library, "x.pdf.ink").writeText("newer"); o.store.mergeBackup(b); assertEquals("newer", File(o.files.library, "x.pdf.ink").readText())
+    // Nothing for a PDF this device doesn't have
+    val c = TestStore(); c.store.mergeBackup(b.copy(documents = emptyList())); assertFalse(File(c.files.library, "x.pdf.ink").exists())
+    // One PDF goes with all that belongs to it
+    t.files.covers = File(t.root, "covers").apply { mkdirs() }; File(t.root, "covers/x.pdf.webp").writeText("c"); s.delete(doc)
+    assertTrue(t.files.library.listFiles()!!.isEmpty()); assertTrue(File(t.root, "covers").listFiles()!!.isEmpty())
+  }
+
+  @Test fun whatTheBackupLacksIsNamed() {
+    t.files.images.mkdirs(); File(t.files.images, "p.png").writeText("bild"); t.files.library.mkdirs(); File(t.files.library, "x.pdf").writeText("pdf")
+    s.createDeck("Herz", cards = listOf(CardPair("![img](cardimg/p.png)", "a"))); s.addDocument("Doc", "x.pdf", 9, null)
+    val b = roundTrip(s)
+    val o = TestStore(); val r = o.store.mergeBackup(b.copy(files = emptyMap()))
+    assertEquals(listOf("Herz", "Doc"), r.missing); assertTrue(r.failed.isEmpty()); assertEquals(0, r.documents)
+    // A second attempt adds what the first one couldn't
+    val again = o.store.mergeBackup(b); assertEquals(RestoreResult(0, 0, 1, emptyList()), again); assertEquals("bild", File(o.files.images, "p.png").readText())
+  }
+
+  @Test fun endlessTextIsCut() {
+    val d = s.createDeck("D", cards = listOf(CardPair("q".repeat(5_000_000), "a"))); assertEquals(Store.MAX_TEXT, s.cards(d.id)[0].question.length)
+    s.saveCard(card(d, 0), "x", "\uD83C\uDF31".repeat(400_000)); assertTrue(card(d, 0).answer.length in Store.MAX_TEXT - 1..Store.MAX_TEXT); assertFalse(card(d, 0).answer.last().isHighSurrogate())
+    assertEquals("a".repeat(Store.MAX_TEXT - 1), Store.capped("a".repeat(Store.MAX_TEXT - 1) + "\uD83C\uDF31"))
+    s.delete(d); assertTrue(s.decks.isEmpty())
+  }
+
   @Test fun failedFilesAreCounted() {
     t.files.images.mkdirs(); File(t.files.images, "p.png").writeText("bild"); s.createDeck("D", cards = listOf(CardPair("![img](cardimg/p.png)", "a")))
     val b = roundTrip(s)

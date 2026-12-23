@@ -68,6 +68,7 @@ private fun imageSize(file: File): Pair<Int, Int>? {
 }
 
 private fun message(e: Throwable, anki: Boolean) = when {
+  e is ImportException && e.reason == ImportException.Reason.TOO_LARGE || e is OutOfMemoryError -> L("importTooLarge")
   e is ImportException && e.reason == ImportException.Reason.NEW_ANKI -> L("decksAnkiNewFormat")
   anki -> L("decksAnkiFailed")
   e is ImportException && e.reason == ImportException.Reason.EMPTY -> L("deckDetailsNoImportPairs")
@@ -84,7 +85,7 @@ private fun AppModel.readCards(file: File, name: String, progress: (Int, Int) ->
   }
   val zip = file.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }
   if (zip || name.endsWith(".sprig", true)) return SprigDeckFile.read(file, files)
-  val cards = CardImport.parse(CardImport.decode(file.readBytes()))
+  val cards = CardImport.parse(CardImport.decode(Unpacking().bytes(file.inputStream(), Unpacking.MAX_TEXT)))
   if (cards.isEmpty()) throw ImportException(ImportException.Reason.EMPTY)
   return SprigDeckFile.Contents(title, DeckIcon.DEFAULT, cards)
 }
@@ -111,7 +112,8 @@ fun AppModel.importFile(file: File, name: String, chosen: String? = null, folder
       }
       FileKind.UNKNOWN -> Imported.Failed(L("incomingUnsupported"))
     }
-  } catch (e: Exception) { Imported.Failed(if (kind == FileKind.PDF) L("exploreSaveDocFailed") else message(e, kind == FileKind.ANKI)) }
+  // Also when memory runs out: a file must never close the app
+  } catch (e: Throwable) { Imported.Failed(if (kind == FileKind.PDF) L("exploreSaveDocFailed") else message(e, kind == FileKind.ANKI)) }
 }
 
 private fun today() = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(Strings.locale))
@@ -134,7 +136,7 @@ fun AppModel.appendTo(deck: Deck, uris: List<Uri>) {
           val cards = readCards(file, name).cards
           store.append(cards, deck.id)
           added += cards.size
-        } catch (e: Exception) { failed = message(e, fileKind(name) == FileKind.ANKI) }
+        } catch (e: Throwable) { failed = message(e, fileKind(name) == FileKind.ANKI) }
       }
       dir.deleteRecursively()
       added to failed
@@ -165,7 +167,7 @@ fun AppModel.importStraight(uris: List<Uri>, folder: String?) {
           val kind = fileKind(name, temp)
           if (kind == FileKind.DECK || kind == FileKind.ANKI) { decks += uri; continue }
           when (val r = importFile(temp, name, null, folder)) { is Imported.Failed -> bad += "$name: ${r.message}"; else -> good++ }
-        } catch (_: Exception) { bad += name } finally { temp.delete() }
+        } catch (_: Throwable) { bad += name } finally { temp.delete() }
       }
     }
     busy = null
@@ -223,10 +225,15 @@ fun AppModel.takeOverOldApp() {
         val r = store.mergeBackup(b)
         settings["sprig_language"]?.takeIf { it == "en" || it == "de" }?.let { prefs.set(Prefs.LANGUAGE, it) }
         settings["sprig_theme_mode"]?.takeIf { it == "light" || it == "dark" }?.let { prefs.set(Prefs.THEME, it) }
-        val missing = r.failed + b.skipped
-        if (missing.isEmpty()) { old.clear(store); null } else { old.setAside(); L("restoreFilesFailed", "files" to missing.joinToString(", ")) }
-      } catch (e: Exception) { android.util.Log.e("Sprig", "Taking over the old app failed", e); old.setAside(); L("oldDataFailed") }
-      catch (_: OutOfMemoryError) { old.setAside(); L("oldDataFailed") }
+        val lost = (b.skipped + r.missing).distinct()
+        // Not written, as a rule for lack of space: what is there stays, the rest is added at the next start
+        if (r.failed.isNotEmpty() && old.again()) L("oldDataLater")
+        else if (r.failed.isEmpty() && lost.isEmpty()) { old.clear(store); null }
+        else { old.setAside(); L("restoreFilesFailed", "files" to (r.failed + lost).joinToString(", ")) }
+      } catch (e: Throwable) {
+        android.util.Log.e("Sprig", "Taking over the old app failed", e)
+        if (OldApp.mayPass(e) && old.again()) L("oldDataLater") else { old.setAside(); L("oldDataFailed") }
+      }
       finally { links.deleteRecursively() }
     }
     settingsChanged()
@@ -246,7 +253,8 @@ suspend fun AppModel.restoreBackup(uri: Uri): String = withContext(Dispatchers.I
       if (r.documents > 0) plural(r.documents, "restoredPdfsOne", "restoredPdfs") else null,
       if (r.audio > 0) plural(r.audio, "restoredAudioOne", "restoredAudio") else null)
     val done = if (parts.isEmpty()) L("restoredNothing") else L("restoredList", "list" to parts.joinToString(", "))
-    if (r.failed.isNotEmpty()) done + "\n\n" + L("restoreFilesFailed", "files" to r.failed.joinToString(", ")) else done
+    listOfNotNull(done, if (r.failed.isNotEmpty()) L("restoreFilesFailed", "files" to r.failed.joinToString(", ")) else null,
+      if (r.missing.isNotEmpty()) L("restoreIncomplete", "names" to r.missing.joinToString(", ")) else null).joinToString("\n\n")
   } catch (_: Exception) { L("settingsRestoreReadFailed") } catch (_: OutOfMemoryError) { L("settingsRestoreReadFailed") } finally { temp.deleteRecursively() }
 }
 

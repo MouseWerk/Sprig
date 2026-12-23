@@ -70,6 +70,7 @@ class Prefs(private val backend: Backend) {
     const val REMINDER_ON = "pref.reminderOn"
     const val REMINDER_HOUR = "pref.reminderHour"
     const val ONBOARDED = "pref.onboarded"
+    const val NEWS_SEEN = "pref.newsSeen"
     const val FOCUS_PLANT = "pref.focusPlant"
     const val AUDIO_RATE = "pref.audioRate"
     const val LANGUAGE = "pref.language"

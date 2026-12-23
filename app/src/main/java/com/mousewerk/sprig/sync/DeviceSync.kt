@@ -303,7 +303,10 @@ object DeviceSync {
 }
 
 /** The store as a sync snapshot. */
-fun Store.deviceSnapshot(): DeviceSync.Snapshot {
+fun Store.deviceSnapshot(): DeviceSync.Snapshot = deviceRows().let { (rows, keys) -> rows.copy(files = DeviceSync.describe(files, keys)) }
+
+/** The rows alone, and the files they need. Hashing those takes long with a large library and doesn't belong on the main thread. */
+fun Store.deviceRows(): Pair<DeviceSync.Snapshot, Set<DeviceSync.FileKey>> {
   val keys = LinkedHashSet<DeviceSync.FileKey>()
   val cards = allCards().map { c ->
     if ("cardimg/" in c.question || "cardimg/" in c.answer) c.imageFiles().forEach { keys += DeviceSync.FileKey("images", it) }
@@ -318,8 +321,8 @@ fun Store.deviceSnapshot(): DeviceSync.Snapshot {
     tracks.map { DeviceSync.STrack(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.duration, it.position) },
     confusions().map { DeviceSync.SConfusion(it.deckId, it.uidA, it.uidB, it.count) },
     reflections().map { DeviceSync.SReflection(it.deckId, it.deckName, it.note, it.cardsReviewed, it.accuracy, it.createdAt) },
-    stats, grove, DeviceSync.describe(files, keys),
-  )
+    stats, grove, emptyList(),
+  ) to keys
 }
 
 /**
@@ -357,7 +360,7 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
     gone(old.reflections, new.reflections) { it.deckID to it.createdAt.epochSecond }.forEach(::delete)
     changed(old.reflections, new.reflections).forEach { delete(it); insertReflection(Reflection(it.deckID, it.deckName, it.note, it.cardsReviewed, it.accuracy, it.createdAt)) }
 
-    gone(old.documents, new.documents) { it.id }.forEach { db.exec("DELETE FROM document WHERE id=?", it.id); dead += File(files.library, it.fileName); dead += File(files.library, it.fileName + ".ink") }
+    gone(old.documents, new.documents) { it.id }.forEach { db.exec("DELETE FROM document WHERE id=?", it.id); dead += files.ofDocument(it.fileName) }
     val documentsBefore = old.documents.associateBy { it.id }
     changed(old.documents, new.documents).filter { FileStore.isPlainName(it.fileName) }.forEach {
       // Read on while the sync ran: the place and the bookmarks stay

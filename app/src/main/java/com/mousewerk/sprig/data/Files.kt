@@ -13,6 +13,13 @@ class FileStore(val root: File) {
   val audio = File(root, "audio")
   val images = File(root, "cardimg")
 
+  /** Where the library keeps its small first pages; set by the app. */
+  var covers: File? = null
+
+  /** Everything that belongs to one PDF: itself, the marks on it and its cover. */
+  fun ofDocument(name: String): List<File> = if (!isPlainName(name)) emptyList()
+    else listOfNotNull(File(library, name), File(library, "$name.ink"), File(library, "$name.ink.damaged"), covers?.let { File(it, "$name.webp") })
+
   /** The folder of a sync or backup kind. */
   fun folder(kind: String): File? = when (kind) { "images" -> images; "library" -> library; "audio" -> audio; else -> null }
 

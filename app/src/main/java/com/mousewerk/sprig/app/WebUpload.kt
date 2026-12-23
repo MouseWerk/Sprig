@@ -61,7 +61,7 @@ class WebUpload(private val m: AppModel) {
         } catch (_: Exception) { break }
         visited = System.nanoTime()
         sockets += c
-        pool.execute { try { c.use(::answer) } catch (_: Exception) {} finally { sockets -= c } }
+        pool.execute { try { c.use(::answer) } catch (_: Throwable) { /* gone, or a file too large for the memory */ } finally { sockets -= c } }
       }
       pool.shutdown()
     }

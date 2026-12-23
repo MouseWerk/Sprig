@@ -291,4 +291,8 @@ class NoteCardsTest {
     // Copied text separates with narrow spaces
     assertEquals(listOf("x | y"), cards("x\u00A0–\u00A0y"))
   }
+
+  @Test fun newsOnlyAfterAnUpdateAndOnce() {
+    assertTrue(News.due(true, 0)); assertFalse(News.due(true, News.EDITION)); assertFalse(News.due(false, 0))
+  }
 }
