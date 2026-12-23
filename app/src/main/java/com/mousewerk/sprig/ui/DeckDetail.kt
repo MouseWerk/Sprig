@@ -78,7 +78,7 @@ fun DeckScreen(id: String) {
   if (deck == null) { Gone(); Box(Modifier.fillMaxSize().background(C.screen)); return }
   val cards by produceState<List<Card>?>(null, id, store.version) { value = withContext(Dispatchers.IO) { store.cards(id) } }
   val exam = deck.examDate?.let { DayKey.daysBetween(DayKey.of(), it) }?.takeIf { it in 2..180 }
-  val forecast by produceState<MemoryForecast?>(null, id, store.version, exam) { value = withContext(Dispatchers.IO) { MemoryForecast.make(store.forecastInput(id), exam ?: 30) } }
+  val forecast by produceState<MemoryForecast?>(null, id, store.version, exam) { value = withContext(Dispatchers.IO) { MemoryForecast.make(store.forecastInput(id), exam ?: 30, untilExam = exam != null) } }
   var query by rememberSaveable { mutableStateOf("") }
   var filter by rememberSaveable { mutableStateOf(CardFilter.ALL) }
   var limit by rememberSaveable { mutableIntStateOf(PAGE) }

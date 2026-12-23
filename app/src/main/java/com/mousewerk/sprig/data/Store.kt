@@ -448,7 +448,7 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   /** Due counts per deck on another day (the widget looks ahead). */
   fun dueOn(at: Instant): Map<String, Int> = count(DayKey.dueCutoff(at), null).mapValues { it.value.due }
 
-  fun forecastInput(deck: String): List<MemoryForecast.Schedule> = db.query("SELECT due_at, interval FROM card WHERE deck_id=? AND due_at IS NOT NULL", deck) { MemoryForecast.Schedule(it.date(0), it.double(1)) }
+  fun forecastInput(deck: String): List<MemoryForecast.Schedule> = db.query("SELECT due_at, interval, idx FROM card WHERE deck_id=? AND due_at IS NOT NULL", deck) { MemoryForecast.Schedule(it.date(0), it.double(1), it.int(2)) }
 
   fun addReflection(deck: Deck, note: String, reviewed: Int, accuracy: Int) = insertReflection(Reflection(deck.id, deck.name, note, reviewed, accuracy, clock()))
   internal fun insertReflection(r: Reflection) {

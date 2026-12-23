@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -260,7 +261,8 @@ data class GapText(val pieces: List<Piece>, /** The gaps are in the question; th
 data class MemoryForecast(val points: List<Point>, /** Cards studied at least once. */ val cards: Int) {
   /** [resting]: share still known without studying; [reviewing]: with every review done on its day. */
   data class Point(val day: Int, val resting: Double, val reviewing: Double)
-  data class Schedule(val due: Instant, val interval: Double)
+  /** [seed] is the card's index, which spreads the reviews before an exam (see [Srs.next]). */
+  data class Schedule(val due: Instant, val interval: Double, val seed: Int = 0)
 
   val today get() = points.first().resting
 
@@ -268,18 +270,34 @@ data class MemoryForecast(val points: List<Point>, /** Cards studied at least on
     /** When a card falls due you remember it with a chance of 90 %. */
     fun recall(elapsed: Double, interval: Double): Double = (1 + 19.0 / 81.0 * max(0.0, elapsed) / max(0.5, interval)).pow(-0.5)
 
-    fun make(cards: List<Schedule>, days: Int, now: Instant = Instant.now()): MemoryForecast? {
+    /**
+     * With [untilExam], day [days] is the deck's exam: reviews that would fall
+     * after it happen in the days before, by the same rule as in [Srs.next].
+     */
+    fun make(cards: List<Schedule>, days: Int, now: Instant = Instant.now(), untilExam: Boolean = false): MemoryForecast? {
       if (cards.isEmpty() || days <= 0) return null
+      val midnight = DayKey.dueCutoff(now).plusLocalDays(-1)
       val resting = DoubleArray(days + 1)
       val reviewing = DoubleArray(days + 1)
       for (card in cards) {
         val interval = max(1.0, card.interval)
-        val since = max(0.0, interval - Duration.between(now, card.due).toMillis() / 86_400_000.0)
+        val dueDay = Math.floorDiv(Duration.between(midnight, card.due).toMillis(), 86_400_000L).toInt()
+        var since = max(0.0, interval - Duration.between(now, card.due).toMillis() / 86_400_000.0)
+        // Brought forward for the exam, the due date doesn't tell the last
+        // review: it was at most this long ago, so take the middle
+        val latest = interval - days
+        if (untilExam && latest > 0 && (1..5).any { dueDay == days - 1 - abs(card.seed) % it }) since = min(since, latest / 2)
         var last = -since
         var current = interval
+        var next = max(1, dueDay)
         for (d in 0..days) {
           resting[d] += recall(d + since, interval)
-          if (d > 0 && d - last >= current) { last = d.toDouble(); current = min(365.0, current * 2.2) }
+          if (d == next) {
+            last = d.toDouble()
+            current = min(365.0, current * 2.2)
+            next = d + ceil(current).toInt()
+            if (untilExam && days - d >= 2 && next >= days) next = days - 1 - abs(card.seed) % max(1, min(5, (days - d) / 3))
+          }
           reviewing[d] += recall(d - last, current)
         }
       }

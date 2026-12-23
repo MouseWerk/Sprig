@@ -226,6 +226,24 @@ class ModesTest {
     assertEquals(0.9, MemoryForecast.recall(12.0, 12.0), 0.001); assertEquals(1.0, MemoryForecast.recall(0.0, 5.0), 0.0)
   }
 
+  /** Follows every card day by day with the real scheduler and compares. */
+  @Test fun forecastCountsTheReviewsPlannedBeforeAnExam() {
+    val now = DayKey.dueCutoff(Instant.ofEpochSecond(1_800_000_000)).plus(Duration.ofHours(12))
+    fun day(n: Int) = now.plusLocalDays(n.toLong())
+    for (left in listOf(6, 14, 40)) {
+      val exam = DayKey.of(day(left))
+      val states = List(20) { Srs.next(5, SrsState(30.0, 4, 2.2, now), now, exam, it) }
+      assertTrue(states.all { it.interval == 66.0 && it.nextReview < day(left) })
+      val f = MemoryForecast.make(states.mapIndexed { i, s -> MemoryForecast.Schedule(s.nextReview, s.interval, i) }, left, now, untilExam = true)!!
+      val known = states.mapIndexed { i, start ->
+        var state = start; var last = 0
+        for (d in 1 until left) if (Srs.isDue(state, day(d))) { state = Srs.next(5, state, day(d), exam, i); last = d }
+        MemoryForecast.recall((left - last).toDouble(), state.interval)
+      }.average()
+      assertEquals(known, f.points.last().reviewing, 0.005); assertTrue(f.today > 0.94)
+    }
+  }
+
   @Test fun focusWiltsOnlyWhenLeavingCosts() {
     val end = Instant.ofEpochSecond(10_000)
     fun at(left: Long?, now: Long) = FocusRule.outcome(left?.let(end::plusSeconds), end, end.plusSeconds(now))
