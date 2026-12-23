@@ -31,6 +31,7 @@ import com.mousewerk.sprig.app.AppModel
 import com.mousewerk.sprig.app.StudyRequest
 import com.mousewerk.sprig.data.Prefs
 import com.mousewerk.sprig.domain.L
+import com.mousewerk.sprig.domain.News
 
 private class Tab(val route: String, val key: String, val icon: ImageVector)
 
@@ -61,6 +62,7 @@ val LocalNav = staticCompositionLocalOf<NavHostController> { error("No navigatio
 @Composable
 fun Root(app: AppModel) {
   if (!app.prefs.bool(Prefs.ONBOARDED)) { Onboarding(); return }
+  if (News.due(true, app.prefs.int(Prefs.NEWS_SEEN))) { WhatsNew { app.prefs.set(Prefs.NEWS_SEEN, News.EDITION) }; return }
   val nav = rememberNavController()
   val entry by nav.currentBackStackEntryAsState()
   val route = entry?.destination?.route ?: "home"
@@ -152,6 +154,7 @@ private fun Screens(nav: NavHostController, app: AppModel) {
     composable("settings") { SettingsScreen() }
     composable("homeLayout") { HomeLayoutScreen() }
     composable("intro") { Onboarding(back) }
+    composable("news") { WhatsNew(back) }
     composable("readerSettings") { ReaderSettingsScreen() }
     composable("credits") { CreditsScreen() }
     composable("sync") { SyncScreen() }

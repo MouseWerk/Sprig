@@ -57,7 +57,15 @@ val namedApk = tasks.register<Copy>("namedApk") {
   into(layout.buildDirectory.dir("release"))
   rename { "Sprig-v3.1.0.apk" }
 }
-tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(namedApk) }
+val debugSigned = !rootProject.file("keystore.properties").exists()
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+  finalizedBy(namedApk)
+  val warn = debugSigned
+  doLast {
+    if (warn) logger.warn("\nWARNING: Sprig-v3.1.0.apk is signed with this computer's DEBUG key (there is no keystore.properties).\n" +
+      "It can't be installed over Sprig 2.x, and a later version signed with the real key can't be installed over it.\n")
+  }
+}
 
 dependencies {
   implementation(libs.androidx.core.ktx)

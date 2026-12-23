@@ -136,6 +136,8 @@ fun SettingsScreen() {
         ListRow(L("settingsGithubRepo"), icon = Icons.Rounded.Code, end = { Out() }) { c.browse(Links.GITHUB) }
       }
       Group(header = L("settingsAbout")) {
+        ListRow(L("whatsNewTitle"), icon = Icons.Rounded.CardGiftcard) { nav.go("news") }
+        Line(56.dp)
         ListRow(L("settingsReplayIntro"), icon = Icons.Rounded.Replay) { nav.go("intro") }
         Line(56.dp)
         ListRow(L("settingsPrivacy"), icon = Icons.Rounded.PrivacyTip) { privacy = true }

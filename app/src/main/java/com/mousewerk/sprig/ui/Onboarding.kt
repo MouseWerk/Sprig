@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.data.Prefs
 import com.mousewerk.sprig.domain.Achievement
 import com.mousewerk.sprig.domain.L
+import com.mousewerk.sprig.domain.News
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sin
@@ -51,7 +52,7 @@ fun Onboarding(done: (() -> Unit)? = null) {
   val pager = rememberPagerState { pages.size }
   val scope = rememberCoroutineScope()
   val still = reduceMotion
-  val finish = { app.prefs.set(Prefs.ONBOARDED, true); done?.invoke(); Unit }
+  val finish = { app.prefs.set(Prefs.NEWS_SEEN, News.EDITION); app.prefs.set(Prefs.ONBOARDED, true); done?.invoke(); Unit }
   val last = pager.currentPage == pages.lastIndex
   BackHandler(pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
   Column(Modifier.fillMaxSize().background(C.screen).systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
