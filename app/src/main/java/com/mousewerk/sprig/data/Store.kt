@@ -305,6 +305,9 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   private fun schedule(card: Card, grade: Int, prev: SrsState?) = Srs.next(grade, prev, clock(), deck(card.deckId)?.examDate, card.index)
 
+  /** Days until a card comes back after this grade. */
+  fun daysUntil(card: Card, grade: Int): Int = Srs.daysAway(schedule(card, grade, card.srs), clock())
+
   /**
    * A swipe grade: schedule, mastery lists, stats. [again]: a card missed
    * earlier in the same round; its new schedule already stands, and a pass

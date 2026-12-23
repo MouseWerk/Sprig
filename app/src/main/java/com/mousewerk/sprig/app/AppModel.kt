@@ -1,0 +1,177 @@
+package com.mousewerk.sprig.app
+
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.mousewerk.sprig.data.*
+import com.mousewerk.sprig.domain.L
+import com.mousewerk.sprig.domain.Strings
+import com.mousewerk.sprig.sync.SyncMemory
+import com.mousewerk.sprig.sync.SyncSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** One round of studying: which mode, which deck, which cards. */
+data class StudyRequest(
+  val kind: Kind, val deckId: String, val all: Boolean = true,
+  /** Only these cards (by index). */
+  val cards: List<Int>? = null,
+  /** Decks still to come in today's plan. */
+  val chain: List<com.mousewerk.sprig.domain.TodayPlan.Entry> = emptyList(),
+) {
+  enum class Kind { SWIPE, QUIZ, TYPE, FEED, EXAM, MATCH, LISTEN, GAPS }
+
+  companion object {
+    fun plan(entries: List<com.mousewerk.sprig.domain.TodayPlan.Entry>): StudyRequest? =
+      entries.firstOrNull()?.let { StudyRequest(Kind.SWIPE, it.deckId, true, it.cards, entries.drop(1)) }
+  }
+}
+
+/** A file on its way in: from the picker, the share sheet, or another app. */
+class Incoming(val file: File, val name: String)
+
+class SprigApp : Application() {
+  lateinit var model: AppModel; private set
+  override fun onCreate() {
+    super.onCreate()
+    model = AppModel(this)
+  }
+
+  override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    super.onConfigurationChanged(newConfig)
+    Strings.systemChanged(newConfig.locales[0])
+  }
+}
+
+val Context.sprig: AppModel get() = (applicationContext as SprigApp).model
+
+/** What the whole app shares: the store, settings, sounds, and what is open. */
+class AppModel(val context: Context) {
+  val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  val files = FileStore(context.filesDir)
+  val prefs = Prefs(PrefsFile(context))
+  val store = Store(AndroidSql.open(File(context.filesDir, "sprig.db")), files, prefs)
+  val haptics = Haptics(context, prefs)
+  val voice by lazy { Voice(context) }
+  val playback by lazy { Playback(context) }
+  val player by lazy { Player(this) }
+  val listener by lazy { Listener(this) }
+  val mixer by lazy { Mixer(this) }
+  val focus by lazy { FocusSession(this) }
+  val sync by lazy {
+    val name = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
+    SyncSession(store, SyncMemory(File(context.filesDir, "sync")), name, version) { work -> kotlinx.coroutines.runBlocking(Dispatchers.Main) { work() } }
+  }
+  val upload by lazy { WebUpload(this) }
+  val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+
+  /** The study round on screen; a new one replaces it. */
+  var study by mutableStateOf<StudyRequest?>(null)
+  /** Files waiting for their import sheet, one after another. */
+  val incoming = mutableStateListOf<Incoming>()
+  /** Where a widget, shortcut or notification wants to go. */
+  var link by mutableStateOf<Uri?>(null)
+  /** The file picker should open (a shortcut or a menu asked for it). */
+  var pickFiles by mutableStateOf(false)
+  /** The sheet for a new deck should open. */
+  var newDeck by mutableStateOf(false)
+  /** A message that needs an OK. */
+  var notice by mutableStateOf<String?>(null)
+  /** What a long import is doing right now. */
+  var busy by mutableStateOf<String?>(null)
+  val snackbar = SnackbarHostState()
+  private var refresh: Job? = null
+
+  init {
+    Strings.systemChanged(context.resources.configuration.locales[0])
+    Strings.choice = prefs.string(Prefs.LANGUAGE)
+    File(context.cacheDir, "incoming").deleteRecursively()
+    store.onChange = {
+      // Widget and reminders follow every change, but not every single card of a fast round
+      refresh?.cancel()
+      refresh = scope.launch { kotlinx.coroutines.delay(400); refreshOutside() }
+    }
+  }
+
+  /** Brings widget, reminders and shortcuts up to date. */
+  fun refreshOutside() {
+    TodayWidget.update(context)
+    Reminders.schedule(context, this)
+    Shortcuts.update(context, this)
+  }
+
+  fun undoable(message: String, undo: () -> Unit, gone: () -> Unit = {}) {
+    scope.launch {
+      snackbar.currentSnackbarData?.dismiss()
+      val result = snackbar.showSnackbar(message, L("undo"), duration = SnackbarDuration.Long)
+      if (result == SnackbarResult.ActionPerformed) undo() else gone()
+    }
+  }
+
+  fun toast(message: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message, duration = SnackbarDuration.Short) } }
+
+  /** Removes a deck with five seconds to change your mind. */
+  fun deleteDeck(deck: Deck) {
+    haptics.play(Haptics.Event.DELETE)
+    val removed = store.remove(deck)
+    undoable(L("deckDeleted", "name" to deck.name), { store.restore(removed) }, { store.finish(removed) })
+  }
+
+  /** Copies picked or shared files in and queues them for their import sheets. */
+  fun receive(uris: List<Uri>) {
+    if (uris.isEmpty()) return
+    scope.launch {
+      val failed = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "incoming")
+        val good = ArrayList<Incoming>()
+        var failed = 0
+        for (uri in uris) runCatching {
+          val name = displayName(uri)
+          val file = File(dir, "${java.util.UUID.randomUUID()}/${FileStore.safeName(name, "file")}")
+          FileStore.write(file, context.contentResolver.openInputStream(uri)!!)
+          good += Incoming(file, name)
+        }.onFailure { failed++ }
+        withContext(Dispatchers.Main) { incoming += good }
+        failed
+      }
+      if (failed > 0) notice = L("deckDetailsImportFailed")
+    }
+  }
+
+  /** Shared text becomes a deck of cards like a text file. */
+  fun receiveText(text: String) {
+    val file = File(context.cacheDir, "incoming/${java.util.UUID.randomUUID()}/text.txt")
+    FileStore.write(file, text.byteInputStream())
+    incoming += Incoming(file, "text.txt")
+  }
+
+  fun displayName(uri: Uri): String {
+    if (uri.scheme == "content") runCatching {
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> return n } }
+    }
+    return uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+  }
+}
+
+/** Settings in Android's own small key-value file. */
+private class PrefsFile(context: Context) : Prefs.Backend {
+  private val file = context.getSharedPreferences("sprig", Context.MODE_PRIVATE)
+  override fun load() = file.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+  override fun save(key: String, value: String?) = file.edit().run { if (value == null) remove(key) else putString(key, value) }.apply()
+  override fun clear() = file.edit().clear().apply()
+}
