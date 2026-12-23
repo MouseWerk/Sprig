@@ -268,3 +268,27 @@ class GroveTest {
     for (m in 1..12) for (h in 0 until 48) assertTrue(GardenMoment.of(m, h / 2.0).arc in 0.0..1.0)
   }
 }
+
+/** The cases of the iOS app, word for word. */
+class NoteCardsTest {
+  private fun cards(s: String) = NoteCards.find(s).map { it.question + " | " + it.answer.replace("\n", "/") }
+
+  @Test fun definitionsInAllTheirForms() {
+    assertEquals(listOf("Mitose | Teilung des Zellkerns", "Meiose | Reifeteilung: zwei Schritte", "ATP | Energieträger", "la casa | das Haus", "Osmose | Diffusion durch eine Membran", "Zelle | kleinste Einheit", "H2O | Wasser"), cards("Mitose: Teilung des Zellkerns\n- Meiose – Reifeteilung: zwei Schritte\n* ATP = Energieträger\n1. la casa -> das Haus\n**Osmose** Diffusion durch eine Membran\n**Zelle:** kleinste Einheit\nH2O\tWasser"))
+  }
+
+  @Test fun questionsWithTheirAnswers() {
+    assertEquals(listOf("Wer schrieb Faust? | Goethe,/in zwei Teilen", "What is a cell? | The smallest unit/of life", "Hauptstadt? | Paris"), cards("Wer schrieb Faust?\nGoethe,\nin zwei Teilen\n\nQ: What is a cell?\nA: The smallest unit\nof life\nFrage: Hauptstadt?\nAntwort: Paris\nOhne Antwort?\n\nText danach"))
+  }
+
+  @Test fun listsAndMarks() {
+    assertEquals(listOf("Organellen | • Zellkern/• Mitochondrium", "Phasen | • Prophase/• Metaphase", "Das […] pumpt […]. | Herz, Blut", "dog | Hund", "cat | Katze"), cards("# Organellen\n- Zellkern\n- Mitochondrium\n\nPhasen:\n1. Prophase\n2. Metaphase\nDas ==Herz== pumpt ==Blut==.\n## Vokabeln\n- dog: Hund\n- cat: Katze"))
+  }
+
+  @Test fun proseAndLinksGiveNothing() {
+    assertEquals(emptyList<String>(), cards("Das ist ein ganz normaler Satz über Zellen.\nhttps://example.com/a\nUm 12:30 geht es weiter\nWir haben heute sehr viel gelernt und auch gelacht - dann kam der Bus.\n---"))
+    assertEquals(listOf("x | y"), cards("x: y\r\nx: y"))
+    // Copied text separates with narrow spaces
+    assertEquals(listOf("x | y"), cards("x\u00A0–\u00A0y"))
+  }
+}

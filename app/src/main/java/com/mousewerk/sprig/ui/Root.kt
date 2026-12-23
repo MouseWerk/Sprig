@@ -131,6 +131,8 @@ private fun Screens(nav: NavHostController, app: AppModel) {
     composable("deck/{id}") { DeckScreen(it.arguments?.getString("id") ?: "") }
     composable("pictureCards/{id}") { OcclusionScreen(it.arguments?.getString("id") ?: "") }
     composable("notebook/{id}") { NotebookScreen(it.arguments?.getString("id") ?: "") }
+    composable("noteCards/{id}") { NoteCardsScreen(it.arguments?.getString("id") ?: "", false) }
+    composable("noteCards/{id}/notes") { NoteCardsScreen(it.arguments?.getString("id") ?: "", true) }
     composable("library") { LibraryScreen(null) }
     composable("library/{id}") { LibraryScreen(it.arguments?.getString("id")) }
     composable("reader/{id}") { ReaderScreen(it.arguments?.getString("id") ?: "") }

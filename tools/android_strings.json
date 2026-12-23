@@ -214,5 +214,9 @@
  "uploadStartAgain": {
   "en": "Open Again",
   "de": "Wieder öffnen"
+ },
+ "paste": {
+  "en": "Paste",
+  "de": "Einfügen"
  }
 }

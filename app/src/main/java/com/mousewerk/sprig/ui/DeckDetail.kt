@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -109,6 +110,7 @@ fun DeckScreen(id: String) {
       Menu(plus, { plus = false }) {
         MenuItem(L("deckDetailsAddCard"), Icons.Rounded.Add) { plus = false; adding = true }
         MenuItem(L("occlusionTitle"), Icons.Rounded.AddPhotoAlternate) { plus = false; nav.go("pictureCards/$id") }
+        MenuItem(L("noteCardsTitle"), Icons.AutoMirrored.Rounded.PlaylistAdd) { plus = false; nav.go("noteCards/$id") }
       }
     }
     RowMenu { close ->
@@ -440,6 +442,7 @@ fun NotebookScreen(id: String) {
         else CardContent(text, T.body)
       }
       if (editing) Text(L("deckDetailsNotebookHint"), Modifier.padding(horizontal = 18.dp), style = T.foot, color = C.subtle)
+      else if (text.isNotBlank()) QuietButton(L("noteCardsTitle"), Modifier.padding(top = 8.dp), Icons.AutoMirrored.Rounded.PlaylistAdd) { save(); nav.go("noteCards/$id/notes") }
     }
   }
 }
