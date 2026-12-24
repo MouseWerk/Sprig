@@ -368,7 +368,7 @@ fun trackName(name: String) = if (name.substringAfterLast('.', "").lowercase() i
 
 /** Reads a deck aloud: question, time to think, answer, next card. */
 class Listener(private val m: AppModel) : Playing {
-  class Item(val card: Int, val question: String, val answer: String)
+  class Item(val card: Int, val question: String, val answer: String, val questionAloud: String, val answerAloud: String)
   enum class Phase { QUESTION, THINKING, ANSWER }
 
   var items by mutableStateOf(emptyList<Item>()); private set
@@ -386,15 +386,18 @@ class Listener(private val m: AppModel) : Playing {
   override val skipsTime = false
   override val link = "sprig://listen"
 
+  private fun shown(raw: String) = CardText.speakable(CardText.plainMath(CardText.stripImages(raw)))
+
   fun load(d: Deck, onlyDue: Boolean) {
     stop()
     deck = d
     val all = m.store.cards(d.id)
     languages = Voice.languages(all)
     items = (if (onlyDue) m.store.dueByPriority(d.id) else all).shuffled().mapNotNull { c ->
-      val q = CardText.speakable(c.question).trim(); val a = CardText.speakable(c.answer).trim()
+      // Shown as the card shows it, read with formulas in words
+      val q = shown(c.question); val a = shown(c.answer)
       // A picture alone can't be heard
-      if (q.isEmpty() || a.isEmpty()) null else Item(c.index, q, a)
+      if (q.isEmpty() || a.isEmpty()) null else Item(c.index, q, a, CardText.speakable(c.question), CardText.speakable(c.answer))
     }
     index = 0; phase = Phase.QUESTION; finished = false; heard.clear()
   }
@@ -432,11 +435,11 @@ class Listener(private val m: AppModel) : Playing {
         val began = System.nanoTime()
         phase = Phase.QUESTION
         m.playback.changed(this@Listener)
-        say(it.question, languages.first)
+        say(it.questionAloud, languages.first)
         phase = Phase.THINKING
         delay(max(1, m.prefs.int(Prefs.LISTEN_PAUSE)) * 1000L)
         phase = Phase.ANSWER
-        say(it.answer, languages.second)
+        say(it.answerAloud, languages.second)
         if (heard.add(it.card)) m.store.recordStudy(1, min(60, ((System.nanoTime() - began) / 1e9).toInt()), null, 2)
         delay(1500)
         if (index + 1 < items.size) index++ else { playing = false; finished = true; m.playback.changed(this@Listener); return@launch }

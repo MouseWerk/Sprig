@@ -97,7 +97,15 @@ object Fuzzy {
     return if (tol > 0 && levenshtein(t, e) <= tol) Verdict.CLOSE else Verdict.WRONG
   }
 
-  private fun numbers(s: String) = s.split(Regex("[^0-9,./:-]+")).filter { it.isNotEmpty() }
+  /** Small digits count too: a² + b² is not almost a² + b³. */
+  private fun numbers(s: String) = s.split(Regex("[^0-9,./:⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉-]+")).filter { it.isNotEmpty() }
+
+  /** Against a card's answer, as it is written (x^2) and as the card shows it (x²). */
+  fun checkCard(typed: String, answer: String): Verdict {
+    val written = check(typed, CardText.stripImages(answer))
+    val shown = if (written == Verdict.EXACT) written else check(typed, CardText.display(CardText.stripImages(answer)))
+    return if (shown == Verdict.EXACT || written == Verdict.WRONG) shown else written
+  }
 
   /** Alternatives are separated by ; , / "or" "oder", but 1,5 and 3/4 stay whole. */
   private val separators = Regex(";|(?<!\\d)[,/]|[,/](?!\\d)|\\s+or\\s+|\\s+oder\\s+", RegexOption.IGNORE_CASE)

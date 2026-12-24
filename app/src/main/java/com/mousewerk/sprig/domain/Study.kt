@@ -148,7 +148,7 @@ object PracticeExam {
   fun isRight(q: Question, response: Response?): Boolean = when (val task = q.task) {
     is Task.Choice -> response is Response.Picked && response.option.text == q.correct
     is Task.Statement -> response is Response.Verdict && response.value == (task.shown == q.correct)
-    Task.Typed -> response is Response.Text && Fuzzy.check(response.text, CardText.stripImages(q.card.answer)) != Fuzzy.Verdict.WRONG
+    Task.Typed -> response is Response.Text && Fuzzy.checkCard(response.text, q.card.answer) != Fuzzy.Verdict.WRONG
   }
 
   @Serializable

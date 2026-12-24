@@ -141,7 +141,7 @@ private fun Reflections() {
         Column(Modifier.fillMaxWidth().padding(18.dp, 14.dp), Arrangement.spacedBy(4.dp)) {
           val day = r.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
           Text(r.note, style = T.body, color = C.text)
-          Text("${r.deckName} · ${r.accuracy}% · " + when (day) { LocalDate.now() -> L("statsToday"); LocalDate.now().minusDays(1) -> L("statsYesterday"); else -> dayText(day) }, style = T.foot, color = C.subtle)
+          Text("${r.deckName} · ${percentText(r.accuracy)} · " + when (day) { LocalDate.now() -> L("statsToday"); LocalDate.now().minusDays(1) -> L("statsYesterday"); else -> dayText(day) }, style = T.foot, color = C.subtle)
         }
       }
     }

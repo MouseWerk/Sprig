@@ -117,6 +117,13 @@ class AnswerTest {
     check(Fuzzy.Verdict.CLOSE, "Schlacht 1066 bei Hasting", "Schlacht 1066 bei Hastings")
   }
 
+  @Test fun aFormulaCountsAsShownAndAsWritten() {
+    fun card(expected: Fuzzy.Verdict, typed: String, answer: String) = assertEquals("$typed / $answer", expected, Fuzzy.checkCard(typed, answer))
+    card(Fuzzy.Verdict.EXACT, "x²", "\$x^2\$"); card(Fuzzy.Verdict.EXACT, "x^2", "\$x^2\$"); card(Fuzzy.Verdict.WRONG, "x³", "\$x^2\$")
+    card(Fuzzy.Verdict.EXACT, "1/2", "\$\\frac{1}{2}\$"); card(Fuzzy.Verdict.WRONG, "a² + b² = c³", "\$a^2 + b^2 = c^2\$"); card(Fuzzy.Verdict.EXACT, "a² + b² = c²", "\$a^2 + b^2 = c^2\$")
+    card(Fuzzy.Verdict.CLOSE, "femr", "==Femur=="); card(Fuzzy.Verdict.EXACT, "–5", "-5")
+  }
+
   @Test fun signsCount() {
     check(Fuzzy.Verdict.EXACT, "+", "+"); check(Fuzzy.Verdict.WRONG, "-", "+"); check(Fuzzy.Verdict.WRONG, "C", "C++"); check(Fuzzy.Verdict.EXACT, "c++", "C++"); check(Fuzzy.Verdict.EXACT, "rot", "rot, grün")
   }

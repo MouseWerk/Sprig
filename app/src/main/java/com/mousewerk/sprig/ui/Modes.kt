@@ -242,7 +242,7 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
     val right = v?.let { it != Fuzzy.Verdict.WRONG || counted }
     fun check() {
       if (typed.isBlank() || verdict != null) return
-      val r = Fuzzy.check(typed, CardText.stripImages(card.answer))
+      val r = Fuzzy.checkCard(typed, card.answer)
       verdict = r
       if (r != Fuzzy.Verdict.WRONG) { score++; app.haptics.play(Haptics.Event.CORRECT) } else { app.haptics.play(Haptics.Event.WRONG); shakes++ }
       val (old, update) = store.typed(card, when (r) { Fuzzy.Verdict.EXACT -> Grade.GOOD; Fuzzy.Verdict.CLOSE -> Grade.CLOSE; else -> Grade.AGAIN }, clock.take())
