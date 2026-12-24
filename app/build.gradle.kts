@@ -14,8 +14,8 @@ android {
     applicationId = "com.mousewerk.sprig"
     minSdk = 26
     targetSdk = 36
-    versionCode = 40
-    versionName = "3.1.2"
+    versionCode = 41
+    versionName = "3.1.3"
   }
 
   // The release key comes from keystore.properties (never in git). Without it
