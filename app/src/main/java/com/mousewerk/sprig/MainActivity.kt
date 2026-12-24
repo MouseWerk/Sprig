@@ -1,7 +1,9 @@
 package com.mousewerk.sprig
 
+import android.app.UiModeManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -10,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.mousewerk.sprig.app.sprig
@@ -40,6 +43,10 @@ class MainActivity : ComponentActivity() {
     setContent {
       val theme = app.prefs.string(Prefs.THEME)
       val dark = when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+      // A theme chosen in Sprig also holds for the start screen, which Android draws before the app runs
+      LaunchedEffect(theme) {
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(UiModeManager::class.java)?.setApplicationNightMode(when (theme) { "dark" -> UiModeManager.MODE_NIGHT_YES; "light" -> UiModeManager.MODE_NIGHT_NO; else -> UiModeManager.MODE_NIGHT_AUTO })
+      }
       DisposableEffect(dark) {
         val clear = android.graphics.Color.TRANSPARENT
         val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)

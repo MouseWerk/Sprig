@@ -1,15 +1,17 @@
-# Release check: Sprig for Android 3.1.3 (41)
+# Release check: Sprig for Android 3.2.0 (42)
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
 - **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those since 3.1.1 with the release key.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
-**The release candidate itself, 3.1.3** (signed with the release key like 3.1.2, SHA-256 `c2c22cee2f73a6d4104e6cd6293f909221d98ac78ddd9ea248db63186180189c`, no crash). Installed over the published 3.1.2 with one deck and 12 cards: database and list of files the same afterwards. Seen in it, in English and light: a list with a formula on a card, Study Again after the last due card (the same card comes back, a second "knew it" leaves its schedule as it is), percentages, the memory curve of a deck with an exam. Seen only in the debug build before: the same in German, and the curve's axis at large text.
+**The release candidate itself, 3.2.0** (signed with the release key like 3.1.3, SHA-256 `2aba28b83aed95b967b3a5b548e1be59049b7951555ac0cbfd6433944d44959d`, no crash). Installed over the published 3.1.3 with two decks and 22 cards: database and settings the same afterwards. Seen in it, in English: cold start from the icon in light, dark and with Sprig's own dark theme on a light phone (logo without a tile, fades into the app), card swiping, Quiz, Feed, Match, Listen, the update screen. Seen only in the debug build before: the back gesture on film, quick flicks under load, Type, Gaps, Exam, result ring. The updater was tried for real with a build called 3.1.2: found, loaded and installed the published 3.1.3, cards stayed.
+
+**3.1.3** (signed with the release key like 3.1.2, SHA-256 `c2c22cee2f73a6d4104e6cd6293f909221d98ac78ddd9ea248db63186180189c`, no crash). Installed over the published 3.1.2 with one deck and 12 cards: database and list of files the same afterwards. Seen in it, in English and light: a list with a formula on a card, Study Again after the last due card (the same card comes back, a second "knew it" leaves its schedule as it is), percentages, the memory curve of a deck with an exam. Seen only in the debug build before: the same in German, and the curve's axis at large text.
 
 **3.1.2** (signed with the release key like 3.1.1, SHA-256 `1e3a4c2b69b9e3df2af2b45da0308a6efe26c2edecfb8b48f6a4ed0edb5fd850`, no crash). Seen in it, in German and dark: marks drawn, deleted, synced and shared; a protected PDF with a drawing; the sync result.
 An earlier build of the same day, which differs only in the headline of that result, was installed over the published 3.1.1 with one PDF and three marks in it: database, settings, PDF and marks the same afterwards. In that build, in English and light: marks from the other device in the reader and the notes list, and the sync in both roles.
-All other "Emulator" rows were seen in 3.1.0, 3.1.1, 3.1.2 or their test builds and not again.
+All other "Emulator" rows were seen in 3.1.0 to 3.1.3 or their test builds and not again.
 
 No physical phone or tablet was used. No other Android version than 16 was run; minimum is Android 8 (API 26).
 

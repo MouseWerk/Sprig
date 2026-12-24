@@ -8,4 +8,7 @@
   <color name="subtle">#5F6B66</color>
   <color name="soft">#E3EEE8</color>
   <color name="streak">#B8501E</color>
+  <color name="mark_stem">#0C1814</color>
+  <color name="mark_left">#2E5C4E</color>
+  <color name="mark_right">#526B63</color>
 </resources>

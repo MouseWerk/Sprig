@@ -1,4 +1,6 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-  <item android:drawable="@color/tile" />
-  <item android:drawable="@drawable/ic_launcher_foreground" />
-</layer-list>
+<!-- The mark alone, without the tile of the app icon: it lies right on the background, light or dark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:fillColor="@color/mark_stem" android:strokeColor="@color/mark_stem" android:strokeWidth="1.1" android:strokeLineJoin="round" android:pathData="M51.84,37.80 L56.16,37.80 L54.00,75.60Z" />
+  <path android:fillColor="@color/mark_left" android:strokeColor="@color/mark_left" android:strokeWidth="1.1" android:strokeLineJoin="round" android:pathData="M49.68,51.30 L49.68,67.50 L35.10,40.50Z" />
+  <path android:fillColor="@color/mark_right" android:strokeColor="@color/mark_right" android:strokeWidth="1.1" android:strokeLineJoin="round" android:pathData="M58.32,43.20 L58.32,59.40 L72.90,32.40Z" />
+</vector>
