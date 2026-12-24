@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -21,9 +20,8 @@ import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.domain.L
 
 private val items = listOf(
-  Icons.Rounded.School to "newExam", Icons.Rounded.GridView to "newModes", Icons.Rounded.Headphones to "newListen",
-  Icons.AutoMirrored.Rounded.NoteAdd to "newNotes", Icons.Rounded.AddPhotoAlternate to "newPicture", Icons.Rounded.Timeline to "newMemory",
-  Icons.Rounded.QrCode2 to "newSync",
+  Icons.Rounded.CloudSync to "newBackup", Icons.Rounded.Swipe to "newSwipe", Icons.Rounded.SystemUpdate to "newUpdates", Icons.Rounded.GridView to "newModes",
+  Icons.Rounded.School to "newExam", Icons.Rounded.Timeline to "newMemory", Icons.Rounded.AddPhotoAlternate to "newPicture", Icons.Rounded.QrCode2 to "newSync",
 )
 
 /** What an update brought, shown once to people who already used Sprig, and again from Settings. */
@@ -34,7 +32,7 @@ fun WhatsNew(done: () -> Unit) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
         Text(L("whatsNewTitle"), Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { heading() }, style = T.large, color = C.text, textAlign = TextAlign.Center)
-        for ((icon, key) in items) Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        for ((icon, key) in items) if (key != "newUpdates" || LocalApp.current.updater.offered) Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
           Box(Modifier.size(52.dp).background(C.sprigFill, CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(26.dp), C.sprig) }
           Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(L(key), style = T.subBold, color = C.text)

@@ -438,5 +438,13 @@
   "settingsPrivacyMessage": {
     "en": "Sprig keeps your decks, PDFs, audio and study stats on this device and has no server of its own. Reminders are scheduled on the device. To find new versions it asks GitHub once a day; you can switch that off under App Updates.",
     "de": "Sprig speichert deine Decks, PDFs, Audios und Lernstatistiken auf diesem Gerät und hat keinen eigenen Server. Erinnerungen werden auf dem Gerät geplant. Um neue Versionen zu finden, fragt es einmal am Tag bei GitHub nach; das kannst du unter App-Updates ausschalten."
+  },
+  "newUpdates": {
+    "en": "Updates inside Sprig",
+    "de": "Updates direkt in Sprig"
+  },
+  "newUpdatesText": {
+    "en": "Sprig tells you about a new version and installs it when you say so.",
+    "de": "Sprig sagt dir, wenn es eine neue Version gibt, und installiert sie, wenn du es willst."
   }
 }

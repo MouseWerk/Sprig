@@ -86,6 +86,13 @@ class Prefs(private val backend: Backend) {
     const val UPDATE_AUTO = "pref.updateAuto"
     const val UPDATE_CHECKED = "pref.updateChecked"
     const val UPDATE_TOLD = "pref.updateTold"
+    /** Automatic backup: the folder (none = off), its name to show, when the last one was written, whether the last try failed, this device's name there, a file still being written. */
+    const val AUTO_BACKUP_FOLDER = "pref.autoBackupFolder"
+    const val AUTO_BACKUP_NAME = "pref.autoBackupName"
+    const val AUTO_BACKUP_LAST = "pref.autoBackupLast"
+    const val AUTO_BACKUP_FAILED = "pref.autoBackupFailed"
+    const val AUTO_BACKUP_DEVICE = "pref.autoBackupDevice"
+    const val AUTO_BACKUP_OPEN = "pref.autoBackupOpen"
 
     val defaults = mapOf(
       THEME to "system", CARD_TEXT_SIZE to "medium", DAILY_GOAL to "20", FOCUS_MINUTES to "25", SESSION_LENGTH to "20", ROUND_SIZE to "50",

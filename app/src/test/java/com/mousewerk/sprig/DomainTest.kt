@@ -350,4 +350,23 @@ class ReleasesTest {
     assertTrue(newer("3.1.10", "3.1.9")); assertTrue(newer("3.2", "3.1.9")); assertTrue(newer("4.0.0", "3.9.9"))
     assertFalse(newer("3.1.3", "3.1.3")); assertFalse(newer("3.1", "3.1.0")); assertFalse(newer("3.0.9", "3.1.0")); assertFalse(newer("x", "1.0"))
   }
+
+  @Test fun automaticBackupOnceADay() {
+    val zone = java.time.ZoneId.of("Europe/Berlin")
+    fun at(s: String) = java.time.LocalDateTime.parse(s).atZone(zone).toInstant()
+    val now = at("2026-03-10T20:00")
+    fun due(last: String?, leaving: Boolean) = BackupPlan.isDue(last?.let(::at), now, leaving, zone)
+    assertTrue(due(null, true)); assertTrue(due(null, false))
+    assertFalse(due("2026-03-10T00:01", true))
+    assertTrue(due("2026-03-09T23:59", true)); assertFalse(due("2026-03-09T23:59", false))
+    assertTrue(due("2026-03-08T23:59", false))
+    assertTrue(due("2026-03-11T09:00", true))
+  }
+
+  @Test fun automaticBackupOnlyRemovesItsOwn() {
+    val own = listOf("01", "05", "02", "04").map { BackupPlan.fileName("Pixel 9 3F2A", java.time.LocalDate.parse("2026-03-$it")) }
+    val others = listOf("Sprig iPad 11AA 2026-01-01.json", "Sprig-Backup-2025-01-01.json", "Sprig Pixel 9 3F2A mine.json", "notes.json")
+    assertEquals(listOf("Sprig Pixel 9 3F2A 2026-03-01.json"), BackupPlan.outdated(own + others, "Pixel 9 3F2A"))
+    assertEquals(emptyList<String>(), BackupPlan.outdated(own.take(3) + others, "Pixel 9 3F2A"))
+  }
 }

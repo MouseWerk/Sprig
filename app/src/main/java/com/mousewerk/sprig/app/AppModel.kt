@@ -97,6 +97,7 @@ class AppModel(val context: Context) {
   }
   val upload by lazy { WebUpload(this) }
   val updater by lazy { Updater(this) }
+  val autoBackup by lazy { AutoBackup(this) }
   val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
 
   /** The study round on screen; a new one replaces it. */
@@ -157,6 +158,7 @@ class AppModel(val context: Context) {
     player.stop(); mixer.stopAll(); listener.stop()
     focus.reset()
     sync.stop(); upload.stop()
+    autoBackup.turnOff()
     try { store.deleteEverything() } catch (_: Exception) { notSaved = true; store.reload(); return }
     runCatching { sync.forget() }
     // Covers of the PDFs, received and shared files

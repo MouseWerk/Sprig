@@ -57,6 +57,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Garden, plant sheet | done | Emulator |
 | Statistics | done | Emulator |
 | Backup | done | Unit and Emulator, with the marks in PDFs |
+| Automatic backup | done: once a day on leaving, into a folder the user picks; the newest three of this device stay, nothing else in the folder is touched; an empty Sprig writes none; a failure is said once and stays in Settings | Unit; Emulator: four days in a row with a folder on the device, a deleted folder. Not tried with a cloud storage |
 | Restore | done | Unit and Emulator: back up, delete everything, restore; marks in the PDF the same byte for byte |
 | Delete everything | done | Emulator: nothing is left but an empty database, also after a restart; the next sync is a first one (unit) |
 | Sync with another device by QR code | done | Unit (shared fixtures). Emulator with the real iOS app in the simulator, by pasted code: both directions, again after changes and deletions on both sides, and after a broken attempt; every record the same afterwards, nothing counted twice. Never between two real devices |

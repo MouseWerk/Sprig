@@ -67,6 +67,9 @@ fun SettingsScreen() {
   var delete by remember { mutableStateOf(false) }
   var deleteAgain by remember { mutableStateOf(false) }
   val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { app.busy = L("settingsWorking"); app.scope.launch { val text = app.restoreBackup(uri); app.busy = null; app.notice = text } } }
+  val auto = app.autoBackup
+  val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null && !auto.choose(uri)) app.notice = L("autoBackupFolderFailed") }
+  fun chooseFolder() { runCatching { pickFolder.launch(null) }.onFailure { app.notice = L("error") } }
   fun set(key: String, value: Any) { prefs.set(key, value); app.refreshOutside() }
 
   Screen(L("settings"), back = { nav.popBackStack() }) { p ->
@@ -113,7 +116,16 @@ fun SettingsScreen() {
         Line(56.dp)
         ListRow(L("settingsUploadFromComputer"), icon = Icons.Rounded.Computer, end = { Go() }) { nav.go("upload") }
       }
-      Group(header = L("settingsBackupRestore")) {
+      val lastBackup = auto.last?.let { L("autoBackupLast", "time" to java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT).withLocale(Strings.locale).withZone(java.time.ZoneId.systemDefault()).format(it)) }
+        ?: if (auto.on && !auto.failed && !auto.running) L("autoBackupNone") else null
+      Group(header = L("settingsBackupRestore"), footer = listOfNotNull(L("autoBackupHint"), lastBackup).joinToString("\n\n")) {
+        ToggleRow(L("autoBackup"), auto.on, Icons.Rounded.CloudSync) { if (it) chooseFolder() else auto.turnOff() }
+        Line(56.dp)
+        if (auto.on) {
+          ListRow(L("autoBackupFolder"), icon = Icons.Rounded.Folder, value = if (auto.running) L("settingsWorking") else auto.folderName) { chooseFolder() }
+          if (auto.failed) Text(L("autoBackupFailed"), Modifier.padding(start = 56.dp, end = 18.dp, bottom = 12.dp), style = T.foot, color = C.danger)
+          Line(56.dp)
+        }
         ListRow(L("settingsBackUpEverything"), icon = Icons.Rounded.Archive) {
           app.busy = L("settingsPreparingBackup")
           app.scope.launch {
@@ -157,7 +169,7 @@ fun SettingsScreen() {
     }
   }
   if (privacy) Ask(L("settingsPrivacyTitle"), L("settingsPrivacyMessage"), L("settingsPrivacyReadFull"), close = { privacy = false }) { c.browse(Links.PRIVACY) }
-  if (delete) Ask(L("settingsDeleteAllTitle"), L("settingsDeleteAllMessage"), L("settingsContinue"), true, { delete = false }) { deleteAgain = true }
+  if (delete) Ask(L("settingsDeleteAllTitle"), L("settingsDeleteAllMessage") + if (auto.on) "\n\n" + L("autoBackupStays") else "", L("settingsContinue"), true, { delete = false }) { deleteAgain = true }
   if (deleteAgain) Ask(L("settingsAbsolutelySure"), L("settingsNoUndo"), L("settingsDeleteEverything"), true, { deleteAgain = false }) { app.deleteEverything() }
 }
 

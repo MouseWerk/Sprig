@@ -77,6 +77,14 @@ class MainActivity : ComponentActivity() {
     sprig.store.dayMayHaveChanged()
     sprig.refreshOutside()
     sprig.updater.checkDaily()
+    // Made up for here only when leaving didn't work
+    sprig.autoBackup.check(leaving = false)
+  }
+
+  /** Once a day on leaving, with that day's work in it. */
+  override fun onStop() {
+    super.onStop()
+    if (sprigReady && !isChangingConfigurations) sprig.autoBackup.check(leaving = true)
   }
 
   /** Links from the widget and shortcuts, and files other apps hand over. */
