@@ -136,6 +136,11 @@ fun SettingsScreen() {
         ListRow(L("settingsGithubRepo"), icon = Icons.Rounded.Code, end = { Out() }) { c.browse(Links.GITHUB) }
       }
       Group(header = L("settingsAbout")) {
+        if (app.updater.offered) {
+          val new = app.updater.release
+          ListRow(L("updateTitle"), icon = Icons.Rounded.SystemUpdate, sub = new?.let { L("updateFound", "v" to it.version) }, value = if (new == null) app.version else null, end = { Go() }) { nav.go("updates") }
+          Line(56.dp)
+        }
         ListRow(L("whatsNewTitle"), icon = Icons.Rounded.CardGiftcard) { nav.go("news") }
         Line(56.dp)
         ListRow(L("settingsReplayIntro"), icon = Icons.Rounded.Replay) { nav.go("intro") }

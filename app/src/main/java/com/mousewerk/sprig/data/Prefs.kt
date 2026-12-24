@@ -82,11 +82,15 @@ class Prefs(private val backend: Backend) {
     const val EXAM_RESULTS = "pref.examResults"
     const val MATCH_BEST = "pref.matchBest"
     const val READER_APPEARANCE = "pref.readerAppearance"
+    /** Look for a new version once a day; when that was; which one was announced. */
+    const val UPDATE_AUTO = "pref.updateAuto"
+    const val UPDATE_CHECKED = "pref.updateChecked"
+    const val UPDATE_TOLD = "pref.updateTold"
 
     val defaults = mapOf(
       THEME to "system", CARD_TEXT_SIZE to "medium", DAILY_GOAL to "20", FOCUS_MINUTES to "25", SESSION_LENGTH to "20", ROUND_SIZE to "50",
       REPEAT_MISSED to "true", LISTEN_PAUSE to "4", HAPTICS to "true", REMINDER_ON to "true", REMINDER_HOUR to "19", FOCUS_PLANT to "true",
-      AUDIO_RATE to "1", LANGUAGE to "system", DECK_SORT to "newest", LIBRARY_SORT to "newest", READER_APPEARANCE to "original",
+      AUDIO_RATE to "1", LANGUAGE to "system", DECK_SORT to "newest", LIBRARY_SORT to "newest", READER_APPEARANCE to "original", UPDATE_AUTO to "true",
     )
 
     /** What a backup carries; the same list as on iOS, so nothing is lost on the way through this device. */

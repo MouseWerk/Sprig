@@ -96,6 +96,7 @@ class AppModel(val context: Context) {
     SyncSession(store, memory, name, version, com.mousewerk.sprig.sync.PdfSync(marks, memory)) { work -> kotlinx.coroutines.runBlocking(Dispatchers.Main) { work() } }
   }
   val upload by lazy { WebUpload(this) }
+  val updater by lazy { Updater(this) }
   val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
 
   /** The study round on screen; a new one replaces it. */
@@ -180,6 +181,13 @@ class AppModel(val context: Context) {
       snackbar.currentSnackbarData?.dismiss()
       val result = snackbar.showSnackbar(message, L("undo"), duration = SnackbarDuration.Long)
       if (result == SnackbarResult.ActionPerformed) undo() else gone()
+    }
+  }
+
+  /** Says once that there is a new version; "View" leads to it. */
+  fun updateFound(version: String) {
+    scope.launch {
+      if (snackbar.showSnackbar(L("updateFound", "v" to version), L("updateView"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) link = Uri.parse("sprig://updates")
     }
   }
 

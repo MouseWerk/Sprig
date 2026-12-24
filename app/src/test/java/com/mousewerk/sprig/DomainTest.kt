@@ -326,3 +326,28 @@ class NoteCardsTest {
     assertTrue(News.due(true, 0)); assertFalse(News.due(true, News.EDITION)); assertFalse(News.due(false, 0))
   }
 }
+
+class ReleasesTest {
+  private val sum = "c2c22cee2f73a6d4104e6cd6293f909221d98ac78ddd9ea248db63186180189c"
+  private fun answer(tag: String = "v3.2.0", url: String = "https://github.com/MouseWerk/Sprig/releases/download/v3.2.0/Sprig-v3.2.0.apk", digest: String? = "\"sha256:$sum\"", extra: String = "") =
+    """{"tag_name":"$tag","body":"## New\r\n\r\n- **Fast** swipes\n- See [the page](https://example.com)","draft":false,"prerelease":false,$extra"unknown":1,"assets":[{"name":"notes.txt","size":3,"browser_download_url":"x"},{"name":"Sprig-v3.2.0.apk","size":25769634,"digest":$digest,"browser_download_url":"$url"}]}"""
+
+  @Test fun readsARelease() {
+    val r = com.mousewerk.sprig.domain.Releases.read(answer())!!
+    assertEquals("3.2.0", r.version); assertEquals(25769634L, r.size); assertEquals(sum, r.sha256); assertEquals("Sprig-v3.2.0.apk", r.file)
+    assertEquals("New\n\n• Fast swipes\n• See the page", r.notes)
+  }
+
+  @Test fun refusesWhatItCannotCheck() {
+    fun read(s: String) = com.mousewerk.sprig.domain.Releases.read(s)
+    assertNull(read(answer(digest = null))); assertNull(read(answer(digest = "\"md5:1\""))); assertNull(read(answer(url = "https://example.com/Sprig.apk")))
+    assertNull(read(answer(tag = "nightly"))); assertNull(read(answer(tag = "v../../x"))); assertNull(read("""{"tag_name":"v9.0.0","assets":[]}"""))
+    assertNull(read(answer().replace("\"prerelease\":false", "\"prerelease\":true")))
+  }
+
+  @Test fun comparesVersionsByNumber() {
+    fun newer(a: String, b: String) = com.mousewerk.sprig.domain.Releases.newer(a, b)
+    assertTrue(newer("3.1.10", "3.1.9")); assertTrue(newer("3.2", "3.1.9")); assertTrue(newer("4.0.0", "3.9.9"))
+    assertFalse(newer("3.1.3", "3.1.3")); assertFalse(newer("3.1", "3.1.0")); assertFalse(newer("3.0.9", "3.1.0")); assertFalse(newer("x", "1.0"))
+  }
+}

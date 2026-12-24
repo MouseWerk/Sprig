@@ -1,5 +1,9 @@
 package com.mousewerk.sprig.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawBehind
 import kotlin.math.roundToInt
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
@@ -266,10 +270,12 @@ fun ListenStudy(deck: Deck, close: () -> Unit) {
           LaunchedEffect(l.index) { scroll.scrollTo(0) }
           LaunchedEffect(answers) { scroll.animateScrollTo(if (answers) (answerAt - 40).coerceAtLeast(0) else 0) }
           Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(28.dp), Arrangement.spacedBy(22.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Box(Modifier.size(76.dp).background(C.sprigFill, CircleShape), Alignment.Center) {
-              if (l.finished) Icon(Icons.Rounded.Check, null, Modifier.size(38.dp), C.sprig) else if (l.phase == Listener.Phase.THINKING) Icon(Icons.Rounded.MoreHoriz, null, Modifier.size(38.dp), C.sprig) else Wave(Modifier.size(36.dp, 32.dp), l.playing)
+            ListenBadge(l.finished, l.phase == Listener.Phase.THINKING, l.playing, app.prefs.int(Prefs.LISTEN_PAUSE).coerceAtLeast(1))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(sideName("deckDetailsQuestionLabel"), style = T.footBold, color = C.sprig)
+              Text(item.question, style = cardType.prompt, color = C.text, textAlign = TextAlign.Center)
             }
-            Text(item.question, style = cardType.prompt, color = C.text, textAlign = TextAlign.Center)
+            Box(Modifier.size(44.dp, 4.dp).background(C.sprigFill, CircleShape))
             // Keeps its room, so the card doesn't jump when the answer comes
             val open = l.phase == Listener.Phase.ANSWER || l.finished
             val a by animateFloatAsState(if (open) 1f else 0f, tween(260), label = "answer")
@@ -285,5 +291,24 @@ fun ListenStudy(deck: Deck, close: () -> Unit) {
         Text(L("listenLockHint"), style = T.foot, color = C.subtle, textAlign = TextAlign.Center)
       }
     }
+  }
+}
+
+/** What is going on right now: moving sound bars while a voice speaks, and a ring that shows how much of the pause to think is left. */
+@Composable
+private fun ListenBadge(done: Boolean, thinking: Boolean, moving: Boolean, pause: Int) {
+  val filled = remember { Animatable(0f) }
+  val running = thinking && moving && !done
+  LaunchedEffect(running) { filled.snapTo(0f); if (running) filled.animateTo(1f, tween(pause * 1000, easing = LinearEasing)) }
+  val track = C.sprigFill; val tint = C.sprig
+  Box(Modifier.size(128.dp).drawBehind {
+    val w = 5.dp.toPx(); val at = Offset(w / 2, w / 2); val s = Size(size.width - w, size.height - w)
+    drawCircle(track, size.minDimension / 2 - 9.dp.toPx())
+    drawArc(track, 0f, 360f, false, at, s, style = Stroke(w))
+    if (running && filled.value > 0.004f) drawArc(tint, -90f, 360 * filled.value, false, at, s, style = Stroke(w, cap = StrokeCap.Round))
+  }, Alignment.Center) {
+    if (done) Icon(Icons.Rounded.Check, null, Modifier.size(52.dp), tint)
+    else if (thinking) Icon(Icons.Rounded.QuestionMark, null, Modifier.size(48.dp), tint)
+    else Wave(Modifier.size(58.dp, 46.dp), moving)
   }
 }

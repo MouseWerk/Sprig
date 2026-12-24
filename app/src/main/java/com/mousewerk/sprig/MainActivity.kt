@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
     // A new day may have begun while Sprig was away
     sprig.store.dayMayHaveChanged()
     sprig.refreshOutside()
+    sprig.updater.checkDaily()
   }
 
   /** Links from the widget and shortcuts, and files other apps hand over. */

@@ -4,7 +4,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -32,7 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -48,9 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.Haptics
 import com.mousewerk.sprig.app.StudyRequest
+import com.mousewerk.sprig.app.Voice
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -72,20 +85,43 @@ private fun Round(p: PaddingValues, done: Int, total: Int, bottom: @Composable (
   }
 }
 
+/** The surface of a card. Cards still to come peek out below it, as in Swipe, and it blushes with the answer. */
 @Composable
-private fun StudyCard(modifier: Modifier = Modifier, min: Int = 180, content: @Composable ColumnScope.() -> Unit) =
-  Column(modifier.fillMaxWidth().shadow(5.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.15f)).background(C.surface, RoundedCornerShape(32.dp)).heightIn(min = min.dp).padding(24.dp),
+private fun Modifier.studySurface(left: Int = 0, right: Boolean? = null): Modifier {
+  val shape = RoundedCornerShape(32.dp)
+  val base = C.surface
+  val fill by animateColorAsState(when (right) { true -> C.sprigFill; false -> C.danger.copy(alpha = 0.12f).compositeOver(base); null -> base }, tween(260), label = "blush")
+  val below = if (left <= 0) Modifier else Modifier.padding(bottom = 20.dp).drawBehind {
+    for (n in minOf(left, 2) downTo 1) {
+      val x = 14.dp.toPx() * n
+      drawRoundRect(base.copy(alpha = if (n == 1) 0.8f else 0.5f), Offset(x, 10.dp.toPx() * n), Size(size.width - 2 * x, size.height), CornerRadius(32.dp.toPx()))
+    }
+  }
+  return then(below).shadow(5.dp, shape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.15f)).background(fill, shape)
+}
+
+@Composable
+private fun StudyCard(modifier: Modifier = Modifier, min: Int = 190, left: Int = 0, right: Boolean? = null, content: @Composable ColumnScope.() -> Unit) =
+  Column(modifier.fillMaxWidth().studySurface(left, right).heightIn(min = min.dp).padding(24.dp),
     Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally, content)
 
-/** The question on its card; the next one fades in. */
+/** The question on its card; the next one fades in. [left] cards wait below, [right] says how it was answered. */
 @Composable
-private fun Prompt(raw: String, compact: Boolean = false) {
+private fun Prompt(raw: String, compact: Boolean = false, left: Int = 0, right: Boolean? = null) {
   val still = reduceMotion
-  AnimatedContent(raw, transitionSpec = { (fadeIn(tween(200)) + if (still) fadeIn() else scaleIn(tween(240), 0.95f)) togetherWith fadeOut(tween(90)) }, label = "prompt") { text ->
-    StudyCard(min = if (compact) 90 else 180) {
+  AnimatedContent(raw, transitionSpec = { (fadeIn(tween(200)) + if (still) fadeIn() else scaleIn(tween(240), 0.95f)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, label = "prompt") { text ->
+    StudyCard(min = if (compact) 90 else 190, left = left, right = right) {
       Text(sideName("deckDetailsQuestionLabel"), style = T.footBold, color = C.sprig)
       CardContent(text, if (compact) cardType.answer.copy(fontWeight = FontWeight.SemiBold) else cardType.prompt, center = true)
     }
+  }
+}
+
+/** Several right answers one after another. */
+@Composable
+private fun RunPill(run: Int) = AnimatedVisibility(run >= 2, enter = fadeIn(tween(160)) + scaleIn(spring(0.55f, 500f), 0.6f), exit = fadeOut(tween(90))) {
+  Row(Modifier.background(C.streak.copy(alpha = 0.12f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+    Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp), C.streak); Text(L("studyRun", "n" to run), style = T.subBold, color = C.streak)
   }
 }
 
@@ -101,13 +137,18 @@ fun Modifier.shake(count: Int) = composed {
 @Composable
 fun RoundResult(p: PaddingValues, percent: Int, detail: String, message: String, again: () -> Unit, close: () -> Unit) {
   val app = LocalApp.current
-  LaunchedEffect(Unit) { app.haptics.play(Haptics.Event.DONE) }
+  var ring by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(Unit) { app.haptics.play(Haptics.Event.DONE); ring = percent / 100f }
   Box(Modifier.fillMaxSize()) {
     Page(p) {
       SCard(padding = 28.dp) {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-          IconBadge(if (percent >= 80) Icons.Rounded.EmojiEvents else if (percent >= 50) Icons.Rounded.Star else Icons.Rounded.Eco, 88.dp)
-          CountUp(percent, percentSuffix)
+          Ring(ring, 170.dp, 14.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(if (percent >= 80) Icons.Rounded.EmojiEvents else if (percent >= 50) Icons.Rounded.Star else Icons.Rounded.Eco, null, Modifier.size(28.dp), C.sprig)
+              CountUp(percent, percentSuffix, T.large)
+            }
+          }
           Text(detail, style = T.body, color = C.subtle, textAlign = TextAlign.Center)
           Text(message, style = T.title3, color = C.text, textAlign = TextAlign.Center)
           Spacer(Modifier.height(4.dp))
@@ -140,6 +181,7 @@ private fun quizQuestions(cards: List<Card>, count: Int): List<QuizQuestion> {
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuizStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
@@ -149,6 +191,8 @@ fun QuizStudy(deck: Deck, close: () -> Unit) {
   var index by remember(round) { mutableIntStateOf(0) }
   var chosen by remember(round) { mutableStateOf<PracticeExam.Option?>(null) }
   var score by remember(round) { mutableIntStateOf(0) }
+  // Right answers in a row
+  var run by remember(round) { mutableIntStateOf(0) }
   var done by remember(round) { mutableStateOf(false) }
   var shakes by remember { mutableIntStateOf(0) }
   val clock = remember(round) { StudyClock() }
@@ -169,21 +213,23 @@ fun QuizStudy(deck: Deck, close: () -> Unit) {
         if (index + 1 < questions.size) index++ else { done = true; toasts.show(app, app.store.recordQuizFinished()) }
       }
     }) {
-      Prompt(q.card.question)
+      Prompt(q.card.question, left = questions.size - index - 1, right = picked?.let { it.text == q.correct })
       q.options.forEachIndexed { i, o ->
         val right = o.text == q.correct
         val state = if (picked == null) 0 else if (right) 1 else if (o == picked) 2 else 3
         OptionButton(o.text, "${'A' + i}", state, Modifier.shake(if (state == 2) shakes else 0)) {
           if (chosen != null) return@OptionButton
           chosen = o
-          if (right) { score++; app.haptics.play(Haptics.Event.CORRECT) } else {
-            app.haptics.play(Haptics.Event.WRONG); shakes++
+          if (right) { score++; run++; app.haptics.play(Haptics.Event.CORRECT) } else {
+            app.haptics.play(Haptics.Event.WRONG); shakes++; run = 0
             cards.firstOrNull { it.index == o.card }?.let { app.store.recordConfusion(deck.id, q.card, it) }
           }
           toasts.show(app, app.store.recordStudy(1, clock.take(), if (right) Grade.GOOD else Grade.AGAIN))
         }
       }
-      if (picked != null) Verdict(picked.text == q.correct, L(if (picked.text == q.correct) "typeCorrect" else "typeNotQuite"))
+      if (picked != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Verdict(picked.text == q.correct, L(if (picked.text == q.correct) "typeCorrect" else "typeNotQuite")); RunPill(run)
+      }
     }
     Box(Modifier.fillMaxSize().padding(p)) { toasts.View(Modifier.align(Alignment.TopCenter)) }
   }
@@ -200,7 +246,7 @@ private fun OptionButton(text: String, letter: String, state: Int, modifier: Mod
   val tint = when (state) { 1 -> C.sprig; 2 -> C.danger; else -> Color.Transparent }
   val spoken = when (state) { 1 -> L("typeCorrect"); 2 -> L("typeNotQuite"); else -> "" }
   val shape = RoundedCornerShape(22.dp)
-  Row(modifier.fillMaxWidth().graphicsLayer { alpha = if (state == 3) 0.55f else 1f }.press(state == 0, onClick = onClick).clip(shape).background(when (state) { 1 -> C.sprigFill; 2 -> C.danger.copy(alpha = 0.12f); else -> C.surface }).border(2.dp, tint, shape)
+  Row(modifier.fillMaxWidth().graphicsLayer { alpha = if (state == 3) 0.55f else 1f }.clip(shape).press(state == 0, onClick = onClick).background(when (state) { 1 -> C.sprigFill; 2 -> C.danger.copy(alpha = 0.12f); else -> C.surface }).border(2.dp, tint, shape)
     .semantics(mergeDescendants = true) { stateDescription = spoken }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Box(Modifier.size(32.dp).background(when (state) { 1 -> C.sprig; 2 -> C.danger; else -> C.sprigFill }, CircleShape).clearAndSetSemantics { }, Alignment.Center) {
       when (state) { 1 -> Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), C.onSprig); 2 -> Icon(Icons.Rounded.Close, null, Modifier.size(20.dp), C.onDanger); else -> Text(letter, style = T.subBold, color = C.sprig) }
@@ -211,6 +257,7 @@ private fun OptionButton(text: String, letter: String, state: Int, modifier: Mod
 
 // Type
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TypeStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
@@ -222,7 +269,10 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
   var verdict by remember(round) { mutableStateOf<Fuzzy.Verdict?>(null) }
   var before by remember(round) { mutableStateOf<SrsState?>(null) }
   var counted by remember(round) { mutableStateOf(false) }
+  var runBefore by remember(round) { mutableIntStateOf(0) }
   var score by remember(round) { mutableIntStateOf(0) }
+  // Right answers in a row
+  var run by remember(round) { mutableIntStateOf(0) }
   var done by remember(round) { mutableStateOf(false) }
   var shakes by remember { mutableIntStateOf(0) }
   var focused by remember { mutableStateOf(false) }
@@ -244,7 +294,8 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
       if (typed.isBlank() || verdict != null) return
       val r = Fuzzy.checkCard(typed, card.answer)
       verdict = r
-      if (r != Fuzzy.Verdict.WRONG) { score++; app.haptics.play(Haptics.Event.CORRECT) } else { app.haptics.play(Haptics.Event.WRONG); shakes++ }
+      runBefore = run
+      if (r != Fuzzy.Verdict.WRONG) { score++; run++; app.haptics.play(Haptics.Event.CORRECT) } else { app.haptics.play(Haptics.Event.WRONG); shakes++; run = 0 }
       val (old, update) = store.typed(card, when (r) { Fuzzy.Verdict.EXACT -> Grade.GOOD; Fuzzy.Verdict.CLOSE -> Grade.CLOSE; else -> Grade.AGAIN }, clock.take())
       before = old
       toasts.show(app, update)
@@ -254,7 +305,7 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
     Round(p, index + if (v == null) 0 else 1, cards.size, bottom = {
       if (v == null) PrimaryButton(L("typeCheck"), enabled = typed.isNotBlank()) { check() } else PrimaryButton(L(if (index + 1 < cards.size) "quizNextQuestion" else "quizSeeResults")) { next() }
     }) {
-      Prompt(card.question, focused && !isWide())
+      Prompt(card.question, focused && !isWide(), cards.size - index - 1, right)
       val tint = when (right) { true -> C.sprig; false -> C.danger; null -> C.sprig }
       OutlinedTextField(typed, { if (verdict == null) typed = it }, Modifier.fillMaxWidth().shake(shakes).focusRequester(focus).onFocusChanged { focused = it.isFocused }, placeholder = { Text(L("typeYourAnswer"), style = cardType.answer, color = C.subtle) }, singleLine = false, maxLines = 4,
         // Stays open after checking, so the keyboard doesn't jump away; the text is locked
@@ -264,12 +315,15 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = tint, unfocusedBorderColor = if (right == null) C.line else tint,
           focusedContainerColor = when (right) { true -> C.sprigFill; false -> C.danger.copy(alpha = 0.1f); null -> C.surface }, unfocusedContainerColor = when (right) { true -> C.sprigFill; false -> C.danger.copy(alpha = 0.1f); null -> C.surface }))
       if (v != null) SCard {
-        Verdict(right == true, L(when { v == Fuzzy.Verdict.EXACT -> "typeCorrect"; v == Fuzzy.Verdict.CLOSE -> "typeCloseEnough"; counted -> "typeCountedRight"; else -> "typeNotQuite" }))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+          Verdict(right == true, L(when { v == Fuzzy.Verdict.EXACT -> "typeCorrect"; v == Fuzzy.Verdict.CLOSE -> "typeCloseEnough"; counted -> "typeCountedRight"; else -> "typeNotQuite" }))
+          if (right == true) RunPill(run)
+        }
         if (v != Fuzzy.Verdict.EXACT) {
           Text(L("quizCorrectAnswer"), Modifier.padding(top = 10.dp), style = T.footBold, color = C.subtle)
           CardContent(CardText.stripImages(card.answer), cardType.body.copy(fontWeight = FontWeight.SemiBold))
         }
-        if (v == Fuzzy.Verdict.WRONG && !counted) SmallButton(L("typeMyAnswerWasRight"), Modifier.padding(top = 12.dp)) { app.haptics.play(Haptics.Event.SELECT); counted = true; score++; store.overrideTyped(card, before) }
+        if (v == Fuzzy.Verdict.WRONG && !counted) SmallButton(L("typeMyAnswerWasRight"), Modifier.padding(top = 12.dp)) { app.haptics.play(Haptics.Event.SELECT); counted = true; score++; run = runBefore + 1; store.overrideTyped(card, before) }
       }
     }
     Box(Modifier.fillMaxSize().padding(p)) { toasts.View(Modifier.align(Alignment.TopCenter)) }
@@ -291,6 +345,11 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
   val toasts = remember { Toasts() }
   val pager = rememberPagerState { cards.size }
   var shuffled by remember { mutableIntStateOf(0) }
+  val still = reduceMotion
+  val languages = remember { Voice.languages(cards) }
+  // Moving on ends the voice, and a card seen for the first time is felt landing
+  LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { app.voice.stop(); if (cards.getOrNull(it)?.uid !in seen) app.haptics.play(Haptics.Event.LAND) } }
+  DisposableEffect(Unit) { onDispose { app.voice.stop() } }
   // A card counts the first time it settles on screen, so scrolling back and forth earns nothing
   LaunchedEffect(pager, cards) { snapshotFlow { pager.settledPage }.collect { i -> cards.getOrNull(i)?.let { if (it.uid !in seen) { seen += it.uid; toasts.show(app, store.recordStudy(1, clock.take(), null, 2)) } } } }
   LaunchedEffect(shuffled) { if (shuffled > 0) pager.scrollToPage(0) }
@@ -317,20 +376,46 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
         if (app.prefs.bool(Prefs.FOCUS_PLANT)) SessionPlant(value)
       }
       Box(Modifier.weight(1f)) {
-        VerticalPager(pager, Modifier.fillMaxSize(), key = { cards[it].uid }) { i ->
+        // The next card peeks in from below; those above and below lie a little deeper
+        VerticalPager(pager, Modifier.fillMaxSize(), PaddingValues(top = 4.dp, bottom = 62.dp), pageSpacing = 14.dp, key = { cards[it].uid }) { i ->
           val c = cards[i]
-          Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().shadow(5.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.15f)).background(C.surface, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).verticalScroll(rememberScrollState()).padding(28.dp), Arrangement.spacedBy(18.dp)) {
-              if (marking) Text(L("flashcardTapWordsToHighlight"), style = T.footBold, color = C.sprig)
-              if (marking) Highlightable(c.question, cardType.prompt, false) { save(c, it, c.answer) } else CardContent(c.question, cardType.prompt)
-              Line(0.dp)
-              if (hide && c.uid !in open) TextButton({ open += c.uid }) { Text(L("flashcardTapToRevealAnswer"), style = T.head) }
-              else if (marking) Highlightable(c.answer, cardType.answer, false) { save(c, c.question, it) } else CardContent(c.answer, cardType.answer, color = C.subtle)
+          val shown = !hide || c.uid in open
+          Box(Modifier.fillMaxSize().padding(horizontal = 20.dp).graphicsLayer {
+            val away = abs(pager.currentPage - i + pager.currentPageOffsetFraction).coerceAtMost(1f)
+            if (!still) { scaleX = 1 - away * 0.07f; scaleY = scaleX }
+            alpha = 1 - away * 0.4f
+            // Shrinks towards the card on screen, so the gap between them stays small
+            transformOrigin = TransformOrigin(0.5f, if (i > pager.currentPage + pager.currentPageOffsetFraction) 0f else 1f)
+          }, Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 640.dp).fillMaxSize().studySurface().clip(RoundedCornerShape(32.dp))) {
+              FeedCard(c, shown, marking, { app.haptics.play(Haptics.Event.FLIP); open += c.uid }) { q, a -> save(c, q, a) }
+              FilledTonalIconButton({
+                app.voice.speak(if (shown) c.answer else c.question, if (shown) languages.second else languages.first)
+                store.bump { it.copy(readAlouds = it.readAlouds + 1) }
+              }, Modifier.align(Alignment.TopEnd).padding(12.dp).size(48.dp).graphicsLayer { alpha = 1 - (abs(pager.currentPage - i + pager.currentPageOffsetFraction) * 2.5f).coerceAtMost(1f) }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, L("a11yReadCardAloud"), Modifier.size(20.dp)) }
             }
           }
         }
         toasts.View(Modifier.align(Alignment.TopCenter))
       }
+    }
+  }
+}
+
+/** Laid out like the card in Swipe: the question, a short bar, the answer. A long card scrolls inside. */
+@Composable
+private fun FeedCard(c: Card, shown: Boolean, marking: Boolean, reveal: () -> Unit, save: (String, String) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+  val long = CardText.display(c.answer).length > 140
+  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).then(if (shown) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = reveal)).padding(horizontal = 28.dp, vertical = 64.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Text(if (marking) L("flashcardTapWordsToHighlight") else sideName("deckDetailsQuestionLabel"), style = T.footBold, color = C.sprig, textAlign = TextAlign.Center)
+    Spacer(Modifier.height(14.dp))
+    if (marking) Highlightable(c.question, cardType.prompt, true) { save(it, c.answer) } else CardContent(c.question, cardType.prompt, center = true)
+    Box(Modifier.padding(vertical = 26.dp).size(44.dp, 4.dp).background(C.sprigFill, CircleShape))
+    if (!shown) QuietButton(L("flashcardTapToRevealAnswer"), onClick = reveal)
+    else {
+      Text(sideName("swipeAnswer"), style = T.footBold, color = C.sprig)
+      Spacer(Modifier.height(14.dp))
+      if (marking) Highlightable(c.answer, cardType.answer, !long) { save(c.question, it) } else CardContent(c.answer, cardType.answer, if (long) Modifier.fillMaxWidth() else Modifier, center = !long)
     }
   }
 }
@@ -381,7 +466,7 @@ fun GapStudy(deck: Deck, close: () -> Unit) {
       if (all) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { QuietButton(L("gapsNotYet"), Modifier.weight(1f)) { grade(Grade.AGAIN) }; PrimaryButton(L("gapsKnew"), Modifier.weight(1f)) { grade(Grade.GOOD) } }
       else PrimaryButton(L("gapsReveal")) { app.haptics.play(Haptics.Event.FLIP); open = gaps.toSet() }
     }) {
-      StudyCard(min = 260) {
+      StudyCard(min = 280, left = items.size - index - 1) {
         CardContent(if (item.gaps.inQuestion) item.card.answer else item.card.question, cardType.body.copy(fontWeight = FontWeight.Medium), center = true, color = C.subtle)
         Box(Modifier.size(44.dp, 4.dp).background(C.sprigFill, CircleShape))
         // Lines of units; a unit is what belongs together without a space
@@ -481,13 +566,15 @@ fun MatchStudy(deck: Deck, close: () -> Unit) {
         wrong = setOf(first.id, x.id)
       }
     }
-    Column(Modifier.fillMaxSize().padding(p).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(L("matchHint"), Modifier.padding(bottom = 12.dp), style = T.sub, color = C.subtle, textAlign = TextAlign.Center)
+    Column(Modifier.fillMaxSize().padding(p).padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Bar(solved.size.toFloat() / tiles.size, Modifier.widthIn(max = 860.dp).padding(horizontal = 14.dp).padding(bottom = 10.dp), 6.dp)
+      Text(L("matchHint"), Modifier.padding(horizontal = 10.dp).padding(bottom = 4.dp), style = T.sub, color = C.subtle, textAlign = TextAlign.Center)
       BoxWithConstraints(Modifier.widthIn(max = 860.dp).weight(1f)) {
         val columns = if (huge) 2 else if (isWide()) 4 else 3
         val rows = tiles.chunked(columns)
-        val height = ((maxHeight - 10.dp * (rows.size - 1)) / rows.size).coerceIn(if (huge) 140.dp else 84.dp, 190.dp)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+        val height = ((maxHeight - 16.dp - 10.dp * (rows.size - 1)) / rows.size).coerceIn(if (huge) 140.dp else 84.dp, 190.dp)
+        // Room around the tiles for the chosen one, which grows
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
           for (row in rows) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (x in row) Tile(x, picked?.id == x.id, x.id in wrong, x.id in solved, misses, Modifier.weight(1f).height(height)) { pick(x) }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -501,9 +588,14 @@ fun MatchStudy(deck: Deck, close: () -> Unit) {
 @Composable
 private fun Tile(t: MatchGame.Tile, on: Boolean, bad: Boolean, gone: Boolean, shakes: Int, modifier: Modifier, pick: () -> Unit) {
   val a by animateFloatAsState(if (gone) 0f else 1f, tween(220), label = "tile")
-  val shape = RoundedCornerShape(20.dp)
-  Box(modifier.shake(if (bad) shakes else 0).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = scaleX }.then(if (gone) Modifier.clearAndSetSemantics { } else Modifier.semantics { selected = on }).press(!gone, onClick = pick).clip(shape)
-    .background(if (bad) C.danger.copy(alpha = 0.14f) else if (on) C.sprigFill else C.surface).border(2.dp, if (bad) C.danger else if (on) C.sprig else Color.Transparent, shape).padding(8.dp), Alignment.Center) {
+  val lift by animateFloatAsState(if (on && !reduceMotion) 1f else 0f, spring(0.6f, 600f), label = "lift")
+  // Questions are green, answers white; the chosen one is filled
+  val base = if (t.isQuestion) C.sprigFill else C.surface
+  val fill by animateColorAsState(if (bad) C.danger.copy(alpha = 0.16f).compositeOver(base) else if (on) C.sprig else base, tween(140), label = "fill")
+  val shape = RoundedCornerShape(24.dp)
+  Box(modifier.shake(if (bad) shakes else 0).graphicsLayer { alpha = a; scaleX = (0.6f + 0.4f * a) * (1 + 0.04f * lift); scaleY = scaleX; shadowElevation = if (gone) 0f else (2.dp + 6.dp * lift).toPx(); this.shape = shape; ambientShadowColor = Color.Black.copy(alpha = 0.2f); spotShadowColor = Color.Black.copy(alpha = 0.2f) }
+    .then(if (gone) Modifier.clearAndSetSemantics { } else Modifier.semantics { selected = on }).clip(shape).press(!gone, onClick = pick)
+    .background(fill).border(2.dp, if (bad) C.danger else Color.Transparent, shape).padding(8.dp), Alignment.Center) {
     val style = if (t.isQuestion) T.subBold else T.sub
     // The longest word decides how large the text may get: a word never breaks in the middle
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
@@ -513,7 +605,7 @@ private fun Tile(t: MatchGame.Tile, on: Boolean, bad: Boolean, gone: Boolean, sh
         val word = t.text.split(Regex("\\s+")).maxOfOrNull { measure.measure(it, style, softWrap = false).size.width } ?: 0
         (if (word > 0) (room * 0.97f / word).coerceIn(0.45f, 1.1f) else 1f)
       }
-      Text(t.text, color = C.text, style = style, textAlign = TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+      Text(t.text, color = if (on) C.onSprig else C.text, style = style, textAlign = TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * minOf(0.6f, most * 0.95f), style.fontSize * most, style.fontSize * 0.02f))
     }
   }
@@ -615,9 +707,9 @@ fun ExamStudy(deck: Deck, close: () -> Unit) {
           }
         }) {
           when (val task = q.task) {
-            is PracticeExam.Task.Choice -> { Prompt(q.card.question); for (o in task.options) Choice(o.text, (answers[q.id] as? PracticeExam.Response.Picked)?.option == o) { app.haptics.play(Haptics.Event.SELECT); answers[q.id] = PracticeExam.Response.Picked(o) } }
+            is PracticeExam.Task.Choice -> { Prompt(q.card.question, left = questions.size - index - 1); for (o in task.options) Choice(o.text, (answers[q.id] as? PracticeExam.Response.Picked)?.option == o) { app.haptics.play(Haptics.Event.SELECT); answers[q.id] = PracticeExam.Response.Picked(o) } }
             is PracticeExam.Task.Statement -> {
-              Prompt(q.card.question)
+              Prompt(q.card.question, left = questions.size - index - 1)
               StudyCard(min = 100) { Text(L("examIsThisRight"), style = T.sub, color = C.subtle); Text(task.shown, style = cardType.answer.copy(fontWeight = FontWeight.SemiBold), color = C.text, textAlign = TextAlign.Center) }
               val v = (answers[q.id] as? PracticeExam.Response.Verdict)?.value
               Choice(L("examTrue"), v == true) { app.haptics.play(Haptics.Event.SELECT); answers[q.id] = PracticeExam.Response.Verdict(true) }
@@ -625,7 +717,7 @@ fun ExamStudy(deck: Deck, close: () -> Unit) {
             }
             PracticeExam.Task.Typed -> {
               var focused by remember { mutableStateOf(false) }
-              Prompt(q.card.question, focused && !isWide())
+              Prompt(q.card.question, focused && !isWide(), questions.size - index - 1)
               OutlinedTextField((answers[q.id] as? PracticeExam.Response.Text)?.text ?: "", { answers[q.id] = PracticeExam.Response.Text(it) }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, placeholder = { Text(L("typeYourAnswer"), style = cardType.answer, color = C.subtle) }, singleLine = true, textStyle = cardType.answer, shape = RoundedCornerShape(24.dp),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, imeAction = ImeAction.Next), keyboardActions = KeyboardActions(onAny = { move(1) }),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = C.surface, unfocusedContainerColor = C.surface, unfocusedBorderColor = C.line))
@@ -643,7 +735,7 @@ fun ExamStudy(deck: Deck, close: () -> Unit) {
 @Composable
 private fun Choice(text: String, on: Boolean, pick: () -> Unit) {
   val shape = RoundedCornerShape(22.dp)
-  Row(Modifier.fillMaxWidth().press(onClick = pick).clip(shape).background(if (on) C.sprigFill else C.surface).border(2.dp, if (on) C.sprig else Color.Transparent, shape).semantics { selected = on }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().clip(shape).press(onClick = pick).background(if (on) C.sprigFill else C.surface).border(2.dp, if (on) C.sprig else Color.Transparent, shape).semantics { selected = on }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Icon(if (on) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked, null, tint = if (on) C.sprig else C.subtle)
     Text(text, Modifier.weight(1f), style = cardType.body.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal), color = C.text)
   }

@@ -130,6 +130,8 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
   }
 
   val item: SwipeQueue.Item<Card>? get() = queue.items.getOrNull(position).also { total }
+  /** The card after this one, seen below it while this one moves. */
+  val following: SwipeQueue.Item<Card>? get() = queue.items.getOrNull(position + 1).also { total }
   fun card(i: SwipeQueue.Item<Card>): Card = fresh[i.card.uid] ?: i.card
   val finished get() = total > 0 && position >= total
   val canUndo get() = position > 0 && history.isNotEmpty()
@@ -311,21 +313,39 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
   val offset = remember { mutableStateOf(Offset.Zero) }
   var flying by remember { mutableStateOf(false) }
   var moving by remember { mutableStateOf<Job?>(null) }
+  // Past the point where letting go grades the card
+  var armed by remember { mutableStateOf(false) }
+  var held by remember { mutableStateOf(false) }
+  // Held below its middle a card turns the other way, like one on a table
+  var grip by remember { mutableFloatStateOf(1f) }
+  // The next card was already in sight, so it doesn't have to arrive
+  var seen by remember { mutableStateOf(false) }
+  val under = remember(round.position, round.total) { round.following }
+  val screen = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
   val limits = SwipeDecision.limits(window.width.toFloat(), window.height * 1.15f, cardWidth, dp)
   val frontScroll = remember(round.position) { androidx.compose.foundation.ScrollState(0) }
   val backScroll = remember(round.position) { androidx.compose.foundation.ScrollState(0) }
   val focus = remember { FocusRequester() }
 
-  fun exit(g: Int) = when {
-    g >= 4 -> Offset(window.width + 100 * dp, 0f)
-    g == 3 -> Offset(offset.value.x, -window.height - 160 * dp)
-    else -> Offset(-window.width - 100 * dp, 0f)
+  /** Out of the screen on the side of the grade, on the line it was thrown. */
+  fun exit(g: Int, speed: Offset = Offset.Zero): Offset {
+    val o = offset.value
+    if (g == 3) {
+      val y = -screen.height - 160 * dp
+      val drift = if (speed.y < -300 * dp) speed.x / -speed.y * (o.y - y) else 0f
+      return Offset((o.x + drift).coerceIn(-window.width * 0.4f, window.width * 0.4f), y)
+    }
+    val x = ((screen.width + cardWidth) / 2 + 140 * dp) * if (g >= 4) 1 else -1
+    val drift = if (abs(speed.x) > 300 * dp) speed.y / abs(speed.x) * abs(x - o.x) else o.y * 0.5f
+    return Offset(x, (o.y + drift).coerceIn(-window.height * 0.35f, window.height * 0.35f))
   }
+  /** How far the cards below have moved up, 0 to 1. */
+  fun lift() = if (still) 0f else max(abs(offset.value.x) / limits.x, abs(offset.value.y) / limits.y).div(2).coerceIn(0f, 1f)
   suspend fun move(to: Offset, spec: AnimationSpec<Offset>, speed: Offset = Offset.Zero) =
     animate(Offset.VectorConverter, offset.value, to, speed, spec) { v, _ -> offset.value = v }
 
   fun flip() { app.haptics.play(Haptics.Event.FLIP); round.flipped = !round.flipped }
-  fun next() { app.voice.stop(); round.advance(); offset.value = Offset.Zero; flying = false }
+  fun next() { app.voice.stop(); seen = under != null && !still; round.advance(); offset.value = Offset.Zero; flying = false; armed = false; held = false; grip = 1f; app.haptics.play(Haptics.Event.LAND) }
   fun grade(g: Int, speed: Offset = Offset.Zero) {
     if (flying || round.item == null) return
     app.haptics.play(if (g >= 4) Haptics.Event.GOOD else if (g == 3) Haptics.Event.HARD else Haptics.Event.AGAIN)
@@ -333,8 +353,9 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
     round.grade(g)?.let(update)
     if (still) { next(); return }
     flying = true
+    armed = true
     moving?.cancel()
-    moving = scope.launch { move(exit(g), spring(1f, 260f, Offset(8f, 8f)), speed); next() }
+    moving = scope.launch { move(exit(g, speed), spring(1f, 330f, Offset(50 * dp, 50 * dp)), speed); next() }
   }
   undo.value = {
     if (!flying) round.undo()?.let { g ->
@@ -372,49 +393,68 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
           var base = Offset.Zero
           var total = Offset.Zero
           var dragging = false
-          var past = false
           while (true) {
             val e = awaitPointerEvent(PointerEventPass.Initial)
             // A second finger: not a swipe
             val c = e.changes.firstOrNull { it.id == down.id }
-            if (c == null || e.changes.size > 1 && !dragging) { if (dragging) moving = scope.launch { move(Offset.Zero, spring(0.7f, 260f)) }; break }
+            if (c == null || e.changes.size > 1 && !dragging) { if (dragging) { armed = false; held = false; moving = scope.launch { move(Offset.Zero, spring(0.62f, 300f)) } }; break }
             tracker.addPosition(c.uptimeMillis, c.position)
             total = c.position - down.position
-            if (!c.pressed) {
-              if (dragging) {
-                c.consume()
-                val v = tracker.calculateVelocity()
-                val g = SwipeDecision.grade(offset.value.x, offset.value.y, v.x, v.y, limits, dp)
-                if (g != null) grade(g, Offset(v.x, v.y)) else moving = scope.launch { move(Offset.Zero, spring(0.7f, 260f)) }
-              }
-              break
-            }
+            // The way up to letting go counts too: on a busy phone a quick flick arrives as down and up, with nothing in between
             if (!dragging) {
-              if (total.getDistance() < slop) continue
+              if (total.getDistance() < slop) { if (c.pressed) continue else break }
               // A long card scrolls first, until its end
               if (abs(total.y) > abs(total.x) && (if (total.y < 0) scroll.canScrollForward else scroll.canScrollBackward)) break
               dragging = true
+              held = true
+              if (offset.value == Offset.Zero) grip = if (down.position.y < size.height * 0.55f) 1f else -1f
               moving?.cancel()
-              base = offset.value - total
+              // Only the few pixels it takes to tell a drag from a tap are left out: the first step of a quick flick can be most of it
+              base = offset.value - total * (slop / total.getDistance())
             }
             c.consume()
             offset.value = base + total
+            if (!c.pressed) {
+              val v = tracker.calculateVelocity()
+              val g = SwipeDecision.grade(offset.value.x, offset.value.y, v.x, v.y, limits, dp)
+              if (g != null) grade(g, Offset(v.x, v.y)) else { armed = false; held = false; moving = scope.launch { move(Offset.Zero, spring(0.62f, 300f), Offset(v.x, v.y)) } }
+              break
+            }
             val now = SwipeDecision.grade(offset.value.x, offset.value.y, limits) != null
-            if (now != past) { past = now; if (now) app.haptics.play(Haptics.Event.THRESHOLD) }
+            if (now != armed) { armed = now; app.haptics.play(if (now) Haptics.Event.THRESHOLD else Haptics.Event.RELEASE) }
           }
         }
       }
       .pointerInput(round.position, marking) { if (!marking) detectTapGestures { if (!flying) flip() } }) {
-      if (left >= 2) Box(Modifier.matchParentSize().padding(horizontal = 28.dp).offset(y = 20.dp).background(C.surface.copy(alpha = 0.5f), RoundedCornerShape(32.dp)))
-      if (left >= 1) Box(Modifier.matchParentSize().padding(horizontal = 14.dp).offset(y = 10.dp).background(C.surface.copy(alpha = 0.8f), RoundedCornerShape(32.dp)))
+      // The cards below move up one place while this one leaves, so the next is there when it's gone
+      fun Modifier.place(n: Int) = graphicsLayer {
+        val k = n - lift()
+        val s = 1 - 28 * dp * k / size.width
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+        scaleX = s; scaleY = s; translationY = 10 * dp * k
+      }
+      if (left >= 3) Box(Modifier.matchParentSize().place(3).graphicsLayer { alpha = 0.5f * lift() }.background(C.surface, RoundedCornerShape(32.dp)))
+      if (left >= 2) Box(Modifier.matchParentSize().place(2).graphicsLayer { alpha = 0.5f + 0.3f * lift() }.background(C.surface, RoundedCornerShape(32.dp)))
+      if (left >= 1) Box(Modifier.matchParentSize().place(1).clearAndSetSemantics { }) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = 0.8f + 0.2f * lift() }.background(C.surface, RoundedCornerShape(32.dp)))
+        if (under != null && !still) key(round.position) {
+          // Its text only shows once this card moves; a flip must not give it away
+          Box(Modifier.matchParentSize().graphicsLayer { alpha = (lift() * 6).coerceIn(0f, 1f) }) {
+            Face(under, round.card(under), false, 0f, false, remember { androidx.compose.foundation.ScrollState(0) }) { }
+            if (under.misses > 0) Pill(L("swipeOnceMore"), C.sprig, C.sprigFill, Icons.Rounded.Replay, T.smallBold, Modifier.padding(16.dp))
+          }
+        }
+      }
       key(round.position) {
-        val arrive = remember { Animatable(if (still || offset.value != Offset.Zero) 1f else 0.94f) }
+        val arrive = remember { Animatable(if (still || seen || offset.value != Offset.Zero) 1f else 0.94f) }
         LaunchedEffect(Unit) { arrive.animateTo(1f, spring(0.8f, 500f)) }
         val angle by animateFloatAsState(if (round.flipped) 180f else 0f, if (still) snap() else spring(0.8f, 170f), label = "flip")
+        val raised by animateFloatAsState(if (held && !still) 1.02f else 1f, spring(0.6f, 500f), label = "held")
         Box(Modifier.matchParentSize().graphicsLayer {
           translationX = offset.value.x; translationY = offset.value.y
-          rotationZ = (offset.value.x / (window.width / 2f) * 10).coerceIn(-10f, 10f)
-          scaleX = arrive.value; scaleY = arrive.value; alpha = ((arrive.value - 0.9f) * 12).coerceIn(0f, 1f)
+          rotationZ = (offset.value.x / (window.width / 2f) * 10).coerceIn(-18f, 18f) * grip
+          val s = arrive.value * raised
+          scaleX = s; scaleY = s; alpha = ((arrive.value - 0.9f) * 12).coerceIn(0f, 1f)
         }) {
           val card = round.card(item)
           Face(item, card, false, angle, marking, frontScroll) { t -> round.setText(item, if (item.reversed) card.question else t, if (item.reversed) t else card.answer); bumpMarks(app, if (item.reversed) card.answer else card.question, t) }
@@ -422,7 +462,7 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
           if (item.misses > 0) Pill(L("swipeOnceMore"), C.sprig, C.sprigFill, Icons.Rounded.Replay, T.smallBold, Modifier.padding(16.dp))
           if (marking) Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { SmallButton(L("flashcardFlipCard"), icon = Icons.Rounded.Autorenew) { flip() } }
           val days = remember(item, card) { round.days(item) }
-          Preview(offset, limits, days, app.prefs.bool(Prefs.REPEAT_MISSED) && item.misses + 1 < SwipeQueue.MAX_MISSES)
+          Preview(offset, limits, cardWidth, days, armed, app.prefs.bool(Prefs.REPEAT_MISSED) && item.misses + 1 < SwipeQueue.MAX_MISSES)
         }
       }
     }
@@ -442,7 +482,7 @@ private fun BoxScope.Face(item: SwipeQueue.Item<Card>, card: Card, back: Boolean
   val frontName = if (item.reversed) L("swipeAnswer") else sideName("deckDetailsQuestionLabel")
   val backName = if (item.reversed) sideName("deckDetailsQuestionLabel") else L("swipeAnswer")
   val type = cardType
-  Box(Modifier.matchParentSize().graphicsLayer { rotationY = if (back) angle - 180 else angle; cameraDistance = 14 * density; alpha = if (visible) 1f else 0f }
+  Box(Modifier.matchParentSize().graphicsLayer { rotationY = if (back) angle - 180 else angle; val s = 1 + 0.04f * kotlin.math.sin(Math.toRadians(angle.toDouble())).toFloat(); scaleX = s; scaleY = s; cameraDistance = 14 * density; alpha = if (visible) 1f else 0f }
     .shadow(if (visible) 6.dp else 0.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.18f)).background(C.surface, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp))
     .then(if (visible) Modifier else Modifier.clearAndSetSemantics { })) {
     if (!visible && back && angle < 1f) return@Box // nothing to see yet
@@ -477,26 +517,30 @@ private fun BoxScope.Face(item: SwipeQueue.Item<Card>, card: Card, back: Boolean
 
 /** What letting go now would mean: a blush on the card and a disc growing in on that side. */
 @Composable
-private fun BoxScope.Preview(offset: State<Offset>, l: SwipeDecision.Limits, days: List<Int>, againSoon: Boolean) {
+private fun BoxScope.Preview(offset: State<Offset>, l: SwipeDecision.Limits, cardWidth: Float, days: List<Int>, armed: Boolean, againSoon: Boolean) {
+  // The disc snaps bigger where letting go counts
+  val pop by animateFloatAsState(if (armed) 1f else 0f, if (reduceMotion) snap() else spring(0.42f, 700f), label = "pop")
   val o = offset.value
   if (o == Offset.Zero) return
   val side = o.x / l.x; val rise = -o.y / l.y
   val up = rise > abs(side)
   val good = if (up) 0f else side.coerceIn(0f, 1f); val again = if (up) 0f else (-side).coerceIn(0f, 1f); val hard = if (up) rise.coerceIn(0f, 1f) else 0f
   val tint = if (up) C.hard else if (o.x > 0) C.sprig else C.danger
-  Box(Modifier.matchParentSize().background(tint.copy(alpha = 0.18f * max(good, max(again, hard))), RoundedCornerShape(32.dp)).clearAndSetSemantics { }) {
+  Box(Modifier.matchParentSize().background(tint.copy(alpha = (0.15f + 0.07f * pop.coerceIn(0f, 1f)) * max(good, max(again, hard))), RoundedCornerShape(32.dp)).clearAndSetSemantics { }) {
+    // The side discs stay where they are on the screen, at most in the card's middle, instead of leaving with the card
+    fun Modifier.inSight() = graphicsLayer { val most = max(0f, (cardWidth - size.width) / 2 - 24 * density); translationX = -o.x.coerceIn(-most, most) }
     fun day(i: Int) = L("swipeIntervalDays", "n" to days[i])
-    Disc(Icons.Rounded.Check, L("swipeGood"), day(2), C.sprig, C.sprigFill, good, Modifier.align(Alignment.CenterEnd).padding(end = 24.dp))
-    Disc(Icons.Rounded.Close, L("swipeAgain"), if (againSoon) L("swipeThisRound") else day(0), C.danger, C.danger.copy(alpha = 0.12f), again, Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
-    Disc(Icons.Rounded.QuestionMark, L("swipeHard"), day(1), C.hard, C.hardFill, hard, Modifier.align(Alignment.Center))
+    Disc(Icons.Rounded.Check, L("swipeGood"), day(2), C.sprig, C.sprigFill, good, pop, Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).inSight())
+    Disc(Icons.Rounded.Close, L("swipeAgain"), if (againSoon) L("swipeThisRound") else day(0), C.danger, C.danger.copy(alpha = 0.12f), again, pop, Modifier.align(Alignment.CenterStart).padding(start = 24.dp).inSight())
+    Disc(Icons.Rounded.QuestionMark, L("swipeHard"), day(1), C.hard, C.hardFill, hard, pop, Modifier.align(Alignment.Center))
   }
 }
 
 @Composable
-private fun Disc(icon: ImageVector, name: String, days: String, tint: Color, fill: Color, amount: Float, modifier: Modifier) {
+private fun Disc(icon: ImageVector, name: String, days: String, tint: Color, fill: Color, amount: Float, pop: Float, modifier: Modifier) {
   if (amount <= 0f) return
   Column(modifier.graphicsLayer { alpha = amount }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-    Box(Modifier.graphicsLayer { val s = 0.6f + 0.4f * amount; scaleX = s; scaleY = s }.shadow(8.dp, CircleShape).background(C.surface, CircleShape).background(fill, CircleShape).size(80.dp), Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint) }
+    Box(Modifier.graphicsLayer { val s = 0.6f + 0.35f * amount + 0.2f * pop; scaleX = s; scaleY = s }.shadow(8.dp, CircleShape).background(C.surface, CircleShape).background(fill, CircleShape).size(80.dp), Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint) }
     Column(Modifier.shadow(4.dp, RoundedCornerShape(22.dp)).background(C.surface, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Text(name, style = T.title3, color = tint); Text(days, style = T.subBold, color = tint)
     }

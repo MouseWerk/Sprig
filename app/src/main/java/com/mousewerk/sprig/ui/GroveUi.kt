@@ -299,7 +299,7 @@ private fun ShopRow(icon: ImageVector, tint: Color, title: String, sub: String, 
 private fun DecorationTile(d: Grove.Decoration, modifier: Modifier, tap: () -> Unit) {
   val g = LocalApp.current.store.grove
   val owned = d.id in g.ownedDecorations; val shown = d.id in g.shownDecorations
-  Row(modifier.press(onClick = tap).clip(RoundedCornerShape(20.dp)).background(C.surface).semantics { selected = owned && shown }.padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+  Row(modifier.clip(RoundedCornerShape(20.dp)).press(onClick = tap).background(C.surface).semantics { selected = owned && shown }.padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     Box(Modifier.size(46.dp).background(C.sprigFill, RoundedCornerShape(14.dp)).padding(6.dp).graphicsLayer { alpha = if (owned && !shown) 0.5f else 1f }) { DecorationIcon(d, Modifier.fillMaxSize()) }
     Column(Modifier.weight(1f)) {
       Text(L(d.nameKey), style = T.subBold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

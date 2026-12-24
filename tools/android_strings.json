@@ -358,5 +358,85 @@
   "syncAlmost": {
     "en": "Almost done",
     "de": "Fast fertig"
+  },
+  "updateAuto": {
+    "en": "Check Automatically",
+    "de": "Automatisch suchen"
+  },
+  "updateAutoFooter": {
+    "en": "Once a day Sprig asks GitHub for the newest version. Nothing about you or your decks is sent; GitHub sees your IP address, as any website does.",
+    "de": "Einmal am Tag fragt Sprig bei GitHub nach der neuesten Version. Über dich oder deine Decks wird nichts gesendet; GitHub sieht wie jede Website deine IP-Adresse."
+  },
+  "updateCheckFailed": {
+    "en": "Couldn’t look for updates",
+    "de": "Suche nach Updates nicht möglich"
+  },
+  "updateCheckNow": {
+    "en": "Check Again",
+    "de": "Erneut suchen"
+  },
+  "updateChecking": {
+    "en": "Looking for a new version…",
+    "de": "Suche nach einer neuen Version …"
+  },
+  "updateCurrent": {
+    "en": "Sprig is up to date",
+    "de": "Sprig ist aktuell"
+  },
+  "updateDamaged": {
+    "en": "The downloaded file was not the expected one, so it was deleted.",
+    "de": "Die geladene Datei war nicht die erwartete und wurde gelöscht."
+  },
+  "updateFailedHint": {
+    "en": "Check your internet connection and try again.",
+    "de": "Prüfe deine Internetverbindung und versuche es noch einmal."
+  },
+  "updateFound": {
+    "en": "Sprig {v} is available",
+    "de": "Sprig {v} ist verfügbar"
+  },
+  "updateInstall": {
+    "en": "Install",
+    "de": "Installieren"
+  },
+  "updateInstallHint": {
+    "en": "Android asks before it installs. The first time you may have to allow Sprig to install apps. Your decks and files stay.",
+    "de": "Android fragt vor dem Installieren nach. Beim ersten Mal musst du Sprig vielleicht erlauben, Apps zu installieren. Deine Decks und Dateien bleiben."
+  },
+  "updateInstalled": {
+    "en": "Installed: {v}",
+    "de": "Installiert: {v}"
+  },
+  "updateLoad": {
+    "en": "Download and Install",
+    "de": "Laden und installieren"
+  },
+  "updateLoadFailed": {
+    "en": "The update couldn’t be loaded",
+    "de": "Das Update konnte nicht geladen werden"
+  },
+  "updateLoading": {
+    "en": "{p} downloaded",
+    "de": "{p} geladen"
+  },
+  "updateNotes": {
+    "en": "What’s New",
+    "de": "Neuerungen"
+  },
+  "updateSize": {
+    "en": "{n} MB",
+    "de": "{n} MB"
+  },
+  "updateTitle": {
+    "en": "App Updates",
+    "de": "App-Updates"
+  },
+  "updateView": {
+    "en": "View",
+    "de": "Ansehen"
+  },
+  "settingsPrivacyMessage": {
+    "en": "Sprig keeps your decks, PDFs, audio and study stats on this device and has no server of its own. Reminders are scheduled on the device. To find new versions it asks GitHub once a day; you can switch that off under App Updates.",
+    "de": "Sprig speichert deine Decks, PDFs, Audios und Lernstatistiken auf diesem Gerät und hat keinen eigenen Server. Erinnerungen werden auf dem Gerät geplant. Um neue Versionen zu finden, fragt es einmal am Tag bei GitHub nach; das kannst du unter App-Updates ausschalten."
   }
 }
