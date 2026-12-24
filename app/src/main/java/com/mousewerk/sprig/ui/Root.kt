@@ -237,6 +237,8 @@ private fun Screens(nav: NavHostController, app: AppModel) {
     val back: () -> Unit = { nav.popBackStack() }
     screen("home") { HomeScreen() }
     screen("decks") { DecksScreen(null) }
+    screen("tags") { TagsScreen() }
+    screen("tag/{name}") { TagScreen(it.arguments?.getString("name") ?: "") }
     screen("folder/{id}") { DecksScreen(it.arguments?.getString("id")) }
     screen("deck/{id}") { DeckScreen(it.arguments?.getString("id") ?: "") }
     screen("pictureCards/{id}") { OcclusionScreen(it.arguments?.getString("id") ?: "") }
@@ -255,6 +257,8 @@ private fun Screens(nav: NavHostController, app: AppModel) {
     screen("homeLayout") { HomeLayoutScreen() }
     screen("intro") { Onboarding(back) }
     screen("news") { WhatsNew(back) }
+    screen("speech") { SpeechScreen() }
+    screen("voices/{language}") { VoicesScreen(it.arguments?.getString("language") ?: "en") }
     screen("readerSettings") { ReaderSettingsScreen() }
     screen("updates") { UpdatesScreen() }
     screen("credits") { CreditsScreen() }

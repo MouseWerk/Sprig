@@ -21,6 +21,8 @@ enum class CardStatus { NEW, LEARNED, UNSURE }
 data class Card(
   val uid: String, val deckId: String, val index: Int, val question: String, val answer: String,
   val srs: SrsState? = null, val learned: Boolean = false, val unsure: Boolean = false,
+  /** Out of every round until it is resumed; the schedule waits. */
+  val paused: Boolean = false, val tags: List<String> = emptyList(),
 ) {
   val status get() = if (learned) CardStatus.LEARNED else if (unsure) CardStatus.UNSURE else CardStatus.NEW
   val source get() = CardSource(index, question, answer)
@@ -54,17 +56,21 @@ data class Reflection(val deckId: String, val deckName: String, val note: String
 /** A deck's counts, read in one query for all decks. */
 data class DeckSummary(
   val total: Int = 0,
-  /** Due today, new cards included. */
+  /** Due today: scheduled ones and the new cards today's limit lets in. */
   val due: Int = 0,
   /** Reviewed at least once. */
   val reviewed: Int = 0, val mature: Int = 0,
   /** Reviewed cards due today (the Grove's "to water"). */
   val reviewDue: Int = 0, val learned: Int = 0,
+  /** New cards that aren't paused, and how many of them the limit holds back today. */
+  val fresh: Int = 0, val waiting: Int = 0,
+  /** Neither learned nor paused: what an exam still asks for. */
+  val open: Int = 0, val paused: Int = 0,
 ) {
   val mastery: Float get() = if (total == 0) 0f else learned.toFloat() / total
 }
 
-fun Deck.examPlan(s: DeckSummary, now: Instant = Instant.now()): ExamPlan? = ExamPlan.make(examDate, s.total, s.learned, now)
+fun Deck.examPlan(s: DeckSummary, now: Instant = Instant.now()): ExamPlan? = ExamPlan.make(examDate, s.open, 0, now)
 
 /** The deck icons under the names both apps store (SF Symbols), with the original app's names for .sprig files. */
 object DeckIcon {

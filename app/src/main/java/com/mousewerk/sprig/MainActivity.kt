@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     if (!sprigReady) return
     if (waiting) { recreate(); return }
     sprig.saveAgain()
+    sprig.voicesMayHaveChanged()
     // A new day may have begun while Sprig was away
     sprig.store.dayMayHaveChanged()
     sprig.refreshOutside()

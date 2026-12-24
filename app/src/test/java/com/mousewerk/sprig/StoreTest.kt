@@ -89,6 +89,7 @@ class StoreTest {
 
   @Test fun countsFollowTheDay() {
     val d = deck(2)
+    s.prefs.set(Prefs.PLAN, "classic")
     s.swipe(card(d, 0), 5, 1); assertEquals(1, s.summary(d.id).due)
     t.now = t.now.plus(Duration.ofDays(1)); s.dayMayHaveChanged(); assertEquals(2, s.summary(d.id).due)
   }

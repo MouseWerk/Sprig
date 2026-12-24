@@ -32,16 +32,23 @@ class FileStore(val root: File) {
     return file
   }
 
-  /** Saves a card image under a fresh name; returns it. */
+  /** Saves a card's picture or sound under a fresh name; returns it. */
   fun addImage(data: ByteArray, originalName: String): String = addImage(data.inputStream(), originalName)
 
   fun addImage(input: InputStream, originalName: String): String {
     images.mkdirs()
-    val ext = originalName.substringAfterLast('.', "").lowercase().takeIf { it in imageExtensions } ?: "jpg"
+    val ext = originalName.substringAfterLast('.', "").lowercase().takeIf { it in imageExtensions || it in soundExtensions } ?: "jpg"
     var file: File
     do { file = File(images, "${System.currentTimeMillis()}_${sequence.incrementAndGet()}.$ext") } while (file.exists())
     write(file, input)
     return file.name
+  }
+
+  /** Moves a finished recording to the card pictures; returns its name. */
+  fun addRecording(from: File): String {
+    val name = "${UUID.randomUUID()}.m4a"
+    write(File(images, name), from.inputStream())
+    return name
   }
 
   companion object {
@@ -52,6 +59,9 @@ class FileStore(val root: File) {
     }
 
     val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg")
+
+    val soundExtensions = setOf("m4a", "mp3", "wav", "aac", "flac", "ogg", "oga", "opus")
+    fun isSound(name: String) = name.substringAfterLast('.', "").lowercase() in soundExtensions
 
     /** Writes next to the target and moves into place, so a full disk or a crash never leaves half a file. */
     fun write(target: File, input: InputStream) {

@@ -46,7 +46,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mousewerk.sprig.app.Haptics
 import com.mousewerk.sprig.app.StudyRequest
-import com.mousewerk.sprig.app.Voice
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.*
 import kotlinx.coroutines.Job
@@ -64,7 +63,7 @@ import kotlin.random.Random
 @Composable
 fun StudyScreen(r: StudyRequest, close: () -> Unit) {
   val app = LocalApp.current
-  DisposableEffect(Unit) { onDispose { app.voice.stop() } }
+  DisposableEffect(Unit) { onDispose { app.quiet() } }
   KeepAwake()
   // The deck as it was when the round began; deleting it elsewhere can't break the screen
   val deck = remember { app.store.deck(r.deckId) }
@@ -78,6 +77,7 @@ fun StudyScreen(r: StudyRequest, close: () -> Unit) {
     StudyRequest.Kind.MATCH -> MatchStudy(deck, close)
     StudyRequest.Kind.LISTEN -> ListenStudy(deck, close)
     StudyRequest.Kind.GAPS -> GapStudy(deck, close)
+    StudyRequest.Kind.WRITE -> WriteStudy(deck, close)
   }
 }
 
@@ -99,7 +99,12 @@ class StudyClock {
 /** One round of swiping. */
 class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val deck: Deck, private val r: StudyRequest) {
   private lateinit var queue: SwipeQueue<Card>
-  private val history = ArrayList<SwipeQueue.Graded<Card, GradeResult>>()
+  /** What undo takes back: a grade, or a pause with all places the card had in the round. */
+  private sealed interface Step
+  private class Graded(val g: SwipeQueue.Graded<Card, GradeResult>) : Step
+  private class Paused(val card: Card, val places: List<Pair<Int, SwipeQueue.Item<Card>>>) : Step
+  private val history = ArrayList<Step>()
+  private val grades get() = history.mapNotNull { (it as? Graded)?.g }
   private val clock = StudyClock()
   /** Cards changed during the round (highlights, new schedules). */
   private val fresh = mutableStateMapOf<String, Card>()
@@ -112,7 +117,7 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
   var xp by mutableIntStateOf(0); private set
   var boosted by mutableStateOf(false); private set
   private var dewStart = 0
-  val languages: Pair<String?, String?> by lazy { Voice.languages(app.store.cards(deck.id)) }
+  val languages: Pair<String?, String?> by lazy { app.languages(deck, app.store.cards(deck.id)) }
 
   init { load(!r.all) }
 
@@ -120,8 +125,9 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
   fun again() = load(!r.all, if (r.cards == null && !r.all && app.store.summary(deck.id).due == 0) queue.items.map { it.card.index }.distinct() else null)
 
   fun load(due: Boolean, same: List<Int>? = null) {
+    app.store.roundStarts()
     val limit = app.prefs.int(Prefs.ROUND_SIZE)
-    val cards = (same ?: r.cards)?.let { app.store.cardsAt(deck.id, it) } ?: if (due) app.store.dueByPriority(deck.id, if (limit > 0) limit else -1) else app.store.cards(deck.id)
+    val cards = (same ?: r.cards)?.let { app.store.cardsAt(deck.id, it).filter { c -> !c.paused } } ?: if (due) app.store.dueByPriority(deck.id, if (limit > 0) limit else -1) else app.store.studyCards(deck.id)
     queue = SwipeQueue(cards.shuffled().map { it to (deck.direction == StudyDirection.REVERSED || deck.direction == StudyDirection.MIXED && Random.nextBoolean()) })
     history.clear(); fresh.clear()
     position = 0; total = queue.items.size; flipped = false; good = 0; hard = 0; again = 0; xp = 0; boosted = false
@@ -134,11 +140,12 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
   val following: SwipeQueue.Item<Card>? get() = queue.items.getOrNull(position + 1).also { total }
   fun card(i: SwipeQueue.Item<Card>): Card = fresh[i.card.uid] ?: i.card
   val finished get() = total > 0 && position >= total
-  val canUndo get() = position > 0 && history.isNotEmpty()
+  // History is no state; what is read first makes the button follow it
+  val canUndo get() = steps >= 0 && position >= 0 && history.isNotEmpty()
   val reviewed get() = good + hard + again
   val accuracy get() = if (reviewed == 0) 0 else Srs.jsRound((good + hard).toDouble() / reviewed * 100).toInt()
   val dew get() = max(0, app.store.sessionDew - dewStart)
-  val missed get() = history.filter { it.item.misses == 0 && it.grade < 3 }.mapNotNull { app.store.card(it.item.card.uid) }
+  val missed get() = grades.filter { it.item.misses == 0 && it.grade < 3 }.mapNotNull { app.store.card(it.item.card.uid)?.takeIf { c -> !c.paused } }
 
   private fun tally(grade: Int, n: Int) { if (grade >= 4) good += n else if (grade == 3) hard += n else again += n }
 
@@ -158,7 +165,7 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
     if (app.store.grove.boostActive()) boosted = true
     val r = app.store.swipe(card(i), g, clock.take(), i.misses > 0)
     val at = if (g < 3 && app.prefs.bool(Prefs.REPEAT_MISSED)) queue.requeue(position) else null
-    history += SwipeQueue.Graded(position, i, g, r, at)
+    history += Graded(SwipeQueue.Graded(position, i, g, r, at))
     pending = {
       app.store.card(i.card.uid)?.let { fresh[i.card.uid] = it }
       if (i.misses == 0) tally(g, 1)
@@ -172,10 +179,39 @@ class SwipeRound(private val app: com.mousewerk.sprig.app.AppModel, private val 
 
   fun advance() { val p = pending ?: return; pending = null; p() }
 
-  /** Takes the last grade back; returns it, so the card can come back from its side. */
+  /** Takes the card in front out of this round and out of studying, without a grade. */
+  fun pause() {
+    advance()
+    val c = item?.let(::card) ?: return
+    val places = queue.items.withIndex().filter { it.index >= position && it.value.card.uid == c.uid }.map { it.index to it.value }
+    for ((at, _) in places.asReversed()) queue.items.removeAt(at)
+    app.store.setPaused(listOf(c), true)
+    history += Paused(c, places)
+    flipped = false
+    total = queue.items.size
+    steps++
+  }
+
+  /** Counts pauses and their return: another card is in front although the position is the same. */
+  var steps by mutableIntStateOf(0); private set
+
+  /** Whether this card was paused last, so undo brings it back into the round. */
+  fun pausedLast(uid: String) = (history.lastOrNull() as? Paused)?.card?.uid == uid
+
+  /** Takes the last step back. A grade is returned, so the card can come back from its side. */
   fun undo(): Int? {
     advance()
-    val last = history.removeLastOrNull() ?: return null
+    val step = history.removeLastOrNull() ?: return null
+    if (step is Paused) {
+      app.store.setPaused(listOf(step.card), false)
+      for ((at, i) in step.places) queue.items.add(at, i)
+      app.store.card(step.card.uid)?.let { fresh[it.uid] = it }
+      flipped = false
+      total = queue.items.size
+      steps++
+      return null
+    }
+    val last = (step as Graded).g
     app.store.undo(last.item.card, last.result)
     if (last.item.misses == 0) tally(last.grade, -1)
     last.requeuedAt?.let { queue.items.removeAt(it) }
@@ -205,18 +241,22 @@ private fun SwipeStudy(deck: Deck, r: StudyRequest, close: () -> Unit) {
   val item = round.item
   val plant = app.prefs.bool(Prefs.FOCUS_PLANT)
   val undo = remember { mutableStateOf<() -> Unit>({}) }
+  val pause = remember { mutableStateOf<() -> Unit>({}) }
   Screen(deck.name, back = close, close = true, subtitle = if (item == null) null else L("swipeProgress", "n" to round.position + 1, "total" to round.total), actions = {
     if (item != null) {
       PlantToggle()
       IconBtn(Icons.AutoMirrored.Rounded.VolumeUp, L("a11yReadCardAloud")) {
         val c = round.card(item)
         val question = round.flipped == item.reversed
-        app.voice.speak(if (question) c.question else c.answer, if (question) round.languages.first else round.languages.second)
+        app.readAloud(if (question) c.question else c.answer, if (question) round.languages.first else round.languages.second)
         app.store.bump { it.copy(readAlouds = it.readAlouds + 1) }
       }
-      val on = marking
-      IconBtn(Icons.Rounded.BorderColor, L(if (on) "a11yHighlightModeOff" else "a11yHighlightModeOn"), if (on) Modifier.background(C.sprig, CircleShape) else Modifier, tint = if (on) C.onSprig else C.sprig) { app.haptics.play(Haptics.Event.SELECT); marking = !on }
+      if (marking) IconBtn(Icons.Rounded.BorderColor, L("a11yHighlightModeOff"), Modifier.background(C.sprig, CircleShape), tint = C.onSprig) { app.haptics.play(Haptics.Event.SELECT); marking = false }
       if (round.canUndo) IconBtn(Icons.AutoMirrored.Rounded.Undo, L("a11yUndoLastSwipe")) { undo.value() }
+      RowMenu { done ->
+        MenuItem(L("editorHighlightWords"), if (marking) Icons.Rounded.Check else Icons.Rounded.BorderColor) { done(); app.haptics.play(Haptics.Event.SELECT); marking = !marking }
+        MenuItem(L("cardPause"), Icons.Rounded.Pause) { done(); pause.value() }
+      }
     }
   }) { p ->
     Box(Modifier.fillMaxSize().padding(p)) {
@@ -231,7 +271,7 @@ private fun SwipeStudy(deck: Deck, r: StudyRequest, close: () -> Unit) {
               Bar(round.position.toFloat() / max(1, round.total), Modifier.weight(1f), 5.dp)
               if (plant) SessionPlant(round.position.toFloat() / max(1, round.total))
             }
-            SwipeCard(round, item, marking, undo, Modifier.weight(1f)) { toasts.show(app, it) }
+            SwipeCard(round, item, marking, undo, pause, Modifier.weight(1f)) { toasts.show(app, it) }
           }
         }
       }
@@ -302,7 +342,7 @@ fun plantStage(p: Float) = when {
 
 /** The card under the finger, with the cards still to come behind it. */
 @Composable
-private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: Boolean, undo: MutableState<() -> Unit>, modifier: Modifier, update: (StatsUpdate) -> Unit) {
+private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: Boolean, undo: MutableState<() -> Unit>, pause: MutableState<() -> Unit>, modifier: Modifier, update: (StatsUpdate) -> Unit) {
   val app = LocalApp.current
   val scope = rememberCoroutineScope()
   val still = reduceMotion
@@ -320,11 +360,11 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
   var grip by remember { mutableFloatStateOf(1f) }
   // The next card was already in sight, so it doesn't have to arrive
   var seen by remember { mutableStateOf(false) }
-  val under = remember(round.position, round.total) { round.following }
+  val under = remember(round.position, round.total, round.steps) { round.following }
   val screen = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
   val limits = SwipeDecision.limits(window.width.toFloat(), window.height * 1.15f, cardWidth, dp)
-  val frontScroll = remember(round.position) { androidx.compose.foundation.ScrollState(0) }
-  val backScroll = remember(round.position) { androidx.compose.foundation.ScrollState(0) }
+  val frontScroll = remember(round.position, round.steps) { androidx.compose.foundation.ScrollState(0) }
+  val backScroll = remember(round.position, round.steps) { androidx.compose.foundation.ScrollState(0) }
   val focus = remember { FocusRequester() }
 
   /** Out of the screen on the side of the grade, on the line it was thrown. */
@@ -345,11 +385,12 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
     animate(Offset.VectorConverter, offset.value, to, speed, spec) { v, _ -> offset.value = v }
 
   fun flip() { app.haptics.play(Haptics.Event.FLIP); round.flipped = !round.flipped }
-  fun next() { app.voice.stop(); seen = under != null && !still; round.advance(); offset.value = Offset.Zero; flying = false; armed = false; held = false; grip = 1f; app.haptics.play(Haptics.Event.LAND) }
+  fun next() { app.quiet(); seen = under != null && !still; round.advance(); offset.value = Offset.Zero; flying = false; armed = false; held = false; grip = 1f; app.haptics.play(Haptics.Event.LAND) }
   fun grade(g: Int, speed: Offset = Offset.Zero) {
     if (flying || round.item == null) return
     app.haptics.play(if (g >= 4) Haptics.Event.GOOD else if (g == 3) Haptics.Event.HARD else Haptics.Event.AGAIN)
     // Saved before the card flies: leaving in between loses nothing
+    app.quiet()
     round.grade(g)?.let(update)
     if (still) { next(); return }
     flying = true
@@ -362,7 +403,26 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
       if (!still) { offset.value = exit(g); moving?.cancel(); moving = scope.launch { move(Offset.Zero, spring(0.85f, 220f)) } }
     }
   }
+  pause.value = {
+    if (!flying) round.item?.let { i ->
+      val uid = i.card.uid
+      app.quiet(); app.haptics.play(Haptics.Event.SELECT)
+      seen = false; offset.value = Offset.Zero
+      round.pause()
+      app.undoable(L("cardPausedToast"), { if (round.pausedLast(uid)) round.undo() else app.store.card(uid)?.let { app.store.setPaused(listOf(it), false) } })
+    }
+  }
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+  // The question is heard when the card appears, the answer when it is turned; not again when it is turned back
+  val ready = app.prefs.bool(Prefs.SWIPE_HINT)
+  LaunchedEffect(round.position, round.steps, ready) {
+    var first = true
+    snapshotFlow { round.flipped }.collect { back ->
+      val c = round.card(item)
+      if (ready && (back || first)) { val question = back == item.reversed; app.autoplay(if (question) c.question else c.answer) { if (question) round.languages.first else round.languages.second } } else app.quiet()
+      first = false
+    }
+  }
 
   val hint = L(if (round.flipped) "flashcardSwipeToGrade" else "flashcardTapToRevealAnswer")
   val names = listOf(L("flashcardFlipCard"), L("swipeGood"), L("swipeHard"), L("swipeAgain"))
@@ -384,7 +444,7 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
         customActions = listOf(CustomAccessibilityAction(names[0]) { flip(); true }) + if (round.flipped) listOf(CustomAccessibilityAction(names[1]) { grade(5); true }, CustomAccessibilityAction(names[2]) { grade(3); true }, CustomAccessibilityAction(names[3]) { grade(0); true }) else emptyList()
         onClick(hint) { flip(); true }
       }
-      .pointerInput(round.position, marking) {
+      .pointerInput(round.position, round.steps, marking) {
         if (!marking) awaitEachGesture {
           val down = awaitFirstDown(false, PointerEventPass.Initial)
           if (flying) return@awaitEachGesture
@@ -425,7 +485,7 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
           }
         }
       }
-      .pointerInput(round.position, marking) { if (!marking) detectTapGestures { if (!flying) flip() } }) {
+      .pointerInput(round.position, round.steps, marking) { if (!marking) detectTapGestures { if (!flying) flip() } }) {
       // The cards below move up one place while this one leaves, so the next is there when it's gone
       fun Modifier.place(n: Int) = graphicsLayer {
         val k = n - lift()
@@ -437,7 +497,7 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
       if (left >= 2) Box(Modifier.matchParentSize().place(2).graphicsLayer { alpha = 0.5f + 0.3f * lift() }.background(C.surface, RoundedCornerShape(32.dp)))
       if (left >= 1) Box(Modifier.matchParentSize().place(1).clearAndSetSemantics { }) {
         Box(Modifier.matchParentSize().graphicsLayer { alpha = 0.8f + 0.2f * lift() }.background(C.surface, RoundedCornerShape(32.dp)))
-        if (under != null && !still) key(round.position) {
+        if (under != null && !still) key(round.position, round.steps) {
           // Its text only shows once this card moves; a flip must not give it away
           Box(Modifier.matchParentSize().graphicsLayer { alpha = (lift() * 6).coerceIn(0f, 1f) }) {
             Face(under, round.card(under), false, 0f, false, remember { androidx.compose.foundation.ScrollState(0) }) { }
@@ -445,7 +505,7 @@ private fun SwipeCard(round: SwipeRound, item: SwipeQueue.Item<Card>, marking: B
           }
         }
       }
-      key(round.position) {
+      key(round.position, round.steps) {
         val arrive = remember { Animatable(if (still || seen || offset.value != Offset.Zero) 1f else 0.94f) }
         LaunchedEffect(Unit) { arrive.animateTo(1f, spring(0.8f, 500f)) }
         val angle by animateFloatAsState(if (round.flipped) 180f else 0f, if (still) snap() else spring(0.8f, 170f), label = "flip")
@@ -630,6 +690,7 @@ private fun Summary(round: SwipeRound, deck: Deck, r: StudyRequest, close: () ->
           for (c in missed.take(6)) Column(Modifier.padding(top = 10.dp)) { CardLine(c.question); CardLine(c.answer, T.sub, C.subtle) }
           if (missed.size > 6) Text(L("swipeMissedMore", "n" to missed.size - 6), Modifier.padding(top = 10.dp), style = T.foot, color = C.subtle)
         }
+        SlippingCards()
         val next = r.chain.firstOrNull()
         when {
           left > 0 -> { PrimaryButton(L("swipeKeepGoing", "n" to left)) { save(); round.load(true) }; QuietButton(L("swipeStopForToday"), onClick = close) }

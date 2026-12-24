@@ -446,5 +446,25 @@
   "newUpdatesText": {
     "en": "Sprig tells you about a new version and installs it when you say so.",
     "de": "Sprig sagt dir, wenn es eine neue Version gibt, und installiert sie, wenn du es willst."
+  },
+  "speechBetter": {
+    "en": "More natural voices are free in Android’s text-to-speech settings. Sprig then uses them by itself.",
+    "de": "Natürlichere Stimmen gibt es kostenlos in den Android-Einstellungen für die Sprachausgabe. Sprig nutzt sie dann von selbst."
+  },
+  "speechGet": {
+    "en": "Get Better Voices",
+    "de": "Bessere Stimmen holen"
+  },
+  "speechVoiceN": {
+    "en": "Voice {n}",
+    "de": "Stimme {n}"
+  },
+  "speechPremium": {
+    "en": "Very high quality",
+    "de": "Sehr hohe Qualität"
+  },
+  "speechEnhanced": {
+    "en": "High quality",
+    "de": "Hohe Qualität"
   }
 }

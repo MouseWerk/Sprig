@@ -42,7 +42,7 @@ data class BackupFile(
 ) {
   @Serializable data class DeckData(val id: String, val name: String, val icon: String, val createdAt: @Contextual Instant, val direction: String = "normal",
     val examDate: String? = null, val notes: String = "", val folderID: String? = null, val learned: List<Int> = emptyList(), val unsure: List<Int> = emptyList(), val cards: List<CardData> = emptyList())
-  @Serializable data class CardData(val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val uid: String? = null)
+  @Serializable data class CardData(val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val uid: String? = null, val paused: Boolean? = null, val tags: List<String>? = null)
   @Serializable data class FolderData(val id: String, val name: String, val kind: String, val parentID: String? = null, val createdAt: @Contextual Instant)
   @Serializable data class DocumentData(val id: String, val name: String, val fileName: String, val folderID: String? = null, val createdAt: @Contextual Instant,
     val page: Int = 0, val totalPages: Int = 0, val lastReadAt: @Contextual Instant? = null, val bookmarks: List<Int>? = null)
@@ -76,7 +76,7 @@ fun Store.backupSnapshot(): Pair<BackupFile, List<Pair<String, String>>> {
     decks = decks.map { d ->
       val own = cards[d.id].orEmpty()
       BackupFile.DeckData(d.id, d.name, d.icon, d.createdAt, d.direction.raw, d.examDate, d.notes, d.folderId, own.filter { it.learned }.map { it.index }, own.filter { it.unsure }.map { it.index },
-        own.map { BackupFile.CardData(it.index, it.question, it.answer, it.srs, it.uid) })
+        own.map { BackupFile.CardData(it.index, it.question, it.answer, it.srs, it.uid, it.paused, it.tags) })
     },
     folders = folders.map { BackupFile.FolderData(it.id, it.name, it.kind.raw, it.parentId, it.createdAt) },
     documents = documents.map { BackupFile.DocumentData(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.page, it.totalPages, it.lastReadAt, it.bookmarks.ifEmpty { null }) },
@@ -178,7 +178,7 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
       for (c in d.cards) {
         val uid = c.uid?.takeIf { it.isNotEmpty() && it !in taken } ?: UUID.randomUUID().toString().uppercase()
         taken += uid
-        insertCard(Card(uid, d.id, c.index, c.question, c.answer, c.srs, c.index in learned, c.index !in learned && c.index in unsure))
+        insertCard(Card(uid, d.id, c.index, c.question, c.answer, c.srs, c.index in learned, c.index !in learned && c.index in unsure, c.paused ?: false, Tags.normalize(c.tags.orEmpty())))
       }
     }
     for (f in b.folders) if (f.id !in haveFolders) save(Folder(f.id, f.name, FolderKind.of(f.kind), f.parentID, f.createdAt))

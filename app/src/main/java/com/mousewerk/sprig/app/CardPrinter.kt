@@ -60,7 +60,7 @@ object CardPrinter {
   }
 
   private fun side(c: Canvas, raw: String, images: File, box: RectF) {
-    val file = CardText.imageFiles(raw).firstOrNull()?.let { File(images, it) }
+    val file = CardText.pictures(raw).firstOrNull()?.let { File(images, it) }
     val picture: Bitmap? = file?.let { Images.load(it, 900) }
     val text = InlineText.parse(CardText.plainMath(CardText.stripImages(raw))).text.trim()
     var top = box.top

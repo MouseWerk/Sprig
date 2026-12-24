@@ -25,6 +25,7 @@ class SyncTest {
   }
   @Test fun sharedFirstSync() = shared("merge-first")
   @Test fun sharedLaterSync() = shared("merge-later")
+  @Test fun sharedCardsWithTagsAndPauses() = shared("merge-cards")
 
   @Test fun sharedSeal() {
     val c = Json.parseToJsonElement(resource("crypto.json").decodeToString()).jsonObject.mapValues { it.value.jsonPrimitive.content }

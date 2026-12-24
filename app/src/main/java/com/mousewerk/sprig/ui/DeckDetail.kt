@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
@@ -35,12 +36,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.CardPrinter
+import com.mousewerk.sprig.app.CardRecorder
 import com.mousewerk.sprig.app.Haptics
 import com.mousewerk.sprig.app.StudyRequest
 import com.mousewerk.sprig.app.appendTo
@@ -101,8 +104,12 @@ fun DeckScreen(id: String) {
 
   val found = remember(cards, query, filter) {
     val q = query.trim()
-    cards.orEmpty().filter { filter.shows(it) && (q.isEmpty() || it.question.contains(q, true) || it.answer.contains(q, true)) }
+    // As shown, and as written (x^2 is shown as x²); never the names of pictures and sounds
+    fun has(raw: String) = CardText.display(raw).contains(q, true) || CardText.stripImages(raw).contains(q, true)
+    cards.orEmpty().filter { filter.shows(it) && (q.isEmpty() || has(it.question) || has(it.answer)) }
   }
+  val picking = remember { Picking() }
+  var tagging by remember { mutableStateOf<Set<String>?>(null) }
   Screen(deck.name, back = { nav.popBackStack() }, actions = {
     var plus by remember { mutableStateOf(false) }
     Box {
@@ -116,6 +123,7 @@ fun DeckScreen(id: String) {
     RowMenu { close ->
       MenuItem(L("deckDetailsNotebook"), Icons.AutoMirrored.Rounded.Notes) { close(); nav.go("notebook/$id") }
       MenuItem(L("edit"), Icons.Rounded.Edit) { close(); rename = true }
+      MenuItem(L("select"), Icons.Rounded.Checklist, enabled = s.total > 0) { close(); picking.start() }
       MenuItem(L("deckDetailsShareDeck"), Icons.Rounded.Share) { close(); share(SprigDeckFile.safeFileName(deck.name), "application/octet-stream", null) { f -> SprigDeckFile.export(deck.name, deck.icon, store.cards(id).map { CardPair(it.question, it.answer) }, app.files.images, f) } }
       MenuItem(L("deckPrint"), Icons.Rounded.Print, enabled = s.total > 0) { close(); share(FileStore.safeName(deck.name, "Sprig") + ".pdf", "application/pdf", L("deckPrintBusy")) { f -> CardPrinter.write(store.cards(id), app.files.images, f) } }
       MenuItem(L("deckDetailsImportCsv"), Icons.Rounded.FileOpen) { close(); pick.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }
@@ -126,7 +134,7 @@ fun DeckScreen(id: String) {
       MenuItem(L("deckDetailsResetProgress"), Icons.Rounded.RestartAlt) { close(); reset = true }
       MenuItem(L("delete"), Icons.Rounded.Delete, danger = true) { close(); nav.popBackStack(); app.deleteDeck(deck) }
     }
-  }) { p ->
+  }, bottom = { CardPickingBar(picking, cards.orEmpty(), found, { tagging = it }) { store.delete(it, id) } }) { p ->
     val gap = 20.dp
     LazyColumn(Modifier.fillMaxSize().consumeWindowInsets(p).imePadding(), contentPadding = PaddingValues(Dim.gutter, p.calculateTopPadding() + 4.dp, Dim.gutter, p.calculateBottomPadding() + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       val wide = Modifier.widthIn(max = Dim.readable)
@@ -141,6 +149,7 @@ fun DeckScreen(id: String) {
         Column(wide, Arrangement.spacedBy(10.dp)) {
           Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(L("cards"), Modifier.weight(1f), style = T.head, color = C.text)
+            if (s.total > 0 && !picking.on) TextButton({ picking.start() }) { Text(L("select"), style = T.subBold) }
             TextButton({ adding = true }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(L("deckDetailsAddCard"), style = T.subBold) }
           }
           SearchField(query, { query = it; limit = PAGE }, L("deckDetailsSearchCards"))
@@ -158,7 +167,7 @@ fun DeckScreen(id: String) {
         val bottom = if (i == shown.lastIndex) Dim.card else 0.dp
         Column(wide.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(C.surface)) {
           if (i > 0) Line()
-          CardRow(c) { editing = c }
+          CardRow(c, picking, { tagging = setOf(c.uid) }) { editing = c }
         }
       }
       if (found.size > shown.size) item("more") { TextButton({ limit += PAGE }, Modifier.padding(top = 8.dp)) { Text(L("deckDetailsShowMore"), style = T.subBold) } }
@@ -166,6 +175,7 @@ fun DeckScreen(id: String) {
   }
   if (adding) CardEditor(deck, null) { adding = false }
   editing?.let { c -> key(c.uid) { CardEditor(deck, c) { editing = null } } }
+  tagging?.let { TagSheet(it) { tagging = null; picking.stop() } }
   if (rename) DeckSheet(deck, null) { rename = false }
   if (copies.isNotEmpty()) Ask(plural(copies.size, "deckDuplicatesOne", "deckDuplicatesMany"), L("deckDuplicatesMessage"), L("deckDuplicatesRemove"), true, { copies = emptyList() }) { app.haptics.play(Haptics.Event.DELETE); store.delete(store.duplicates(id), id) }
   if (reset) Ask(L("deckDetailsResetTitle"), L("deckDetailsResetMessage"), L("deckDetailsReset"), true, { reset = false }) { store.resetProgress(id); app.toast(L("deckDetailsProgressReset")) }
@@ -183,7 +193,7 @@ private fun Header(deck: Deck, s: DeckSummary, add: () -> Unit) {
         Mastery(s.mastery, 68.dp)
         Column(Modifier.weight(1f)) {
           Text(deck.name, style = T.title2, color = C.text)
-          Text(plural(s.total, "cardsCountOne", "deckDetailsCardsCount"), style = T.sub, color = C.subtle)
+          Text(plural(s.total, "cardsCountOne", "deckDetailsCardsCount") + if (s.paused > 0) " · " + plural(s.paused, "deckPausedOne", "deckPausedMany") else "", style = T.sub, color = C.subtle)
         }
       }
     }
@@ -195,6 +205,7 @@ private fun Header(deck: Deck, s: DeckSummary, add: () -> Unit) {
     if (s.total == 0) PrimaryButton(L("deckDetailsAddCard"), Modifier.padding(top = 18.dp), Icons.Rounded.Add, onClick = add)
     else PrimaryButton(if (s.due > 0) L(if (round < s.due) "deckReviewRound" else "deckDetailsReviewDueCount", "n" to round) else L("deckDetailsAllClear"), Modifier.padding(top = 18.dp),
       if (s.due > 0) Icons.Rounded.PlayArrow else Icons.Rounded.Check, s.due > 0) { app.study = StudyRequest(Kind.SWIPE, deck.id, false) }
+    if (s.waiting > 0) Text(plural(s.waiting, "deckHeldOne", "deckHeldMany"), Modifier.fillMaxWidth().padding(top = 10.dp), style = T.foot, color = C.subtle, textAlign = TextAlign.Center)
   }
 }
 
@@ -206,23 +217,26 @@ private fun Figure(n: Int, key: String, color: androidx.compose.ui.graphics.Colo
 
 private class Mode(val key: String, val icon: ImageVector, val kind: Kind)
 private val modes = listOf(Mode("deckDetailsStudyAll", Icons.Rounded.Style, Kind.SWIPE), Mode("quizTitle", Icons.Rounded.Checklist, Kind.QUIZ), Mode("onboardType", Icons.Rounded.Keyboard, Kind.TYPE),
-  Mode("gapsTitle", Icons.Rounded.EditNote, Kind.GAPS), Mode("examShort", Icons.Rounded.School, Kind.EXAM), Mode("matchTitle", Icons.Rounded.GridView, Kind.MATCH),
-  Mode("listenTitle", Icons.Rounded.Headphones, Kind.LISTEN), Mode("onboardFeed", Icons.Rounded.SwipeVertical, Kind.FEED))
+  Mode("writeTitle", Icons.Rounded.Draw, Kind.WRITE), Mode("gapsTitle", Icons.Rounded.EditNote, Kind.GAPS), Mode("examShort", Icons.Rounded.School, Kind.EXAM),
+  Mode("matchTitle", Icons.Rounded.GridView, Kind.MATCH), Mode("listenTitle", Icons.Rounded.Headphones, Kind.LISTEN), Mode("onboardFeed", Icons.Rounded.SwipeVertical, Kind.FEED))
 
 @Composable
 private fun Modes(deck: Deck, s: DeckSummary) {
   val app = LocalApp.current
+  // Paused cards take part in none of them
+  val active = s.total - s.paused
   Section(L("deckModes")) {
     // Two by two in very large text, so no name is cut off
-    val columns = if (hugeText()) 2 else 4
+    val columns = if (hugeText()) 2 else 3
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       for (row in modes.chunked(columns)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
-        for (m in row) Column(Modifier.weight(1f).fillMaxHeight().press(s.total > 0) {
-          if (m.kind == Kind.QUIZ && s.total < 4) app.notice = L("deckDetailsQuizNeedsFour") else app.study = StudyRequest(m.kind, deck.id)
+        for (m in row) Column(Modifier.weight(1f).fillMaxHeight().press(active > 0) {
+          if (m.kind == Kind.QUIZ && active < 4) app.notice = L("deckDetailsQuizNeedsFour") else app.study = StudyRequest(m.kind, deck.id)
         }.clip(RoundedCornerShape(18.dp)).background(C.surface).padding(horizontal = 4.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-          IconBadge(m.icon, 42.dp, if (s.total > 0) C.sprig else C.subtle)
-          FitText(L(m.key), T.subBold, if (s.total > 0) C.text else C.subtle)
+          IconBadge(m.icon, 42.dp, if (active > 0) C.sprig else C.subtle)
+          FitText(L(m.key), T.subBold, if (active > 0) C.text else C.subtle)
         }
+        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
       }
     }
   }
@@ -241,6 +255,8 @@ private fun Options(deck: Deck, s: DeckSummary) {
   var picking by remember { mutableStateOf(false) }
   Group {
     ChoiceRow(L("deckDetailsDirection"), StudyDirection.entries.map { it to L(it.labelKey) }, deck.direction, Icons.Rounded.SwapHoriz) { store.update(deck.copy(direction = it)) }
+    Line(56.dp)
+    DeckLanguageRows(deck.id)
     Line(56.dp)
     ToggleRow(L("groveExam"), deck.examDate != null, Icons.Rounded.Event) { store.update(deck.copy(examDate = if (it) DayKey.of(LocalDate.now().plusDays(14)) else null)) }
     val day = deck.examDate?.let { DayKey.parse(it) }
@@ -271,7 +287,7 @@ private fun Confused(deck: Deck, cards: List<Card>, modifier: Modifier) {
         if (i > 0) Line()
         Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            for (c in listOf(byIndex.getValue(p.a), byIndex.getValue(p.b))) Column { CardLine(c.question); Text("→ " + CardText.display(c.answer).ifBlank { L("deckDetailsImagePlaceholder") }, style = T.sub, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            for (c in listOf(byIndex.getValue(p.a), byIndex.getValue(p.b))) Column { CardLine(c.question); Text("→ " + listText(c.answer), style = T.sub, color = C.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
           }
           Text("${p.count}×", style = T.subBold, color = C.subtle)
         }
@@ -281,19 +297,54 @@ private fun Confused(deck: Deck, cards: List<Card>, modifier: Modifier) {
 }
 
 @Composable
-private fun CardRow(c: Card, open: () -> Unit) {
+private fun CardRow(c: Card, picking: Picking, tag: () -> Unit, open: () -> Unit) {
   val app = LocalApp.current
   val (icon, tint, key) = when (c.status) {
     CardStatus.LEARNED -> Triple(Icons.Rounded.CheckCircle, C.sprig, "deckDetailsFilterLearned")
     CardStatus.UNSURE -> Triple(Icons.AutoMirrored.Rounded.HelpOutline, C.hard, "deckDetailsFilterUnsure")
     CardStatus.NEW -> Triple(Icons.Rounded.RadioButtonUnchecked, C.subtle, "deckDetailsFilterNew")
   }
-  val picture = remember(c.question, c.answer) { (CardText.imageFiles(c.question) + CardText.imageFiles(c.answer)).firstOrNull() }
-  ListRowFrame(Modifier, open) {
+  val picture = remember(c.question, c.answer) { (CardText.pictures(c.question) + CardText.pictures(c.answer)).firstOrNull() }
+  val chosen = picking.on && c.uid in picking.ids
+  ListRowFrame(if (picking.on) Modifier.semantics { selected = chosen } else Modifier, { if (picking.on) { app.haptics.play(Haptics.Event.SELECT); picking.toggle(c.uid) } else open() }) {
+    if (picking.on) PickMark(chosen)
     if (picture != null) CardThumb(picture)
-    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { CardLine(c.question, lines = 3); CardLine(c.answer, T.sub, C.subtle) }
-    IconBtn(icon, L(key), Modifier.offset(x = 10.dp), tint = tint) { app.haptics.play(Haptics.Event.SELECT); app.store.cycleStatus(c) }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { CardLine(c.question, lines = 3); CardLine(c.answer, T.sub, C.subtle); if (c.paused) PauseMark() }
+    if (!picking.on) Row(Modifier.offset(x = 10.dp)) {
+      IconBtn(icon, L(key), Modifier.offset(x = 8.dp), tint = tint) { app.haptics.play(Haptics.Event.SELECT); app.store.cycleStatus(c) }
+      RowMenu { close ->
+        MenuItem(L("edit"), Icons.Rounded.Edit) { close(); open() }
+        MenuItem(L(if (c.paused) "cardResume" else "cardPause"), if (c.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause) { close(); app.haptics.play(Haptics.Event.SELECT); app.store.setPaused(listOf(c), !c.paused) }
+        MenuItem(L("tagsTitle"), Icons.AutoMirrored.Rounded.Label) { close(); tag() }
+        MenuItem(L("select"), Icons.Rounded.Checklist) { close(); picking.start(c.uid) }
+      }
+    }
   }
+}
+
+/** What can be done with the chosen cards: pause or resume, tag, delete. */
+@Composable
+private fun CardPickingBar(p: Picking, all: List<Card>, shown: List<Card>, tag: (Set<String>) -> Unit, delete: (List<Card>) -> Unit) {
+  if (!p.on) return
+  val app = LocalApp.current
+  var deleting by remember { mutableStateOf(false) }
+  androidx.activity.compose.BackHandler { p.stop() }
+  val cards = all.filter { it.uid in p.ids }
+  val some = cards.isNotEmpty()
+  val paused = some && cards.all { it.paused }
+  Box(Modifier.fillMaxWidth().background(C.surface).navigationBarsPadding(), Alignment.Center) {
+    Row(Modifier.widthIn(max = Dim.readable).fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconBtn(Icons.Rounded.Close, L("a11yCancelSelection"), tint = C.subtle) { p.stop() }
+      Text(L("selectedCount", "n" to cards.size), Modifier.weight(1f), style = T.subBold, color = C.text)
+      val tint = if (some) C.sprig else C.track
+      val every = shown.isNotEmpty() && shown.all { it.uid in p.ids }
+      IconBtn(if (every) Icons.Rounded.Deselect else Icons.Rounded.SelectAll, L(if (every) "readerSelectNone" else "selectAll"), tint = C.sprig) { p.start(); if (!every) p.ids.addAll(shown.map { it.uid }) }
+      IconBtn(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, L(if (paused) "cardResume" else "cardPause"), enabled = some, tint = tint) { app.haptics.play(Haptics.Event.SELECT); app.store.setPaused(cards, !paused); p.stop() }
+      IconBtn(Icons.AutoMirrored.Rounded.Label, L("tagsTitle"), enabled = some, tint = tint) { tag(cards.map { it.uid }.toSet()) }
+      IconBtn(Icons.Rounded.Delete, L("delete"), enabled = some, tint = if (some) C.danger else C.track) { deleting = true }
+    }
+  }
+  if (deleting) Ask(plural(cards.size, "selectionDeleteOne", "selectionDeleteMany"), null, L("delete"), true, { deleting = false }) { app.haptics.play(Haptics.Event.DELETE); delete(cards); p.stop() }
 }
 
 /** What you'd still know until the exam, with and without the planned reviews. */
@@ -330,7 +381,7 @@ private fun Legend(color: androidx.compose.ui.graphics.Color, text: String) = Ro
   Box(Modifier.padding(top = 8.dp).size(18.dp, 4.dp).background(color, CircleShape)); Text(text, style = T.sub, color = C.text)
 }
 
-/** Adds or edits one card: text, highlights and pictures on both sides. */
+/** Adds or edits one card: text, highlights, pictures and sounds on both sides, its tags, and whether it is paused. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Unit) {
@@ -342,13 +393,24 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
   var marking by remember { mutableStateOf(false) }
   var delete by remember { mutableStateOf(false) }
   val added = remember { mutableStateListOf<String>() }
-  fun leave() { if (added.isNotEmpty()) store.dropImages(added.toList()); close() }
+  var tags by remember { mutableStateOf(card?.tags ?: emptyList()) }
+  var tagText by remember { mutableStateOf("") }
+  var paused by remember { mutableStateOf(card?.paused ?: false) }
+  val recorder = remember { CardRecorder(app) }
+  DisposableEffect(Unit) { onDispose { recorder.cancel(); app.cardSounds.stop() } }
+  // Without the screen the microphone goes silent: what was recorded until then stays
+  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { recorder.finish() }
+  fun leave() { recorder.cancel(); if (added.isNotEmpty()) store.dropImages(added.toList()); close() }
   val ready = q.raw.isNotBlank() && a.raw.isNotBlank() && into != null
   fun save() {
     val target = into
-    if (card == null) { if (target != null) store.append(listOf(CardPair(q.raw, a.raw)), target.id) }
+    recorder.finish()
+    val all = Tags.normalize(tags + Tags.typed(tagText))
+    if (card == null) { if (target != null) store.append(listOf(CardPair(q.raw, a.raw, all)), target.id) }
     // A side that wasn't touched stays exactly as stored
     else store.saveCard(card, if (q == EditableSide.of(card.question)) card.question else q.raw, if (a == EditableSide.of(card.answer)) card.answer else a.raw)
+    if (card != null && all != card.tags) store.setTags(card, all)
+    if (card != null && paused != card.paused) store.setPaused(listOf(card), paused)
     store.dropImages(added.filter { it !in q.raw && it !in a.raw })
     if (card == null && deck == null) app.toast(L("deckDetailsCardAdded"))
     close()
@@ -360,9 +422,11 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
       if (WindowInsets.isImeVisible) TextButton(::save, enabled = ready) { Text(L("save"), style = T.head) }
     }
     if (deck == null) Group { ChoiceRow(L("homeDeck").replaceFirstChar { it.uppercase() }, store.decks.map { it to it.name }, into, Icons.Rounded.Style) { into = it } }
-    EditSide(sideName("deckDetailsQuestionLabel"), L("deckDetailsQuestionPlaceholder"), q, marking, added) { q = it }
-    EditSide(L("swipeAnswer"), L("deckDetailsAnswerPlaceholder"), a, marking, added) { a = it }
+    EditSide(sideName("deckDetailsQuestionLabel"), L("deckDetailsQuestionPlaceholder"), q, marking, added, recorder) { q = it }
+    EditSide(L("swipeAnswer"), L("deckDetailsAnswerPlaceholder"), a, marking, added, recorder) { a = it }
     Group(footer = L(if (marking) "flashcardTapWordsToHighlight" else "editorHighlightFooter")) { ToggleRow(L("editorHighlightWords"), marking, Icons.Rounded.BorderColor) { marking = it } }
+    TagFields(tags, { tags = it }, tagText) { tagText = it }
+    if (card != null) Group(footer = L("cardPauseFooter")) { ToggleRow(L("cardPaused"), paused, Icons.Rounded.PauseCircle) { paused = it } }
     PrimaryButton(L("save"), enabled = ready, onClick = ::save)
     if (card != null) QuietButton(L("deckDetailsDeleteCard"), danger = true) { delete = true }
   }
@@ -373,7 +437,7 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
 fun sideName(key: String) = L(key).lowercase(Strings.locale).replaceFirstChar { it.uppercase(Strings.locale) }
 
 @Composable
-private fun EditSide(title: String, hint: String, side: EditableSide, marking: Boolean, added: MutableList<String>, change: (EditableSide) -> Unit) {
+private fun EditSide(title: String, hint: String, side: EditableSide, marking: Boolean, added: MutableList<String>, recorder: CardRecorder, change: (EditableSide) -> Unit) {
   val app = LocalApp.current
   val scope = rememberCoroutineScope()
   val now by rememberUpdatedState(side)
@@ -397,12 +461,15 @@ private fun EditSide(title: String, hint: String, side: EditableSide, marking: B
     SCard { Highlightable(side.marked, T.body, false) { change(side.copy(marked = it)) } }
   } else Field(side.text, { change(side.typed(it)) }, title, lines = 2, hint = hint)
   for (token in side.images) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    val part = CardText.parts(token).firstOrNull() as? CardText.Part.Image
-    if (part != null) CardImage(part.file, part.mask, true, 90)
+    when (val part = CardText.parts(token).firstOrNull()) {
+      is CardText.Part.Image -> CardImage(part.file, part.mask, true, 90)
+      is CardText.Part.Sound -> { SoundButton(listOf(part.file), 48.dp); Text(L("cardSound"), style = T.body, color = C.text) }
+      else -> {}
+    }
     Spacer(Modifier.weight(1f))
-    IconBtn(Icons.Rounded.Delete, L("a11yRemoveImage"), tint = C.danger) { change(side.removing(token)) }
+    IconBtn(Icons.Rounded.Delete, L(if (CardText.soundToken.matches(token)) "cardSoundRemove" else "a11yRemoveImage"), tint = C.danger) { app.cardSounds.stop(); change(side.removing(token)) }
   }
-  TextButton({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(L("cardImageAddImage"), style = T.subBold) }
+  SoundTools(title, recorder, { ToolButton(L("cardImageAddImage"), Icons.Rounded.AddPhotoAlternate) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } }) { name -> added += name; set(now.adding(CardText.soundCard(name))) }
 }
 
 /** Every word can be tapped to mark it, or to take the mark off. */
@@ -418,7 +485,7 @@ fun Highlightable(text: String, style: TextStyle, center: Boolean, change: (Stri
   Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
     for (line in lines) FlowRow(Modifier.fillMaxWidth(), if (center) Arrangement.Center else Arrangement.Start, Arrangement.spacedBy(2.dp)) {
       for ((id, w) in line) {
-        if (w.startsWith("![")) { Text(L("deckDetailsImagePlaceholder"), style = style, color = C.subtle); continue }
+        if (w.startsWith("![")) { Text(L(if (w.startsWith("![snd]")) "cardSound" else "deckDetailsImagePlaceholder"), style = style, color = C.subtle); continue }
         val on = Highlighter.isMarked(w)
         Text(if (on) w.substring(2, w.length - 2) else w, Modifier.clip(RoundedCornerShape(7.dp)).background(if (on) C.highlight else androidx.compose.ui.graphics.Color.Transparent)
           .toggleable(on) { app.haptics.play(Haptics.Event.SELECT); change(Highlighter.toggle(text, id)) }.padding(horizontal = 5.dp, vertical = 5.dp), style = style, color = C.text)

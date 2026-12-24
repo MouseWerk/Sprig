@@ -20,6 +20,10 @@ data class GradeResult(
   val previous: SrsState?, val learned: Boolean, val unsure: Boolean, val update: StatsUpdate, val seconds: Int, val dayKey: String,
   /** Dew the grade dripped. */
   val dew: Int = 0,
+  /** The card's first schedule: it counts against today's new cards. */
+  val first: Boolean = false,
+  /** How often it had been missed before; null when the grade didn't touch that. */
+  val misses: Int? = null,
 )
 
 /** A deleted deck, kept until its undo message is gone. */
@@ -51,6 +55,10 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   /** Dew earned in the study session on screen. */
   var sessionDew = 0
 
+  /** Cards (uid) of the round on screen that were missed so often that pausing them helps. */
+  var slipping by mutableStateOf(emptyList<String>()); private set
+  fun roundStarts() { slipping = emptyList() }
+
   init {
     createTables()
     reload()
@@ -58,7 +66,14 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   private fun createTables() {
     db.exec("CREATE TABLE IF NOT EXISTS deck(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL, created_at INTEGER NOT NULL, direction TEXT NOT NULL, exam_date TEXT, notes TEXT NOT NULL, folder_id TEXT)")
-    db.exec("CREATE TABLE IF NOT EXISTS card(uid TEXT PRIMARY KEY NOT NULL, deck_id TEXT NOT NULL, idx INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, interval REAL NOT NULL DEFAULT 0, repetition INTEGER NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due_at INTEGER, learned INTEGER NOT NULL DEFAULT 0, unsure INTEGER NOT NULL DEFAULT 0)")
+    db.exec("CREATE TABLE IF NOT EXISTS card(uid TEXT PRIMARY KEY NOT NULL, deck_id TEXT NOT NULL, idx INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, interval REAL NOT NULL DEFAULT 0, repetition INTEGER NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due_at INTEGER, learned INTEGER NOT NULL DEFAULT 0, unsure INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0, tags TEXT NOT NULL DEFAULT '')")
+    // Older databases lack these two
+    val columns = db.query("PRAGMA table_info(card)") { it.string(1) }
+    // Nothing works without them: without space for that, the app tries again later (see SprigApp.start)
+    db.strictly {
+      if ("paused" !in columns) db.exec("ALTER TABLE card ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
+      if ("tags" !in columns) db.exec("ALTER TABLE card ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+    }
     db.exec("CREATE INDEX IF NOT EXISTS card_deck ON card(deck_id, idx)")
     db.exec("CREATE INDEX IF NOT EXISTS card_due ON card(deck_id, due_at)")
     db.exec("CREATE TABLE IF NOT EXISTS folder(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, parent_id TEXT, created_at INTEGER NOT NULL)")
@@ -163,10 +178,10 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   internal fun insertDeck(d: Deck) = db.exec("INSERT OR REPLACE INTO deck(id, name, icon, created_at, direction, exam_date, notes, folder_id) VALUES(?,?,?,?,?,?,?,?)",
     d.id, d.name, d.icon, d.createdAt.toEpochMilli(), d.direction.raw, d.examDate, capped(d.notes), d.folderId)
 
-  internal fun insertCard(c: Card) = db.exec("INSERT OR REPLACE INTO card(uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-    c.uid, c.deckId, c.index, capped(c.question), capped(c.answer), c.srs?.interval ?: 0.0, c.srs?.repetition ?: 0, c.srs?.easeFactor ?: 2.5, c.srs?.nextReview?.toEpochMilli(), c.learned, c.unsure)
+  internal fun insertCard(c: Card) = db.exec("INSERT OR REPLACE INTO card(uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure, paused, tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    c.uid, c.deckId, c.index, capped(c.question), capped(c.answer), c.srs?.interval ?: 0.0, c.srs?.repetition ?: 0, c.srs?.easeFactor ?: 2.5, c.srs?.nextReview?.toEpochMilli(), c.learned, c.unsure, c.paused, Tags.stored(c.tags))
 
-  private fun insertPairs(deck: String, first: Int, pairs: List<CardPair>) = pairs.forEachIndexed { i, p -> insertCard(Card(UUID.randomUUID().toString().uppercase(), deck, first + i, p.question, p.answer)) }
+  private fun insertPairs(deck: String, first: Int, pairs: List<CardPair>) = pairs.forEachIndexed { i, p -> insertCard(Card(UUID.randomUUID().toString().uppercase(), deck, first + i, p.question, p.answer, tags = p.tags)) }
 
   fun append(pairs: List<CardPair>, deck: String) {
     if (pairs.isEmpty()) return
@@ -230,19 +245,91 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   // Cards
 
-  private val cardColumns = "uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure"
+  private val cardColumns = "uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure, paused, tags"
   private fun readCard(r: Sql.Row) = Card(r.string(0), r.string(1), r.int(2), r.string(3), r.string(4),
-    r.longOrNull(8)?.let { SrsState(r.double(5), r.int(6), r.double(7), Instant.ofEpochMilli(it)) }, r.bool(9), r.bool(10))
+    r.longOrNull(8)?.let { SrsState(r.double(5), r.int(6), r.double(7), Instant.ofEpochMilli(it)) }, r.bool(9), r.bool(10), r.bool(11), Tags.read(r.string(12)))
 
   fun cards(deck: String): List<Card> = db.query("SELECT $cardColumns FROM card WHERE deck_id=? ORDER BY idx", deck, map = ::readCard)
+  /** The cards every round and mode chooses from: all that aren't paused. */
+  fun studyCards(deck: String): List<Card> = cards(deck).filter { !it.paused }
   fun card(uid: String): Card? = db.query("SELECT $cardColumns FROM card WHERE uid=?", uid, map = ::readCard).firstOrNull()
   fun cardsAt(deck: String, indices: Collection<Int>): List<Card> { val want = indices.toSet(); return if (want.isEmpty()) emptyList() else cards(deck).filter { it.index in want } }
   internal fun allCards(): List<Card> = db.query("SELECT $cardColumns FROM card ORDER BY deck_id, idx", map = ::readCard)
 
-  /** Today's due cards in the order they matter: reviews first, the longest overdue in front, then new cards in deck order. */
-  fun dueByPriority(deck: String, limit: Int = -1): List<Card> = db.query(
-    "SELECT $cardColumns FROM card WHERE deck_id=? AND (due_at IS NULL OR due_at<?) ORDER BY due_at IS NULL, due_at, idx LIMIT ?",
-    deck, DayKey.dueCutoff(clock()).toEpochMilli(), limit, map = ::readCard)
+  /** Today's due cards in the order they matter: reviews first, the longest overdue in front, then as many new cards as today allows, in deck order. */
+  fun dueByPriority(deck: String, limit: Int = -1): List<Card> = due(cardColumns, deck, clock(), limit, ::readCard)
+
+  private fun <T> due(columns: String, deck: String, at: Instant, limit: Int, read: (Sql.Row) -> T): List<T> {
+    val known = db.query("SELECT $columns FROM card WHERE deck_id=? AND paused=0 AND due_at<? ORDER BY due_at, idx LIMIT ?", deck, DayKey.dueCutoff(at).toEpochMilli(), limit, map = read)
+    val s = summary(deck, at)
+    val new = (s.fresh - s.waiting).let { if (limit < 0) it else min(it, limit - known.size) }
+    return if (new <= 0) known else known + db.query("SELECT $columns FROM card WHERE deck_id=? AND paused=0 AND due_at IS NULL ORDER BY idx LIMIT ?", deck, new, map = read)
+  }
+
+  /** Takes cards out of studying, or back in; their schedule stays as it is. */
+  fun setPaused(cards: Collection<Card>, paused: Boolean) {
+    if (cards.isEmpty()) return
+    db.transaction { for (c in cards) db.exec("UPDATE card SET paused=? WHERE uid=?", paused, c.uid) }
+    prefs.setMisses(cards.map { it.uid }, 0)
+    cards.map { it.deckId }.distinct().forEach(::cardsChanged)
+    onChange()
+  }
+
+  // Tags
+
+  /** A tag, its cards and how many of them are due. */
+  data class TagCount(val name: String, val cards: Int, val due: Int)
+
+  private fun taggedCards(): List<Card> { val known = decks.map { it.id }.toSet(); return db.query("SELECT $cardColumns FROM card WHERE tags<>'' ORDER BY deck_id, idx", map = ::readCard).filter { it.deckId in known } }
+
+  /** Every tag in use, in tag order. */
+  fun tags(): List<TagCount> {
+    val cards = taggedCards()
+    val due = cards.map { it.deckId }.distinct().flatMap { d -> due("uid", d, clock(), -1) { it.string(0) } }.toHashSet()
+    val names = LinkedHashMap<String, String>(); val all = HashMap<String, Int>(); val now = HashMap<String, Int>()
+    for (c in cards) for (t in c.tags) { val k = Tags.key(t); names.putIfAbsent(k, t); all.merge(k, 1, Int::plus); if (c.uid in due) now.merge(k, 1, Int::plus) }
+    return Tags.normalize(names.values).map { TagCount(it, all[Tags.key(it)] ?: 0, now[Tags.key(it)] ?: 0) }
+  }
+
+  /** The cards with a tag, deck by deck. */
+  fun cardsTagged(tag: String): List<Card> { val k = Tags.key(tag); return taggedCards().filter { c -> c.tags.any { Tags.key(it) == k } } }
+
+  /** What to study for a tag, a list of places per deck: today's due cards, or all that aren't paused. */
+  fun tagPlan(tag: String, all: Boolean): List<TodayPlan.Entry> {
+    val cards = cardsTagged(tag).filter { !it.paused }.groupBy { it.deckId }
+    return decks.mapNotNull { d ->
+      val own = cards[d.id] ?: return@mapNotNull null
+      val want = if (all) own else { val uids = own.map { it.uid }.toSet(); dueByPriority(d.id).filter { it.uid in uids } }
+      if (want.isEmpty()) null else TodayPlan.Entry(d.id, d.name, want.map { it.index })
+    }
+  }
+
+  private fun writeTags(cards: List<Card>, change: (Card) -> List<String>) {
+    // A tag that exists already keeps the spelling it has
+    val spelling = HashMap<String, String>()
+    for (c in taggedCards()) for (t in c.tags) spelling.putIfAbsent(Tags.key(t), t)
+    var touched = false
+    db.transaction { for (c in cards) { val new = Tags.normalize(Tags.normalize(change(c)).map { spelling[Tags.key(it)] ?: it }); if (new != c.tags) { touched = true; db.exec("UPDATE card SET tags=? WHERE uid=?", Tags.stored(new), c.uid) } } }
+    if (touched) cards.map { it.deckId }.distinct().forEach(::cardsChanged)
+  }
+
+  fun setTags(card: Card, tags: List<String>) = writeTags(listOf(card)) { tags }
+  /** Adds and removes tags on several cards, their other ones stay. */
+  fun changeTags(cards: List<Card>, add: List<String>, remove: List<String> = emptyList()) {
+    val off = remove.map(Tags::key).toSet()
+    writeTags(cards.mapNotNull { card(it.uid) }) { c -> c.tags.filter { Tags.key(it) !in off } + add }
+  }
+
+  /** Gives a tag another name on every card, or takes it off with null. Cards that have the new one already keep it once. */
+  fun renameTag(old: String, new: String?) {
+    val k = Tags.key(old)
+    val name = new?.let(Tags::clean)
+    if (new != null && name == null) return
+    val cards = cardsTagged(old)
+    val other = if (name == null || Tags.key(name) == k) name else taggedCards().flatMap { it.tags }.firstOrNull { Tags.key(it) == Tags.key(name) } ?: name
+    db.transaction { for (c in cards) db.exec("UPDATE card SET tags=? WHERE uid=?", Tags.stored(Tags.normalize(c.tags.filter { Tags.key(it) != k } + listOfNotNull(other))), c.uid) }
+    cards.map { it.deckId }.distinct().forEach(::cardsChanged)
+  }
 
   fun saveCard(card: Card, question: String, answer: String) {
     val before = card.imageFiles()
@@ -271,7 +358,7 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     onChange()
   }
 
-  /** The spare copies in a deck: same question and answer apart from spacing. The best known copy, else the first, is not in the list. */
+  /** The spare copies in a deck: same question and answer apart from spacing, sounds and pictures included. The best known copy, else the first, is not in the list. */
   fun duplicates(deck: String): List<Card> {
     fun tidy(s: String) = s.trim().replace(spaces, " ")
     return cards(deck).groupBy { tidy(it.question) to tidy(it.answer) }.values.filter { it.size > 1 }.flatMap { same ->
@@ -330,21 +417,45 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     version++
   }
 
+  /** Everything but what depends on settings: [allowed] adds that. */
   private fun count(cutoff: Instant, deck: String?): Map<String, DeckSummary> {
     val at = cutoff.toEpochMilli()
     val where = if (deck == null) "" else "WHERE deck_id=?"
-    return db.query("SELECT deck_id, COUNT(*), SUM(due_at IS NULL OR due_at<$at), SUM(due_at IS NOT NULL), SUM(due_at IS NOT NULL AND interval>=${Grove.MATURE_INTERVAL}), SUM(due_at IS NOT NULL AND due_at<$at), SUM(learned) FROM card $where GROUP BY deck_id",
-      *(if (deck == null) emptyArray() else arrayOf(deck))) { it.string(0) to DeckSummary(it.int(1), it.int(2), it.int(3), it.int(4), it.int(5), it.int(6)) }.toMap()
+    return db.query("SELECT deck_id, COUNT(*), SUM(due_at IS NOT NULL), SUM(due_at IS NOT NULL AND interval>=${Grove.MATURE_INTERVAL}), SUM(paused=0 AND due_at IS NOT NULL AND due_at<$at), SUM(learned), SUM(paused=0 AND due_at IS NULL), SUM(paused=0 AND learned=0), SUM(paused) FROM card $where GROUP BY deck_id",
+      *(if (deck == null) emptyArray() else arrayOf(deck))) { it.string(0) to DeckSummary(it.int(1), 0, it.int(2), it.int(3), it.int(4), it.int(5), it.int(6), 0, it.int(7), it.int(8)) }.toMap()
   }
 
   /** The counts depend on the day: call when the app comes back. */
   fun dayMayHaveChanged() { if (DayKey.dueCutoff(clock()) != countedFor) cardsChanged(null) }
 
-  fun summary(deck: String): DeckSummary = counts[deck] ?: DeckSummary()
+  /** Fills in what is due on that day. The limit and the exam are read here, so screens follow them at once. */
+  private fun allowed(id: String, s: DeckSummary, at: Instant): DeckSummary {
+    if (s.fresh == 0) return s.copy(due = s.reviewDue)
+    val limit = prefs.int(Prefs.NEW_PER_DAY)
+    val pace = deck(id)?.examPlan(s, at)?.let { if (it.daysLeft >= 0) it.cardsPerDay else 0 } ?: 0
+    val new = if (limit <= 0) s.fresh else min(s.fresh, max(0, max(limit, pace) - prefs.newOn(DayKey.of(at), id)))
+    return s.copy(due = s.reviewDue + new, waiting = s.fresh - new)
+  }
+
+  fun summary(deck: String): DeckSummary = summary(deck, clock())
+  private fun summary(deck: String, at: Instant): DeckSummary =
+    allowed(deck, (if (DayKey.dueCutoff(at) == countedFor) counts else count(DayKey.dueCutoff(at), deck))[deck] ?: DeckSummary(), at)
 
   // Grading
 
-  private fun schedule(card: Card, grade: Int, prev: SrsState?) = Srs.next(grade, prev, clock(), deck(card.deckId)?.examDate, card.index)
+  private fun schedule(card: Card, grade: Int, prev: SrsState?) = Srs.next(grade, prev, clock(), deck(card.deckId)?.examDate, card.index, prefs.plan)
+
+  /** Counts a miss, or forgets them once the card sits. Returns the count from before if it changed. */
+  private fun countMiss(uid: String, grade: Int, prev: SrsState?, next: SrsState): Int? {
+    val had = prefs.misses(uid)
+    val missed = grade < Grade.HARD && prev != null && Srs.isDue(prev, clock())
+    val n = if (next.interval >= SETTLED) 0 else if (missed) had + 1 else had
+    if (n == had) return null
+    prefs.setMisses(listOf(uid), n)
+    if (missed && n >= SLIPPING && n % 3 == 0) slipping = slipping - uid + uid
+    return had
+  }
+  private fun forgetMiss(uid: String, had: Int?) { if (had != null) { prefs.setMisses(listOf(uid), had); slipping = slipping - uid } }
 
   /** Days until a card comes back after this grade. */
   fun daysUntil(card: Card, grade: Int): Int = Srs.daysAway(schedule(card, grade, card.srs), clock())
@@ -357,14 +468,19 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   fun swipe(card: Card, grade: Int, seconds: Int, again: Boolean = false): GradeResult {
     val now = card(card.uid) ?: card
     val dew = sessionDew
+    val next = if (again) null else schedule(now, grade, now.srs)
     val update = db.transaction {
-      if (!again) setSchedule(card.uid, schedule(now, grade, now.srs))
+      if (next != null) setSchedule(card.uid, next)
       val g = if (again) min(grade, Grade.HARD) else grade
       setLists(card.uid, learned = g > Grade.HARD, unsure = g == Grade.HARD)
       recordStudy(1, seconds, grade)
     }
+    val today = DayKey.of(clock())
+    val first = next != null && now.srs == null
+    if (first) prefs.countNew(today, card.deckId, 1)
+    val misses = if (next == null) null else countMiss(card.uid, grade, now.srs, next)
     cardsChanged(card.deckId)
-    return GradeResult(now.srs, now.learned, now.unsure, update, seconds, DayKey.of(clock()), max(0, sessionDew - dew))
+    return GradeResult(now.srs, now.learned, now.unsure, update, seconds, today, max(0, sessionDew - dew), first, misses)
   }
 
   fun undo(card: Card, r: GradeResult) {
@@ -379,6 +495,8 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
         sessionDew = max(0, sessionDew - r.dew)
       }
     }
+    if (r.first) prefs.countNew(r.dayKey, card.deckId, -1)
+    forgetMiss(card.uid, r.misses)
     cardsChanged(card.deckId)
     onChange()
   }
@@ -386,16 +504,29 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   /** A typed answer: schedule only (Type leaves the mastery lists alone). */
   fun typed(card: Card, grade: Int, seconds: Int): Pair<SrsState?, StatsUpdate> {
     val now = card(card.uid) ?: card
+    val next = schedule(now, grade, now.srs)
     val update = db.transaction {
-      setSchedule(card.uid, schedule(now, grade, now.srs))
+      setSchedule(card.uid, next)
       recordStudy(1, seconds, grade).also { if (grade >= 4) bump { s -> s.copy(typedCorrect = s.typedCorrect + 1) } }
     }
+    if (now.srs == null) prefs.countNew(DayKey.of(clock()), card.deckId, 1)
+    typedMisses = card.uid to countMiss(card.uid, grade, now.srs, next)
     cardsChanged(card.deckId)
     return now.srs to update
   }
 
   /** "I was right": the schedule from before the wrong answer, graded 4. */
-  fun overrideTyped(card: Card, previous: SrsState?) { setSchedule(card.uid, schedule(card, Grade.CLOSE, previous)); cardsChanged(card.deckId); onChange() }
+  fun overrideTyped(card: Card, previous: SrsState?) {
+    val next = schedule(card, Grade.CLOSE, previous)
+    setSchedule(card.uid, next)
+    typedMisses?.let { (uid, had) -> if (uid == card.uid) forgetMiss(uid, had) }
+    typedMisses = null
+    countMiss(card.uid, Grade.CLOSE, previous, next)
+    cardsChanged(card.deckId)
+    onChange()
+  }
+  /** The card typed last and its misses before, in case the answer was right after all. */
+  private var typedMisses: Pair<String, Int?>? = null
 
   // Confusions, tough cards, plan
 
@@ -410,20 +541,20 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     insertConfusion(Confusion(deck, lo, hi, n + 1))
   }
 
-  /** With the cards' current places; rows whose cards are gone are left out. */
+  /** With the cards' current places; rows whose cards are gone or paused are left out. */
   fun confusionList(deck: String): List<ConfusionPair> = db.query(
-    "SELECT a.idx, b.idx, c.count FROM confusion c JOIN card a ON a.uid=c.uid_a JOIN card b ON b.uid=c.uid_b WHERE c.deck_id=? AND a.deck_id=c.deck_id AND b.deck_id=c.deck_id ORDER BY c.count DESC, a.idx",
+    "SELECT a.idx, b.idx, c.count FROM confusion c JOIN card a ON a.uid=c.uid_a JOIN card b ON b.uid=c.uid_b WHERE c.deck_id=? AND a.paused=0 AND b.paused=0 AND a.deck_id=c.deck_id AND b.deck_id=c.deck_id ORDER BY c.count DESC, a.idx",
     deck) { ConfusionPair(min(it.int(0), it.int(1)), max(it.int(0), it.int(1)), it.int(2)) }
 
   /** Cards with the lowest ease (below the starting 2.5) across all decks. */
-  fun toughestCards(limit: Int = 8): List<Card> = db.query("SELECT $cardColumns FROM card WHERE due_at IS NOT NULL AND ease<2.5 ORDER BY ease, due_at, idx LIMIT ?", limit, map = ::readCard)
+  fun toughestCards(limit: Int = 8): List<Card> = db.query("SELECT $cardColumns FROM card WHERE paused=0 AND due_at IS NOT NULL AND ease<2.5 ORDER BY ease, due_at, idx LIMIT ?", limit, map = ::readCard)
 
   /** How many studied cards come back on each of the next days, tomorrow first. */
   fun upcomingReviews(days: Int = 7): List<Int> {
     var from = DayKey.dueCutoff(clock())
     return (0 until days).map {
       val end = DayKey.dueCutoff(from)
-      db.count("SELECT COUNT(*) FROM card WHERE due_at>=? AND due_at<?", from.toEpochMilli(), end.toEpochMilli()).also { from = end }
+      db.count("SELECT COUNT(*) FROM card WHERE paused=0 AND due_at>=? AND due_at<?", from.toEpochMilli(), end.toEpochMilli()).also { from = end }
     }
   }
 
@@ -431,24 +562,25 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     val cutoff = DayKey.dueCutoff(at)
     val sums = if (cutoff == countedFor) counts else count(cutoff, null)
     return TodayPlan.build(decks.map { deck ->
-      val s = sums[deck.id] ?: DeckSummary()
+      val s = allowed(deck.id, sums[deck.id] ?: DeckSummary(), at)
       object : TodayPlan.Source {
         override val id = deck.id
         override val name = deck.name
         override val total = s.total
         override val due = s.due
         override val exam = deck.examPlan(s, at)
-        override fun dueByPriority(limit: Int) = db.query("SELECT idx FROM card WHERE deck_id=? AND (due_at IS NULL OR due_at<?) ORDER BY due_at IS NULL, due_at, idx LIMIT ?", deck.id, cutoff.toEpochMilli(), limit) { it.int(0) }
+        override fun dueByPriority(limit: Int) = due("idx", deck.id, at, limit) { it.int(0) }
         override fun learned() = db.query("SELECT idx FROM card WHERE deck_id=? AND learned=1", deck.id) { it.int(0) }.toSet()
+        override fun scheduled() = db.query("SELECT idx FROM card WHERE deck_id=? AND paused=0 AND due_at IS NOT NULL", deck.id) { it.int(0) }.toSet()
         override fun confusions() = confusionList(deck.id)
       }
     }, prefs.dailyGoal)
   }
 
   /** Due counts per deck on another day (the widget looks ahead). */
-  fun dueOn(at: Instant): Map<String, Int> = count(DayKey.dueCutoff(at), null).mapValues { it.value.due }
+  fun dueOn(at: Instant): Map<String, Int> = count(DayKey.dueCutoff(at), null).mapValues { allowed(it.key, it.value, at).due }
 
-  fun forecastInput(deck: String): List<MemoryForecast.Schedule> = db.query("SELECT due_at, interval, idx FROM card WHERE deck_id=? AND due_at IS NOT NULL", deck) { MemoryForecast.Schedule(it.date(0), it.double(1), it.int(2)) }
+  fun forecastInput(deck: String): List<MemoryForecast.Schedule> = db.query("SELECT due_at, interval, idx FROM card WHERE deck_id=? AND paused=0 AND due_at IS NOT NULL", deck) { MemoryForecast.Schedule(it.date(0), it.double(1), it.int(2)) }
 
   fun addReflection(deck: Deck, note: String, reviewed: Int, accuracy: Int) = insertReflection(Reflection(deck.id, deck.name, note, reviewed, accuracy, clock()))
   internal fun insertReflection(r: Reflection) {
@@ -672,6 +804,10 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   companion object {
     /** Longer than any card; a row of more than 2 MB could never be read again on Android. */
     const val MAX_TEXT = 300_000
+    /** From this interval (days) on a card sits, and its misses are forgotten. */
+    const val SETTLED = 21.0
+    /** Misses from which on pausing is suggested, and again every three more. */
+    const val SLIPPING = 6
     fun capped(s: String) = if (s.length <= MAX_TEXT) s else s.take(MAX_TEXT).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
 
     /** Order by UTF-8 bytes, the same on every platform. */

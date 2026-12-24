@@ -8,9 +8,11 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /** Now, in the millisecond precision everything is stored and synced in. */
 fun nowMs(): Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
@@ -70,7 +72,49 @@ object Grade {
   const val GOOD = 5
 }
 
-/** Sprig's SM-2 variant. */
+/** How the next review of a card is planned. */
+enum class StudyPlan(val raw: String) {
+  ADAPTIVE("adaptive"), CLASSIC("classic");
+  companion object { fun of(raw: String?) = entries.firstOrNull { it.raw == raw } ?: ADAPTIVE }
+}
+
+/**
+ * FSRS-5 with its published weights, aiming at 90 % remembered. It keeps its
+ * state in the same fields as the classic plan: the interval holds the
+ * stability, the ease the difficulty.
+ */
+object Fsrs {
+  private val w = doubleArrayOf(0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621)
+
+  private fun round2(x: Double) = floor(x * 100 + 0.5) / 100
+  private fun clampD(x: Double) = min(10.0, max(1.0, x))
+  private fun firstDifficulty(g: Int) = w[4] - exp(w[5] * (g - 1)) + 1
+  private fun ease(d: Double) = round2(2.5 + (5.2824 - d) * 0.2543)
+  private fun difficulty(ease: Double) = clampD(5.2824 - (ease - 2.5) / 0.2543)
+  private fun days(s: Double) = max(1.0, floor(s + 0.5)).toLong()
+
+  fun next(grade: Int, prev: SrsState?, now: Instant = nowMs()): SrsState {
+    val g = if (grade < Grade.HARD) 1 else if (grade == Grade.HARD) 2 else 3
+    val stability: Double
+    val hard: Double
+    if (prev == null) { stability = w[g - 1]; hard = clampD(firstDifficulty(g)) }
+    else {
+      val s = max(0.1, prev.interval)
+      val d = difficulty(prev.easeFactor)
+      val zone = ZoneId.systemDefault()
+      val last = prev.nextReview.plusLocalDays(-days(s))
+      val t = max(0, ChronoUnit.DAYS.between(last.atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate()))
+      val r = (1 + 19.0 / 81.0 * t / s).pow(-0.5)
+      hard = clampD(w[7] * firstDifficulty(4) + (1 - w[7]) * (d - w[6] * (g - 3) * (10 - d) / 9))
+      stability = if (g == 1) min(s, w[11] * d.pow(-w[12]) * ((s + 1).pow(w[13]) - 1) * exp(w[14] * (1 - r)))
+      else s * (1 + exp(w[8]) * (11 - d) * s.pow(-w[9]) * (exp(w[10] * (1 - r)) - 1) * (if (g == 2) w[15] else 1.0))
+    }
+    val interval = round2(min(36_500.0, max(0.1, stability)))
+    return SrsState(interval, if (g == 1) 0 else (prev?.repetition ?: 0) + 1, ease(hard), now.plusLocalDays(days(interval)))
+  }
+}
+
+/** Planning: Sprig's SM-2 variant (the classic plan) or [Fsrs], and what both have in common. */
 object Srs {
   fun sm2(grade: Int, prev: SrsState, now: Instant = nowMs()): SrsState {
     val interval: Double
@@ -107,8 +151,9 @@ object Srs {
    * exam comes back shortly before it instead, spread over the last days (by
    * [seed]). The interval itself stays, so the progress isn't lost.
    */
-  fun next(grade: Int, prev: SrsState?, now: Instant = nowMs(), exam: String? = null, seed: Int = 0): SrsState {
-    val state = if (prev != null && grade >= 3 && !isDue(prev, now)) prev else sm2(grade, prev ?: SrsState.initial(now), now)
+  fun next(grade: Int, prev: SrsState?, now: Instant = nowMs(), exam: String? = null, seed: Int = 0, plan: StudyPlan): SrsState {
+    val state = if (prev != null && grade >= 3 && !isDue(prev, now)) prev
+      else if (plan == StudyPlan.ADAPTIVE) Fsrs.next(grade, prev, now) else sm2(grade, prev ?: SrsState.initial(now), now)
     if (exam == null) return state
     val today = DayKey.of(now)
     val left = DayKey.daysBetween(today, exam) ?: return state

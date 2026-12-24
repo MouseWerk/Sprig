@@ -1,0 +1,14 @@
+[
+ {"language": "de", "text": "Obst, z. B. Äpfel\nbzw. Birnen", "aloud": "Obst, zum Beispiel Äpfel. beziehungsweise Birnen"},
+ {"language": "de", "text": "z.B. ca. 20 Tiere usw.", "aloud": "zum Beispiel circa 20 Tiere und so weiter"},
+ {"language": "de", "text": "Wasser → Dampf", "aloud": "Wasser, Dampf"},
+ {"language": "de", "text": "der Hund / die Katze", "aloud": "der Hund, die Katze"},
+ {"language": "de", "text": "km/h", "aloud": "km/h"},
+ {"language": "de", "text": "Gründe:\n- Kosten\n• Zeit!\n\n– Ruhe", "aloud": "Gründe: Kosten. Zeit! Ruhe"},
+ {"language": "de", "text": "Mecca. und ABC.", "aloud": "Mecca. und ABC."},
+ {"language": "en", "text": "Fruit, e.g. apples vs. pears", "aloud": "Fruit, for example apples versus pears"},
+ {"language": "en", "text": "a -> b <-> c => d", "aloud": "a, b, c, d"},
+ {"language": "en", "text": "ca. 20", "aloud": "ca. 20"},
+ {"language": null, "text": "  one\ttwo \n three ", "aloud": "one two. three"},
+ {"language": "es", "text": "-5 grados", "aloud": "-5 grados"}
+]

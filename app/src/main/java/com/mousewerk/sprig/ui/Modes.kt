@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.app.Haptics
 import com.mousewerk.sprig.app.StudyRequest
-import com.mousewerk.sprig.app.Voice
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.*
 import kotlinx.coroutines.delay
@@ -156,6 +155,7 @@ fun RoundResult(p: PaddingValues, percent: Int, detail: String, message: String,
           QuietButton(L("focusTryAgain"), onClick = again)
         }
       }
+      SlippingCards()
     }
     Confetti(percent >= 60)
   }
@@ -186,7 +186,7 @@ private fun quizQuestions(cards: List<Card>, count: Int): List<QuizQuestion> {
 fun QuizStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
   var round by remember { mutableIntStateOf(0) }
-  val cards = remember { app.store.cards(deck.id) }
+  val cards = remember { app.store.studyCards(deck.id) }
   val questions = remember(round) { quizQuestions(cards, app.prefs.int(Prefs.SESSION_LENGTH)) }
   var index by remember(round) { mutableIntStateOf(0) }
   var chosen by remember(round) { mutableStateOf<PracticeExam.Option?>(null) }
@@ -263,7 +263,7 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
   val store = app.store
   var round by remember { mutableIntStateOf(0) }
-  val cards = remember(round) { store.cards(deck.id).filter { CardText.stripImages(it.answer).isNotBlank() }.shuffled().take(app.prefs.int(Prefs.SESSION_LENGTH)) }
+  val cards = remember(round) { store.roundStarts(); store.studyCards(deck.id).filter { CardText.stripImages(it.answer).isNotBlank() }.shuffled().take(app.prefs.int(Prefs.SESSION_LENGTH)) }
   var index by remember(round) { mutableIntStateOf(0) }
   var typed by remember(round) { mutableStateOf("") }
   var verdict by remember(round) { mutableStateOf<Fuzzy.Verdict?>(null) }
@@ -336,7 +336,7 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
 fun FeedStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
   val store = app.store
-  var cards by remember { mutableStateOf(store.cards(deck.id)) }
+  var cards by remember { mutableStateOf(store.studyCards(deck.id)) }
   var hide by remember { mutableStateOf(false) }
   var marking by remember { mutableStateOf(false) }
   val open = remember { mutableStateListOf<String>() }
@@ -346,10 +346,10 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
   val pager = rememberPagerState { cards.size }
   var shuffled by remember { mutableIntStateOf(0) }
   val still = reduceMotion
-  val languages = remember { Voice.languages(cards) }
+  val languages = remember { app.languages(deck, cards) }
   // Moving on ends the voice, and a card seen for the first time is felt landing
-  LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { app.voice.stop(); if (cards.getOrNull(it)?.uid !in seen) app.haptics.play(Haptics.Event.LAND) } }
-  DisposableEffect(Unit) { onDispose { app.voice.stop() } }
+  LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { app.quiet(); if (cards.getOrNull(it)?.uid !in seen) app.haptics.play(Haptics.Event.LAND) } }
+  DisposableEffect(Unit) { onDispose { app.quiet() } }
   // A card counts the first time it settles on screen, so scrolling back and forth earns nothing
   LaunchedEffect(pager, cards) { snapshotFlow { pager.settledPage }.collect { i -> cards.getOrNull(i)?.let { if (it.uid !in seen) { seen += it.uid; toasts.show(app, store.recordStudy(1, clock.take(), null, 2)) } } } }
   LaunchedEffect(shuffled) { if (shuffled > 0) pager.scrollToPage(0) }
@@ -390,7 +390,7 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
             Box(Modifier.widthIn(max = 640.dp).fillMaxSize().studySurface().clip(RoundedCornerShape(32.dp))) {
               FeedCard(c, shown, marking, { app.haptics.play(Haptics.Event.FLIP); open += c.uid }) { q, a -> save(c, q, a) }
               FilledTonalIconButton({
-                app.voice.speak(if (shown) c.answer else c.question, if (shown) languages.second else languages.first)
+                app.readAloud(if (shown) c.answer else c.question, if (shown) languages.second else languages.first)
                 store.bump { it.copy(readAlouds = it.readAlouds + 1) }
               }, Modifier.align(Alignment.TopEnd).padding(12.dp).size(48.dp).graphicsLayer { alpha = 1 - (abs(pager.currentPage - i + pager.currentPageOffsetFraction) * 2.5f).coerceAtMost(1f) }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, L("a11yReadCardAloud"), Modifier.size(20.dp)) }
             }
@@ -433,11 +433,12 @@ fun GapStudy(deck: Deck, close: () -> Unit) {
   val store = app.store
   var round by remember { mutableIntStateOf(0) }
   val items = remember(round) {
+    store.roundStarts()
     val n = app.prefs.int(Prefs.SESSION_LENGTH)
     // Due cards first, then the rest of the deck, until the round is full
     val due = store.dueByPriority(deck.id, n * 3).shuffled()
     val ids = due.map { it.uid }.toSet()
-    (due.asSequence() + sequence { yieldAll(store.cards(deck.id).filter { it.uid !in ids }.shuffled()) }).mapNotNull { c -> GapText.of(c.question, c.answer)?.let { GapItem(c, it) } }.take(n).toList()
+    (due.asSequence() + sequence { yieldAll(store.studyCards(deck.id).filter { it.uid !in ids }.shuffled()) }).mapNotNull { c -> GapText.of(c.question, c.answer)?.let { GapItem(c, it) } }.take(n).toList()
   }
   var index by remember(round) { mutableIntStateOf(0) }
   var open by remember(round) { mutableStateOf(emptySet<Int>()) }
@@ -512,7 +513,7 @@ fun MatchStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
   val huge = hugeText()
   var round by remember { mutableIntStateOf(0) }
-  val cards = remember { app.store.cards(deck.id) }
+  val cards = remember { app.store.studyCards(deck.id) }
   val tiles = remember(round) { MatchGame.tiles(cards.map { it.source }, if (huge) 4 else 6) }
   var picked by remember(round) { mutableStateOf<MatchGame.Tile?>(null) }
   var solved by remember(round) { mutableStateOf(emptySet<Int>()) }
@@ -619,7 +620,7 @@ private const val SECONDS_EACH = 30
 fun ExamStudy(deck: Deck, close: () -> Unit) {
   val app = LocalApp.current
   val store = app.store
-  val cards = remember { store.cards(deck.id) }
+  val cards = remember { store.studyCards(deck.id) }
   val sources = remember { cards.map { it.source } }
   val possible = remember { PracticeExam.possibleKinds(sources) }
   var kinds by remember { mutableStateOf(PracticeExam.Kind.entries.toSet()) }

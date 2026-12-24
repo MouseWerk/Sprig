@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -113,6 +114,7 @@ fun DecksScreen(folder: String?) {
   val q = query.trim()
   val decks = sorted(store.decks.filter { if (q.isEmpty()) it.folderId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })
   val folders = sorted(all.filter { if (q.isEmpty()) it.parentId == folder else it.name.contains(q, true) }, sort, { it.name }, { it.createdAt })
+  val tags = tagsInUse()
   var editing by remember { mutableStateOf<Card?>(null) }
   // Waits for a pause in typing
   val cards by produceState(emptyList<Card>(), q, store.version) {
@@ -135,6 +137,10 @@ fun DecksScreen(folder: String?) {
     LazyColumn(Modifier.fillMaxSize().consumeWindowInsets(p).imePadding(), contentPadding = PaddingValues(Dim.gutter, p.calculateTopPadding() + 4.dp, Dim.gutter, p.calculateBottomPadding() + 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
       val wide = Modifier.widthIn(max = Dim.readable)
       if (store.decks.isNotEmpty() || all.isNotEmpty()) item("search") { SearchField(query, { query = it }, L("decksSearchShort"), wide) }
+      val tagged = tags
+      if (folder == null && q.isEmpty() && !tagged.isNullOrEmpty()) item("tags") {
+        Group(wide) { ListRow(L("tagsTitle"), icon = Icons.AutoMirrored.Rounded.Label, value = number(tagged.size), end = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.subtle) }) { nav.go("tags") } }
+      }
       if (folders.isNotEmpty()) item("folders") {
         Group(wide, L("folders")) {
           folders.forEachIndexed { i, f ->
@@ -154,6 +160,7 @@ fun DecksScreen(folder: String?) {
             Column(Modifier.fillMaxWidth().clickable { editing = c }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(3.dp)) {
               CardLine(c.question, T.bodyBold, C.text)
               CardLine(c.answer, T.sub, C.subtle)
+              if (c.paused) PauseMark()
               Text(store.deck(c.deckId)?.name ?: "", style = T.foot, color = C.sprig, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }

@@ -29,6 +29,8 @@ data class TodayPlan(val entries: List<Entry> = emptyList(), val dueCount: Int =
     val exam: ExamPlan?
     fun dueByPriority(limit: Int): List<Int>
     fun learned(): Set<Int>
+    /** Cards with a schedule that aren't paused: only these are added beyond the due ones, new cards have their own allowance. */
+    fun scheduled(): Set<Int>
     fun confusions(): List<ConfusionPair>
   }
 
@@ -55,6 +57,7 @@ data class TodayPlan(val entries: List<Entry> = emptyList(), val dueCount: Int =
       for (deck in ranked) {
         if (left() <= 0) break
         val picked = LinkedHashSet<Int>()
+        val scheduled = lazy { deck.scheduled() }
         if (deck.due > 0) for (i in deck.dueByPriority(left())) { if (left() <= 0) break; if (picked.add(i)) due++ }
         val plan = deck.exam
         if (plan != null && plan.daysLeft >= 0 && !plan.onTrack) {
@@ -62,12 +65,12 @@ data class TodayPlan(val entries: List<Entry> = emptyList(), val dueCount: Int =
           val pace = min(plan.cardsPerDay, left() + picked.size)
           var i = 0
           while (i < deck.total && picked.size < pace && left() > 0) {
-            if (i !in learned && picked.add(i)) exam++
+            if (i in scheduled.value && i !in learned && picked.add(i)) exam++
             i++
           }
         }
         if (left() > 0) for (pair in deck.confusions().filter { it.count >= 2 }.sortedByDescending { it.count }.take(3)) {
-          for (i in listOf(pair.a, pair.b)) if (left() > 0 && i in 0 until deck.total && picked.add(i)) tricky++
+          for (i in listOf(pair.a, pair.b)) if (left() > 0 && i in scheduled.value && picked.add(i)) tricky++
         }
         if (picked.isNotEmpty()) entries += Entry(deck.id, deck.name, picked.sorted())
       }

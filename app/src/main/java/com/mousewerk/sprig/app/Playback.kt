@@ -368,7 +368,9 @@ fun trackName(name: String) = if (name.substringAfterLast('.', "").lowercase() i
 
 /** Reads a deck aloud: question, time to think, answer, next card. */
 class Listener(private val m: AppModel) : Playing {
-  class Item(val card: Int, val question: String, val answer: String, val questionAloud: String, val answerAloud: String)
+  /** What a side says: its own sounds, else its text. */
+  class Side(val aloud: String, val sounds: List<String>)
+  class Item(val card: Int, val question: String, val answer: String, val questionSays: Side, val answerSays: Side)
   enum class Phase { QUESTION, THINKING, ANSWER }
 
   var items by mutableStateOf(emptyList<Item>()); private set
@@ -386,18 +388,19 @@ class Listener(private val m: AppModel) : Playing {
   override val skipsTime = false
   override val link = "sprig://listen"
 
-  private fun shown(raw: String) = CardText.speakable(CardText.plainMath(CardText.stripImages(raw)))
+  private fun shown(raw: String) = CardText.speakable(CardText.plainMath(CardText.stripImages(raw))).ifEmpty { if (CardText.sounds(raw).isEmpty()) "" else L("cardSound") }
+  private fun says(raw: String) = Side(CardText.speakable(raw), CardText.sounds(raw))
 
   fun load(d: Deck, onlyDue: Boolean) {
     stop()
     deck = d
-    val all = m.store.cards(d.id)
-    languages = Voice.languages(all)
+    val all = m.store.studyCards(d.id)
+    languages = m.languages(d, all)
     items = (if (onlyDue) m.store.dueByPriority(d.id) else all).shuffled().mapNotNull { c ->
       // Shown as the card shows it, read with formulas in words
       val q = shown(c.question); val a = shown(c.answer)
       // A picture alone can't be heard
-      if (q.isEmpty() || a.isEmpty()) null else Item(c.index, q, a, CardText.speakable(c.question), CardText.speakable(c.answer))
+      if (q.isEmpty() || a.isEmpty()) null else Item(c.index, q, a, says(c.question), says(c.answer))
     }
     index = 0; phase = Phase.QUESTION; finished = false; heard.clear()
   }
@@ -426,7 +429,7 @@ class Listener(private val m: AppModel) : Playing {
   }
 
   override fun stop() { playing = false; halt(); items = emptyList(); m.playback.end(this) }
-  private fun halt() { run?.cancel(); run = null; m.voice.stop() }
+  private fun halt() { run?.cancel(); run = null; m.quiet() }
 
   private fun go() {
     run = m.scope.launch {
@@ -435,11 +438,11 @@ class Listener(private val m: AppModel) : Playing {
         val began = System.nanoTime()
         phase = Phase.QUESTION
         m.playback.changed(this@Listener)
-        say(it.questionAloud, languages.first)
+        say(it.questionSays, languages.first)
         phase = Phase.THINKING
         delay(max(1, m.prefs.int(Prefs.LISTEN_PAUSE)) * 1000L)
         phase = Phase.ANSWER
-        say(it.answerAloud, languages.second)
+        say(it.answerSays, languages.second)
         if (heard.add(it.card)) m.store.recordStudy(1, min(60, ((System.nanoTime() - began) / 1e9).toInt()), null, 2)
         delay(1500)
         if (index + 1 < items.size) index++ else { playing = false; finished = true; m.playback.changed(this@Listener); return@launch }
@@ -448,8 +451,10 @@ class Listener(private val m: AppModel) : Playing {
   }
 
   /** A voice that never reports back must not stop the whole deck. */
-  private suspend fun say(text: String, language: String?) {
-    withTimeoutOrNull(6000L + text.length * 200) { suspendCancellableCoroutine { done -> m.voice.speak(text, language, duck = false) { if (done.isActive) done.resume(Unit) } } } ?: m.voice.stop()
+  private suspend fun say(side: Side, language: String?) {
+    if (side.sounds.isNotEmpty() && suspendCancellableCoroutine { done -> m.cardSounds.play(side.sounds, duck = false) { if (done.isActive) done.resume(it) } }) return
+    val text = side.aloud
+    withTimeoutOrNull(8000L + (text.length * 200 / m.speechRate).toLong()) { suspendCancellableCoroutine { done -> m.voice.speak(text, language, m.speechRate, duck = false) { if (done.isActive) done.resume(Unit) } } } ?: m.voice.stop()
   }
 }
 
@@ -460,15 +465,25 @@ class Mixer(private val m: AppModel) {
   val volumes = mutableStateMapOf<String, Float>()
   var playing by mutableStateOf(emptySet<String>()); private set
   private val players = HashMap<String, MediaPlayer>()
-  private var quiet = false
+  private var calling = false
+  private var hushed = false
+  private val quiet get() = calling || hushed
 
   init {
     // Calls get silence. There is no permission for this; older phones lower the sound themselves.
     if (Build.VERSION.SDK_INT >= 31) m.context.getSystemService(AudioManager::class.java).addOnModeChangedListener(ContextCompat.getMainExecutor(m.context)) { mode ->
-      val call = mode != AudioManager.MODE_NORMAL
-      if (call != quiet) { quiet = call; for (id in playing) players[id]?.let { runCatching { if (call) it.pause() else it.start() } } }
+      still { calling = mode != AudioManager.MODE_NORMAL }
     }
   }
+
+  private fun still(change: () -> Unit) {
+    val before = quiet
+    change()
+    if (quiet != before) for (id in playing) players[id]?.let { runCatching { if (quiet) it.pause() else it.start() } }
+  }
+
+  /** Silence while a sound is recorded. */
+  fun hush(on: Boolean) = still { hushed = on }
 
   fun volume(id: String) = volumes[id] ?: 0.6f
   fun volume(id: String, v: Float) { volumes[id] = v; players[id]?.setVolume(v, v) }

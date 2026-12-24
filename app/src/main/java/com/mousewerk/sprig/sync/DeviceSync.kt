@@ -44,7 +44,12 @@ object DeviceSync {
   @Serializable data class Put(val kind: String, val name: String, val offset: Long, val total: Long, val sha256: String, val modifiedAt: @Contextual Instant)
 
   @Serializable data class SDeck(val id: String, val name: String, val icon: String, val createdAt: @Contextual Instant, val direction: String = "normal", val examDate: String? = null, val notes: String = "", val folderID: String? = null)
-  @Serializable data class SCard(val uid: String, val deckID: String, val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val learned: Boolean = false, val unsure: Boolean = false)
+  @Serializable data class SCard(val uid: String, val deckID: String, val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val learned: Boolean = false, val unsure: Boolean = false,
+    /** Missing from apps that don't know them, which is not the same as "no". */
+    val paused: Boolean? = null, val tags: List<String>? = null) {
+    /** Equal, where a missing value equals any. */
+    fun same(o: SCard) = copy(paused = paused ?: o.paused, tags = tags ?: o.tags) == o.copy(paused = o.paused ?: paused, tags = o.tags ?: tags)
+  }
   @Serializable data class SFolder(val id: String, val name: String, val kind: String, val parentID: String? = null, val createdAt: @Contextual Instant)
   @Serializable data class SDocument(val id: String, val name: String, val fileName: String, val folderID: String? = null, val createdAt: @Contextual Instant, val page: Int = 0, val totalPages: Int = 0,
     val lastReadAt: @Contextual Instant? = null, val bookmarks: List<Int> = emptyList())
@@ -69,14 +74,14 @@ object DeviceSync {
       if (b != null) { val old = of(b); if (g == old) return h; if (h == old) return g }
       return rule(h, g)
     }
-    fun <T, K> records(b: List<T>, h: List<T>, g: List<T>, key: (T) -> K, ignoreBase: Boolean = false, both: (T?, T, T) -> T): List<T> {
+    fun <T, K> records(b: List<T>, h: List<T>, g: List<T>, key: (T) -> K, ignoreBase: Boolean = false, same: (T, T) -> Boolean = { a, c -> a == c }, both: (T?, T, T) -> T): List<T> {
       fun index(rows: List<T>): Map<K, T> { val m = LinkedHashMap<K, T>(); for (r in rows) m.putIfAbsent(key(r), r); return m }
       val old = index(b); val mine = index(h); val theirs = index(g)
       return (mine.keys + theirs.keys).mapNotNull { k ->
         val a = mine[k]; val c = theirs[k]
         if (a != null && c != null) both(old[k], a, c)
         // Unchanged here and gone there: it was deleted there
-        else (a ?: c)!!.takeIf { ignoreBase || old[k] != it }
+        else (a ?: c)!!.takeIf { ignoreBase || old[k]?.let { o -> same(o, it) } != true }
       }
     }
     fun <T> old(f: (Snapshot) -> List<T>) = base?.let(f).orEmpty()
@@ -85,11 +90,20 @@ object DeviceSync {
       SDeck(h.id, pick(b, { it.name }, h.name, g.name), pick(b, { it.icon }, h.icon, g.icon), pick(b, { it.createdAt }, h.createdAt, g.createdAt), pick(b, { it.direction }, h.direction, g.direction),
         pick(b, { it.examDate }, h.examDate, g.examDate), pick(b, { it.notes }, h.notes, g.notes), pick(b, { it.folderID }, h.folderID, g.folderID))
     }
+    /** A value one side may not know: then the other's counts. */
+    fun <V : Any> known(b: V?, h: V?, g: V?, rule: (V, V) -> V): V? = when {
+      h == null -> g
+      g == null || h == g -> h
+      b != null && g == b -> h
+      b != null && h == b -> g
+      else -> rule(h, g)
+    }
     fun progress(c: SCard) = Triple(c.srs, c.learned, c.unsure)
     val exams = decks.associate { it.id to it.examDate }
-    val cards = records(old { it.cards }, host.cards, guest.cards, { it.uid }) { b, h, g ->
+    val cards = records(old { it.cards }, host.cards, guest.cards, { it.uid }, same = SCard::same) { b, h, g ->
       val p = pick(b, ::progress, progress(h), progress(g)) { a, c -> if (studiedLater(c.first, a.first, exams[h.deckID])) c else a }
-      SCard(h.uid, pick(b, { it.deckID }, h.deckID, g.deckID), pick(b, { it.index }, h.index, g.index), pick(b, { it.question }, h.question, g.question), pick(b, { it.answer }, h.answer, g.answer), p.first, p.second, p.third)
+      SCard(h.uid, pick(b, { it.deckID }, h.deckID, g.deckID), pick(b, { it.index }, h.index, g.index), pick(b, { it.question }, h.question, g.question), pick(b, { it.answer }, h.answer, g.answer), p.first, p.second, p.third,
+        known(b?.paused, h.paused, g.paused) { a, c -> a || c }, known(b?.tags, h.tags, g.tags) { a, c -> Tags.normalize(a + c) })
     }
     val folders = records(old { it.folders }, host.folders, guest.folders, { it.id }) { b, h, g ->
       SFolder(h.id, pick(b, { it.name }, h.name, g.name), pick(b, { it.kind }, h.kind, g.kind), pick(b, { it.parentID }, h.parentID, g.parentID), pick(b, { it.createdAt }, h.createdAt, g.createdAt))
@@ -281,14 +295,14 @@ object DeviceSync {
       /** What [new] changes on a device that held [old]. */
       fun of(old: Snapshot, new: Snapshot, files: Int = 0): Summary {
         var added = 0; var changed = 0; var removed = 0
-        fun <T> compare(a: List<T>, b: List<T>, key: (T) -> String) {
+        fun <T> compare(a: List<T>, b: List<T>, same: (T, T) -> Boolean = { x, y -> x == y }, key: (T) -> String) {
           val before = a.associateBy(key)
-          for (row in b) { val o = before[key(row)]; if (o == null) added++ else if (o != row) changed++ }
+          for (row in b) { val o = before[key(row)]; if (o == null) added++ else if (!same(o, row)) changed++ }
           removed += before.size - b.count { key(it) in before }
         }
         compare(old.decks, new.decks) { it.id }
         // A new place in the deck is no change worth telling
-        compare(old.cards.map { it.copy(index = 0) }, new.cards.map { it.copy(index = 0) }) { it.uid }
+        compare(old.cards.map { it.copy(index = 0) }, new.cards.map { it.copy(index = 0) }, SCard::same) { it.uid }
         compare(old.documents, new.documents) { it.id }
         compare(old.tracks, new.tracks) { it.id }
         return Summary(added, changed, removed, files)
@@ -305,7 +319,7 @@ fun Store.deviceRows(): Pair<DeviceSync.Snapshot, Set<DeviceSync.FileKey>> {
   val keys = LinkedHashSet<DeviceSync.FileKey>()
   val cards = allCards().map { c ->
     if ("cardimg/" in c.question || "cardimg/" in c.answer) c.imageFiles().forEach { keys += DeviceSync.FileKey("images", it) }
-    DeviceSync.SCard(c.uid, c.deckId, c.index, c.question, c.answer, c.srs, c.learned, c.unsure)
+    DeviceSync.SCard(c.uid, c.deckId, c.index, c.question, c.answer, c.srs, c.learned, c.unsure, c.paused, c.tags)
   }
   documents.forEach { keys += DeviceSync.FileKey("library", it.fileName) }
   tracks.forEach { keys += DeviceSync.FileKey("audio", it.fileName) }
@@ -340,10 +354,16 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
     val goneCards = gone(old.cards, new.cards) { it.uid }
     goneCards.forEach { db.exec("DELETE FROM card WHERE uid=?", it.uid) }
     val before = old.cards.associateBy { it.uid }
-    for (c in changed(old.cards, new.cards)) {
+    for (c in new.cards) {
+      val was = before[c.uid]
+      if (was != null && was.same(c)) continue
+      val here = card(c.uid)
       // Graded while the sync ran: that grade is the newer one
-      val now = before[c.uid]?.let { b -> card(c.uid)?.takeIf { it.srs != b.srs || it.learned != b.learned || it.unsure != b.unsure } }
-      insertCard(Card(c.uid, c.deckID, c.index, c.question, c.answer, if (now != null) now.srs else c.srs, now?.learned ?: c.learned, now?.unsure ?: c.unsure))
+      val now = here?.takeIf { was != null && (it.srs != was.srs || it.learned != was.learned || it.unsure != was.unsure) }
+      // Paused or tagged meanwhile stays too, and what the other device doesn't know stays as it is
+      val paused = if (here != null && (c.paused == null || was?.paused != null && here.paused != was.paused)) here.paused else c.paused ?: false
+      val tags = if (here != null && (c.tags == null || was?.tags != null && here.tags != was.tags)) here.tags else c.tags.orEmpty()
+      insertCard(Card(c.uid, c.deckID, c.index, c.question, c.answer, if (now != null) now.srs else c.srs, now?.learned ?: c.learned, now?.unsure ?: c.unsure, paused, Tags.normalize(tags)))
       before[c.uid]?.let { images += CardText.imageFiles(it.question + "\n" + it.answer) }
     }
     goneCards.forEach { images += CardText.imageFiles(it.question + "\n" + it.answer) }

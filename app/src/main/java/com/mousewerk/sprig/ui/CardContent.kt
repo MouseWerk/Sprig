@@ -83,8 +83,11 @@ val cardType: CardType @Composable get() {
 @Composable
 fun CardContent(raw: String, style: TextStyle, modifier: Modifier = Modifier, center: Boolean = false, color: Color = C.text, zoom: Boolean = true, /** Pictures on which the asked part is framed, with their masks. */ revealed: Map<String, String> = emptyMap()) {
   val parts = remember(raw) { CardText.parts(raw) }
+  // One button for all sounds of a side, where the first one is
+  val sounds = remember(parts) { parts.filterIsInstance<CardText.Part.Sound>().map { it.file } }
   Column(modifier, Arrangement.spacedBy(12.dp), if (center) Alignment.CenterHorizontally else Alignment.Start) {
-    for (part in parts) when (part) {
+    for ((i, part) in parts.withIndex()) when (part) {
+      is CardText.Part.Sound -> if (parts.indexOfFirst { it is CardText.Part.Sound } == i) SoundButton(sounds)
       is CardText.Part.Text -> RichText(part.text, style, center, color)
       is CardText.Part.Image -> CardImage(part.file, part.mask ?: revealed[part.file], zoom, framed = part.mask == null)
     }
@@ -177,10 +180,14 @@ private fun MathView(n: MathNode, style: TextStyle, color: Color) {
   }
 }
 
+/** A side as lists show it: its text, or what it has instead. */
+@Composable
+fun listText(raw: String): String = remember(raw) { CardText.display(raw).trim().replace(Regex("\\s*\n\\s*"), "\n") }.ifBlank { L(if (CardText.isOnlySound(raw)) "cardSound" else "deckDetailsImagePlaceholder") }
+
 /** One line (or a few) of card text for lists, without marks. */
 @Composable
 fun CardLine(raw: String, style: TextStyle = T.body, color: Color = C.text, lines: Int = 2, modifier: Modifier = Modifier) =
-  Text(remember(raw) { CardText.display(raw).trim().replace(Regex("\\s*\n\\s*"), "\n") }.ifBlank { L("deckDetailsImagePlaceholder") }, modifier, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+  Text(listText(raw), modifier, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 // Images
 

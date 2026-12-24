@@ -15,9 +15,9 @@ class SrsTest {
   private val now = Instant.ofEpochSecond(1_800_000_000)
 
   @Test fun newCardFirstSteps() {
-    val again = Srs.next(0, null, now); assertEquals(1.0, again.interval, 0.0); assertEquals(0, again.repetition); assertEquals(1.7, again.easeFactor, 1e-9)
-    val hard = Srs.next(3, null, now); assertEquals(1.0, hard.interval, 0.0); assertEquals(1, hard.repetition); assertEquals(2.36, hard.easeFactor, 1e-9)
-    val good = Srs.next(5, null, now); assertEquals(1.0, good.interval, 0.0); assertEquals(2.6, good.easeFactor, 1e-9)
+    val again = Srs.next(0, null, now, plan = StudyPlan.CLASSIC); assertEquals(1.0, again.interval, 0.0); assertEquals(0, again.repetition); assertEquals(1.7, again.easeFactor, 1e-9)
+    val hard = Srs.next(3, null, now, plan = StudyPlan.CLASSIC); assertEquals(1.0, hard.interval, 0.0); assertEquals(1, hard.repetition); assertEquals(2.36, hard.easeFactor, 1e-9)
+    val good = Srs.next(5, null, now, plan = StudyPlan.CLASSIC); assertEquals(1.0, good.interval, 0.0); assertEquals(2.6, good.easeFactor, 1e-9)
   }
 
   @Test fun laterReviews() {
@@ -30,7 +30,7 @@ class SrsTest {
 
   @Test fun earlyPassLeavesScheduleAlone() {
     val s = SrsState(6.0, 2, 2.5, now.plusLocalDays(5))
-    assertEquals(s, Srs.next(5, s, now)); assertEquals(0, Srs.next(0, s, now).repetition)
+    assertEquals(s, Srs.next(5, s, now, plan = StudyPlan.CLASSIC)); assertEquals(0, Srs.next(0, s, now, plan = StudyPlan.CLASSIC).repetition)
   }
 
   @Test fun dueByLocalDay() {
@@ -41,11 +41,11 @@ class SrsTest {
   @Test fun examPullsLongIntervalsForward() {
     val at = LocalDateTime.of(2026, 12, 1, 18, 0).atZone(ZoneId.systemDefault()).toInstant()
     val prev = SrsState(40.0, 5, 2.5, at)
-    val days = (0 until 20).map { seed -> val s = Srs.next(4, prev, at, "2026-12-21", seed); assertTrue(s.interval > 40); Srs.daysAway(s, at) }
+    val days = (0 until 20).map { seed -> val s = Srs.next(4, prev, at, "2026-12-21", seed, plan = StudyPlan.CLASSIC); assertTrue(s.interval > 40); Srs.daysAway(s, at) }
     assertTrue(days.toString(), days.all { it in 15..19 }); assertTrue(days.toSet().size > 1)
-    val plain = Srs.next(4, prev, at)
-    assertEquals(plain, Srs.next(4, prev, at, "2026-11-01")); assertEquals(plain, Srs.next(4, prev, at, "2028-11-01"))
-    assertEquals(Srs.next(1, prev, at), Srs.next(1, prev, at, "2026-12-21"))
+    val plain = Srs.next(4, prev, at, plan = StudyPlan.CLASSIC)
+    assertEquals(plain, Srs.next(4, prev, at, "2026-11-01", plan = StudyPlan.CLASSIC)); assertEquals(plain, Srs.next(4, prev, at, "2028-11-01", plan = StudyPlan.CLASSIC))
+    assertEquals(Srs.next(1, prev, at, plan = StudyPlan.CLASSIC), Srs.next(1, prev, at, "2026-12-21", plan = StudyPlan.CLASSIC))
   }
 }
 
@@ -244,12 +244,12 @@ class ModesTest {
     fun day(n: Int) = now.plusLocalDays(n.toLong())
     for (left in listOf(6, 14, 40)) {
       val exam = DayKey.of(day(left))
-      val states = List(20) { Srs.next(5, SrsState(30.0, 4, 2.2, now), now, exam, it) }
+      val states = List(20) { Srs.next(5, SrsState(30.0, 4, 2.2, now), now, exam, it, plan = StudyPlan.CLASSIC) }
       assertTrue(states.all { it.interval == 66.0 && it.nextReview < day(left) })
       val f = MemoryForecast.make(states.mapIndexed { i, s -> MemoryForecast.Schedule(s.nextReview, s.interval, i) }, left, now, untilExam = true)!!
       val known = states.mapIndexed { i, start ->
         var state = start; var last = 0
-        for (d in 1 until left) if (Srs.isDue(state, day(d))) { state = Srs.next(5, state, day(d), exam, i); last = d }
+        for (d in 1 until left) if (Srs.isDue(state, day(d))) { state = Srs.next(5, state, day(d), exam, i, plan = StudyPlan.CLASSIC); last = d }
         MemoryForecast.recall((left - last).toDouble(), state.interval)
       }.average()
       assertEquals(known, f.points.last().reviewing, 0.005); assertTrue(f.today > 0.94)

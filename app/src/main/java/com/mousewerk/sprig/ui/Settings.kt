@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -83,8 +84,13 @@ fun SettingsScreen() {
         Line(56.dp)
         ListRow(L("settingsHomeLayout"), icon = Icons.Rounded.Dashboard, end = { Go() }) { nav.go("homeLayout") }
       }
-      Group(header = L("settingsStudy"), footer = L("settingsStudyFooter")) {
-        val cards = { n: Int -> n to L("settingsCardsValue", "n" to n) }
+      val cards = { n: Int -> n to L("settingsCardsValue", "n" to n) }
+      Group(header = L("settingsStudy"), footer = L("settingsPlanFooter")) {
+        ChoiceRow(L("settingsPlan"), listOf("adaptive" to L("settingsPlanAdaptive"), "classic" to L("settingsPlanClassic")), if (prefs.plan == StudyPlan.CLASSIC) "classic" else "adaptive", Icons.Rounded.EventRepeat) { set(Prefs.PLAN, it) }
+        Line(56.dp)
+        ChoiceRow(L("settingsNewPerDay"), listOf(5, 10, 20, 50, 100).map(cards) + (0 to L("settingsNoLimit")), prefs.int(Prefs.NEW_PER_DAY), Icons.Rounded.LibraryAdd) { set(Prefs.NEW_PER_DAY, it) }
+      }
+      Group(header = L("settingsStudyRounds"), footer = L("settingsStudyFooter")) {
         ChoiceRow(L("settingsDailyGoal"), listOf(10, 20, 30, 50).map(cards), prefs.dailyGoal, Icons.Rounded.TrackChanges) { set(Prefs.DAILY_GOAL, it) }
         Line(56.dp)
         ChoiceRow(L("settingsFocusLength"), focusOptions.map { it to L("settingsMinutesValue", "n" to it) }, prefs.int(Prefs.FOCUS_MINUTES), Icons.Rounded.Timer) { set(Prefs.FOCUS_MINUTES, it) }
@@ -95,7 +101,11 @@ fun SettingsScreen() {
         Line(56.dp)
         ToggleRow(L("settingsRepeatMissed"), prefs.bool(Prefs.REPEAT_MISSED), Icons.AutoMirrored.Rounded.Undo) { set(Prefs.REPEAT_MISSED, it) }
         Line(56.dp)
+        ToggleRow(L("settingsPlaySounds"), prefs.bool(Prefs.PLAY_SOUNDS), Icons.AutoMirrored.Rounded.VolumeUp) { set(Prefs.PLAY_SOUNDS, it) }
+        Line(56.dp)
         ToggleRow(L("settingsHapticFeedback"), prefs.bool(Prefs.HAPTICS), Icons.Rounded.Vibration) { set(Prefs.HAPTICS, it) }
+        Line(56.dp)
+        ListRow(L("speechTitle"), icon = Icons.Rounded.RecordVoiceOver, end = { Go() }) { nav.go("speech") }
         Line(56.dp)
         ListRow(L("settingsPdfReader"), icon = Icons.AutoMirrored.Rounded.MenuBook, end = { Go() }) { nav.go("readerSettings") }
       }

@@ -14,7 +14,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mousewerk.sprig.data.*
+import com.mousewerk.sprig.domain.CardText
 import com.mousewerk.sprig.domain.L
+import com.mousewerk.sprig.domain.SpeakerTaps
+import com.mousewerk.sprig.domain.SpeechVoices
 import com.mousewerk.sprig.domain.Strings
 import com.mousewerk.sprig.sync.SyncMemory
 import com.mousewerk.sprig.sync.SyncSession
@@ -34,7 +37,7 @@ data class StudyRequest(
   /** Decks still to come in today's plan. */
   val chain: List<com.mousewerk.sprig.domain.TodayPlan.Entry> = emptyList(),
 ) {
-  enum class Kind { SWIPE, QUIZ, TYPE, FEED, EXAM, MATCH, LISTEN, GAPS }
+  enum class Kind { SWIPE, QUIZ, TYPE, FEED, EXAM, MATCH, LISTEN, GAPS, WRITE }
 
   companion object {
     fun plan(entries: List<com.mousewerk.sprig.domain.TodayPlan.Entry>): StudyRequest? =
@@ -84,7 +87,14 @@ class AppModel(val context: Context) {
   var marksChanged by mutableStateOf(0); private set
   val marks = MarkStore(files).apply { changed = { name -> Covers.forget(name); scope.launch(Dispatchers.Main) { marksChanged++ } } }
   val haptics = Haptics(context, prefs)
-  val voice by lazy { Voice(context) }
+  private val lazyVoice = lazy { Voice(context, prefs) }
+  val voice by lazyVoice
+  /** The app is in front again; the voices may have changed. */
+  fun voicesMayHaveChanged() { if (lazyVoice.isInitialized()) voice.refresh() }
+  /** How fast cards are read. */
+  val speechRate: Float get() = prefs.float(Prefs.SPEECH_RATE).takeIf { it in 0.3f..3f } ?: 1f
+  private val taps = SpeakerTaps()
+  val cardSounds by lazy { CardSounds(this) }
   val playback by lazy { Playback(context) }
   val player by lazy { Player(this) }
   val listener by lazy { Listener(this) }
@@ -142,6 +152,32 @@ class AppModel(val context: Context) {
     refreshOutside()
   }
 
+  /** Ends whatever a card is saying. */
+  fun quiet() { voice.stop(); cardSounds.stop() }
+
+  /** The languages of a deck's questions and answers: set by hand, or told from its cards. */
+  fun languages(deck: Deck, cards: List<Card>): Pair<String?, String?> {
+    val (q, a) = prefs.deckLanguages(deck.id)
+    if (q != null && a != null) return q to a
+    val found = Voice.languages(cards)
+    return (q ?: found.first) to (a ?: found.second)
+  }
+
+  /** A tap on the speaker reads one side of a card, slowly when it is tapped again. A side that has only a sound plays it. */
+  fun readAloud(raw: String, language: String?) {
+    quiet()
+    if (CardText.speakable(raw).isBlank()) cardSounds.play(CardText.sounds(raw))
+    else voice.speak(raw, language, speechRate * if (taps.tap(raw)) SpeechVoices.SLOW else 1f)
+  }
+
+  /** What a side that just came into view says by itself, if it is to: its own sounds, else the voice. */
+  fun autoplay(raw: String, language: () -> String?) {
+    quiet()
+    val files = CardText.sounds(raw)
+    if (files.isNotEmpty()) { if (prefs.bool(Prefs.PLAY_SOUNDS)) cardSounds.play(files) }
+    else if (prefs.bool(Prefs.AUTO_SPEAK) && CardText.speakable(raw).isNotBlank()) voice.speak(raw, language(), speechRate)
+  }
+
   fun saveFailed(place: String) { if (saving.failed(place)) notSaved = true }
   fun saved(place: String) = saving.saved(place)
 
@@ -155,7 +191,7 @@ class AppModel(val context: Context) {
 
   /** Every deck, file and number goes. What past syncs left behind belongs to the old data and is forgotten with it. */
   fun deleteEverything() {
-    player.stop(); mixer.stopAll(); listener.stop()
+    quiet(); player.stop(); mixer.stopAll(); listener.stop()
     focus.reset()
     sync.stop(); upload.stop()
     autoBackup.turnOff()

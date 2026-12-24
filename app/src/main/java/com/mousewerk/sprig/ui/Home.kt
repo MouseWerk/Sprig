@@ -84,7 +84,7 @@ fun HomeScreen() {
 @Composable
 private fun TodayCard() {
   val app = LocalApp.current
-  val plan = remember(app.store.version, app.store.decks, app.prefs.dailyGoal) { app.store.todayPlan() }
+  val plan = remember(app.store.version, app.store.decks, app.prefs.dailyGoal, app.prefs.int(Prefs.NEW_PER_DAY)) { app.store.todayPlan() }
   Hero(Icons.Rounded.Eco) {
     Text(L("homeToday"), style = T.subBold, color = C.sprig)
     if (plan.total > 0) {

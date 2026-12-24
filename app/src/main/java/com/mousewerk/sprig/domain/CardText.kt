@@ -133,12 +133,14 @@ object Fuzzy {
 
 /**
  * Card markup: Markdown, `==highlight==`, `$math$`, and image tokens
- * `![img](cardimg/<file>)` / `![occl](cardimg/<base>|cardimg/<mask>)`.
+ * `![img](cardimg/<file>)` / `![occl](cardimg/<base>|cardimg/<mask>)`, and
+ * sounds `![snd](cardimg/<file>)`.
  */
 object CardText {
   val imageToken = Regex("!\\[img\\]\\(cardimg/([^)\\s]+)\\)")
   val occlusionToken = Regex("!\\[occl\\]\\(cardimg/([^)\\s|]+)\\|cardimg/([^)\\s|]+)\\)")
-  val anyToken = Regex("!\\[img\\]\\(cardimg/([^)\\s]+)\\)|!\\[occl\\]\\(cardimg/([^)\\s|]+)\\|cardimg/([^)\\s|]+)\\)")
+  val anyToken = Regex("!\\[img\\]\\(cardimg/([^)\\s]+)\\)|!\\[occl\\]\\(cardimg/([^)\\s|]+)\\|cardimg/([^)\\s|]+)\\)|!\\[snd\\]\\(cardimg/([^)\\s]+)\\)")
+  val soundToken = Regex("!\\[snd\\]\\(cardimg/([^)\\s]+)\\)")
   /** No space (or "=") right inside the marks, so "== and ===" is left alone. */
   val highlight = Regex("==([^\\s=](?:[\\s\\S]*?[^\\s=])?)==")
   /** Pandoc style, so "$5 or $10" stays text. */
@@ -158,7 +160,7 @@ object CardText {
 
   private fun withoutMedia(raw: String): String {
     var s = raw
-    if ("![" in s) s = s.replace(Regex("\\n?(?:!\\[img\\]\\(cardimg/[^)\\s]+\\)|!\\[occl\\]\\(cardimg/[^)\\s|]+\\|cardimg/[^)\\s|]+\\))"), "")
+    if ("![" in s) s = s.replace(Regex("\\n?(?:!\\[img\\]\\(cardimg/[^)\\s]+\\)|!\\[occl\\]\\(cardimg/[^)\\s|]+\\|cardimg/[^)\\s|]+\\)|!\\[snd\\]\\(cardimg/[^)\\s]+\\))"), "")
     s = s.trimStart('\n')
     return plainMath(s).replace(highlight) { it.groupValues[1] }
   }
@@ -179,22 +181,32 @@ object CardText {
     // A gap in a cloze card is a short silence, not nothing
     .replace(Regex("_{2,}"), "…").replace(Regex("[*_~#`$]"), "").trim()
 
-  /** Every image file a card's text refers to (both halves of occlusion tokens). */
+  /** The sounds of a side in the order they play. */
+  fun sounds(raw: String): List<String> = if ("![snd]" !in raw) emptyList() else soundToken.findAll(raw).map { it.groupValues[1] }.toList()
+  fun withoutSounds(raw: String): String = if ("![snd]" !in raw) raw else raw.replace(soundToken, "").replace(Regex("\n{3,}"), "\n\n").trim()
+  fun soundCard(file: String) = "![snd](cardimg/$file)"
+  /** A side with a sound and nothing to see. */
+  fun isOnlySound(raw: String) = "![snd]" in raw && withoutSounds(raw).isBlank()
+  /** The pictures alone. */
+  fun pictures(text: String): List<String> = imageFiles(withoutSounds(text))
+
+  /** Every file a card's text refers to: pictures (both halves of occlusion tokens) and sounds. */
   fun imageFiles(text: String): List<String> =
     if ("cardimg/" !in text) emptyList() else imageFile.findAll(text).map { it.groupValues[1] }.toList()
 
   sealed interface Part {
     data class Text(val text: String) : Part
     data class Image(val file: String, val mask: String?) : Part
+    data class Sound(val file: String) : Part
   }
 
-  /** Text runs and images, in order. */
+  /** Text runs, images and sounds, in order. */
   fun parts(raw: String): List<Part> {
     val out = ArrayList<Part>()
     var at = 0
     for (m in anyToken.findAll(raw)) {
       raw.substring(at, m.range.first).trim().let { if (it.isNotEmpty()) out += Part.Text(it) }
-      out += if (m.groupValues[1].isNotEmpty()) Part.Image(m.groupValues[1], null) else Part.Image(m.groupValues[2], m.groupValues[3])
+      out += if (m.groupValues[4].isNotEmpty()) Part.Sound(m.groupValues[4]) else if (m.groupValues[1].isNotEmpty()) Part.Image(m.groupValues[1], null) else Part.Image(m.groupValues[2], m.groupValues[3])
       at = m.range.last + 1
     }
     raw.substring(at).trim().let { if (it.isNotEmpty()) out += Part.Text(it) }

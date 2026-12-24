@@ -4,6 +4,7 @@ import com.github.luben.zstd.ZstdInputStream
 import com.mousewerk.sprig.domain.CardPair
 import com.mousewerk.sprig.domain.CardText
 import com.mousewerk.sprig.domain.Html
+import com.mousewerk.sprig.domain.Tags
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -102,7 +103,8 @@ object SprigDeckFile {
         return (if (entry == null) null else orNull { store.addImage(unpacking.limit(zip.getInputStream(entry), Unpacking.MAX_PICTURE), old).also { written += it } }).also { renamed[old] = it }
       }
       fun convert(s: String): String = CardText.anyToken.replace(s) { m ->
-        if (m.groupValues[1].isNotEmpty()) newName(m.groupValues[1])?.let { "![img](cardimg/$it)" } ?: ""
+        if (m.groupValues[4].isNotEmpty()) m.groupValues[4].takeIf(FileStore::isSound)?.let(::newName)?.let(CardText::soundCard) ?: ""
+        else if (m.groupValues[1].isNotEmpty()) newName(m.groupValues[1])?.let { "![img](cardimg/$it)" } ?: ""
         else {
           val base = newName(m.groupValues[2])
           val mask = newName(m.groupValues[3])
@@ -122,7 +124,7 @@ object SprigDeckFile {
 object AnkiImport {
   data class Result(val cards: List<CardPair>, val imageCount: Int)
   private data class Model(val name: String, val fields: List<String>)
-  private class Note(val mid: String, val fields: List<String>)
+  private class Note(val mid: String, val fields: List<String>, val tags: List<String>)
 
   /** Pictures are measured by the caller (Android's decoder isn't available in unit tests). */
   fun read(file: File, store: FileStore, sql: SqlOpener, imageSize: (File) -> Pair<Int, Int>?, temp: File, progress: (Int, Int) -> Unit = { _, _ -> }): Result {
@@ -159,19 +161,25 @@ object AnkiImport {
 
         val saved = HashMap<String, String?>()
         val pictures = HashSet<String>()
-        fun savedImage(src: String): String? {
+        fun savedFile(src: String, kinds: Set<String>): String? {
           var real = Html.decode(src)
           if (real !in zipNames) runCatching { URLDecoder.decode(real.replace("+", "%2B"), "UTF-8") }.getOrNull()?.let { if (it in zipNames) real = it }
           if (real in saved) return saved[real]
           val entry = zipNames[real]
-          val name = if (entry == null || real.substringAfterLast('.', "").lowercase() !in FileStore.imageExtensions) null
-            else media(entry)?.let { runCatching { store.addImage(it, real) }.getOrNull() }?.also { written += it; pictures += it }
+          val name = if (entry == null || real.substringAfterLast('.', "").lowercase() !in kinds) null
+            else media(entry)?.let { runCatching { store.addImage(it, real) }.getOrNull() }?.also { written += it; if (kinds === FileStore.imageExtensions) pictures += it }
           saved[real] = name
           return name
         }
+        fun savedImage(src: String) = savedFile(src, FileStore.imageExtensions)
         fun fieldText(html: String): String {
-          val (text, images) = clean(html)
+          val sounds = ArrayList<String>()
+          val (text, images) = clean(sound.replace(html) { m ->
+            val file = savedFile(m.groupValues[1], FileStore.soundExtensions)
+            if (file == null) "" else { sounds += file; "[[SND${sounds.size - 1}]]" }
+          })
           var s = text
+          sounds.forEachIndexed { i, file -> s = s.replace("[[SND$i]]", "\n${CardText.soundCard(file)}\n") }
           images.forEachIndexed { i, src -> s = s.replace("[[IMG$i]]", savedImage(src)?.let { "\n![img](cardimg/$it)\n" } ?: " ") }
           return collapse(s)
         }
@@ -181,14 +189,14 @@ object AnkiImport {
           val model = models[note.mid]
           fun field(name: String): String? = model?.fields?.indexOfFirst { it.equals(name, true) }?.takeIf { it >= 0 }?.let { note.fields.getOrNull(it) }
           if (model != null && model.name.contains("image occlusion", true)) {
-            occlusion(::field, ::savedImage, ::fieldText, store, imageSize) { written += it }?.let { cards += it }
+            occlusion(::field, ::savedImage, ::fieldText, store, imageSize) { written += it }?.let { cards += it.copy(tags = note.tags) }
           } else {
             val front = note.fields.getOrNull(0) ?: ""
             val back = note.fields.getOrNull(1) ?: ""
             val cloze = clozeStart.containsMatchIn(front)
             val q = fieldText(if (cloze) clozeQuestion(front) else front)
             val a = fieldText(if (cloze) clozeAnswer(front) else back)
-            if (q.isNotEmpty() && a.isNotEmpty()) cards += CardPair(q, a)
+            if (q.isNotEmpty() && a.isNotEmpty()) cards += CardPair(q, a, note.tags)
           }
           if (i % 10 == 0 || i == notes.size - 1) progress(i + 1, notes.size)
         }
@@ -220,7 +228,8 @@ object AnkiImport {
       for ((id, name) in db.query("SELECT id, name FROM notetypes") { it.string(0) to (it.stringOrNull(1) ?: "") })
         models[id] = Model(name, fields[id].orEmpty().sortedBy { it.second }.map { it.third })
     }
-    return models to db.query("SELECT mid, flds FROM notes ORDER BY id") { Note(it.string(0), (it.stringOrNull(1) ?: "").split('\u001f')) }
+    fun notes(tags: String) = db.query("SELECT mid, flds, $tags FROM notes ORDER BY id") { Note(it.string(0), (it.stringOrNull(1) ?: "").split('\u001f'), Tags.anki(it.stringOrNull(2) ?: "")) }
+    return models to (runCatching { notes("tags") }.getOrNull() ?: notes("NULL"))
   }
 
   /** Real file names to zip entry names: JSON in older packages, a Zstd protobuf list (entry name = index) in new ones. */
@@ -383,12 +392,13 @@ object AnkiImport {
       .replace(Regex("\\[/?latex\\]"), "")
   }
 
+  private val sound = Regex("\\[sound:([^\\]]*)\\]")
   private val img = Regex("<img\\b[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))[^>]*>", RegexOption.IGNORE_CASE)
 
   /** Field HTML to plain text; `<img>` tags become `[[IMG<n>]]`, second: their `src`. */
   fun clean(html: String): Pair<String, List<String>> {
     val images = ArrayList<String>()
-    var s = formulas(html).replace(Regex("\\[sound:[^\\]]*\\]"), "")
+    var s = formulas(html).replace(sound, "")
     s = img.replace(s) { m -> images += m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: ""; "[[IMG${images.size - 1}]]" }
     s = s.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("</(?:div|p|li|tr|h[1-6])\\s*>", RegexOption.IGNORE_CASE), "\n")
     s = Regex("<su([bp])[^>]*>([\\s\\S]*?)</su[bp]\\s*>", RegexOption.IGNORE_CASE).replace(s) { script(it.groupValues[2], it.groupValues[1].equals("p", true)) }

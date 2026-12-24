@@ -69,6 +69,13 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Taking over the data of Sprig 2.x | Android only | Unit and Emulator (planted files) |
 | German and English, light and dark, large text | done | Emulator, main screens |
 | Tablet layout | done | Emulator, landscape: rail, two columns on Home; Decks is one centred column; reader opened |
+| Sound on cards: record, choose a file, play, from Anki | done | Unit (Anki import, backup). Emulator: microphone refused and allowed, recorded (AAC, mono, 44.1 kHz) and played, file chosen, imported with a small Anki deck, played by itself in a round. Only the emulator's silent microphone; the stop at 60 seconds and calls not tried |
+| Paused cards, suggestion to pause | done | Unit. Emulator: in the deck, in a round with undo, in the round's result; the count of misses was set by hand for that |
+| New cards a day | done | Unit. Emulator: deck of 124 cards, 20 due, 17 after three |
+| Tags | done | Unit. Emulator: from Anki, in the editor, for a selection, page of a tag with "Review Due", rename, remove |
+| Adaptive plan (FSRS-5) and classic | done | Unit (shared numbers). Emulator: grading with the adaptive plan; switching to classic not tried there |
+| Write by hand | done | Emulator: lines, a line from near the edge, undo, clear, compare, grade, light and dark. No real finger or pen |
+| Reading aloud: voices, speed, slowly, by itself, languages of a deck | done | Unit (shared texts, choice of the voice). Emulator with Google's voices: voice chosen and used, second tap slower, by itself in a round, language of a deck, system settings opened. Nobody has listened to it; no better voice installed; no other engine |
 | iCloud, Siri, Live Activities, rating request | not on Android | |
 
 ## Known problems
