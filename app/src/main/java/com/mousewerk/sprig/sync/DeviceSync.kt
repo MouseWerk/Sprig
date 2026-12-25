@@ -31,6 +31,15 @@ object DeviceSync {
   @Serializable data class FileKey(val kind: String, val name: String)
   @Serializable data class Exchange(val protocol: Int, val device: Device, val baseId: String? = null, val snapshot: Snapshot)
   @Serializable data class Merged(val protocol: Int, val device: Device, val syncId: String, val result: Snapshot, val wanted: List<FileKey>)
+  /**
+   * What the host remembers as shared with a guest running [app]. Apps before
+   * 3.3 drop `paused` and `tags`, so those aren't shared yet: remembered, they
+   * would look taken away once the guest is updated.
+   */
+  fun shared(result: Snapshot, app: String): Snapshot {
+    val (major, minor) = app.split('.').map { it.toIntOrNull() ?: 0 }.let { (it.getOrNull(0) ?: 0) to (it.getOrNull(1) ?: 0) }
+    return if (major > 3 || major == 3 && minor >= 3) result else result.copy(cards = result.cards.map { it.copy(paused = null, tags = null) })
+  }
   /** What a device remembers of its last sync with another one. */
   @Serializable data class Base(val syncId: String, val result: Snapshot, /** On the host: what the guest sent, and the baseId it sent it with. */ val guest: Snapshot? = null, val from: String? = null) {
     /**
@@ -205,6 +214,8 @@ object DeviceSync {
     val text: String get() = "sprig-sync://v1?h=$host&p=$port&k=${Base64.getUrlEncoder().withoutPadding().encodeToString(key)}&d=$device&n=${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}"
 
     companion object {
+      private val uuid = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
       fun parse(text: String): Invitation? {
         val t = text.trim()
         val prefix = listOf("sprig-sync://v1?", "sprig-sync://v1/?").firstOrNull { t.startsWith(it) } ?: return null
@@ -216,7 +227,9 @@ object DeviceSync {
         val host = items["h"]?.takeIf(::isLocal) ?: return null
         val port = items["p"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         val key = runCatching { Base64.getUrlDecoder().decode(items["k"].orEmpty().trimEnd('=')) }.getOrNull()?.takeIf { it.size == 32 } ?: return null
-        return Invitation(host, port, key, items["d"].orEmpty().lowercase(), items["n"].orEmpty())
+        // A code that was only copied in part would sync as if with a new device
+        val device = items["d"].orEmpty().lowercase().takeIf { uuid.matches(it) } ?: return null
+        return Invitation(host, port, key, device, items["n"].orEmpty())
       }
 
       /** Only addresses inside a home network: a code can't send data to the internet. */

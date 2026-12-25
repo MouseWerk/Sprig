@@ -1,11 +1,13 @@
-# Release check: Sprig for Android 3.2.0 (42)
+# Release check: Sprig for Android 3.3.0 (43)
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
 - **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those since 3.1.1 with the release key.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
-**The release candidate itself, 3.2.0** (signed with the release key like 3.1.3, SHA-256 `2aba28b83aed95b967b3a5b548e1be59049b7951555ac0cbfd6433944d44959d`, no crash). Installed over the published 3.1.3 with two decks and 22 cards: database and settings the same afterwards. Seen in it, in English: cold start from the icon in light, dark and with Sprig's own dark theme on a light phone (logo without a tile, fades into the app), card swiping, Quiz, Feed, Match, Listen, the update screen. Seen only in the debug build before: the back gesture on film, quick flicks under load, Type, Gaps, Exam, result ring. The updater was tried for real with a build called 3.1.2: found, loaded and installed the published 3.1.3, cards stayed.
+**The release candidate itself, 3.3.0** (signed with the release key like 3.2.0, SHA-256 `2f1a3641d2aee95b0d6c89d7fc4a5990563df9608c631db22d4d94119747e766`, no crash). Seen in it, in English and light: sync with the iOS app in both directions, with a pause and tags changed on Android; switching to the classic plan and back, one card graded with each; pausing and resuming a selection; a backup restored into an emptied app (160 cards, 7 decks, 3 PDFs, 3 recordings, pauses and tags the same; due times lose their milliseconds); Home, Reading Aloud, Tags, a deck, Write, Listen and Feed at text size 1.8. An earlier build of the same day, which differs only in the check of sync codes, was installed over the published 3.2.0: database the same afterwards. The other new functions were seen only in the debug build before.
+
+**3.2.0** (signed with the release key like 3.1.3, SHA-256 `2aba28b83aed95b967b3a5b548e1be59049b7951555ac0cbfd6433944d44959d`, no crash). Installed over the published 3.1.3 with two decks and 22 cards: database and settings the same afterwards. Seen in it, in English: cold start from the icon in light, dark and with Sprig's own dark theme on a light phone (logo without a tile, fades into the app), card swiping, Quiz, Feed, Match, Listen, the update screen. Seen only in the debug build before: the back gesture on film, quick flicks under load, Type, Gaps, Exam, result ring. The updater was tried for real with a build called 3.1.2: found, loaded and installed the published 3.1.3, cards stayed.
 
 **3.1.3** (signed with the release key like 3.1.2, SHA-256 `c2c22cee2f73a6d4104e6cd6293f909221d98ac78ddd9ea248db63186180189c`, no crash). Installed over the published 3.1.2 with one deck and 12 cards: database and list of files the same afterwards. Seen in it, in English and light: a list with a formula on a card, Study Again after the last due card (the same card comes back, a second "knew it" leaves its schedule as it is), percentages, the memory curve of a deck with an exam. Seen only in the debug build before: the same in German, and the curve's axis at large text.
 
@@ -72,8 +74,8 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Sound on cards: record, choose a file, play, from Anki | done | Unit (Anki import, backup). Emulator: microphone refused and allowed, recorded (AAC, mono, 44.1 kHz) and played, file chosen, imported with a small Anki deck, played by itself in a round. Only the emulator's silent microphone; the stop at 60 seconds and calls not tried |
 | Paused cards, suggestion to pause | done | Unit. Emulator: in the deck, in a round with undo, in the round's result; the count of misses was set by hand for that |
 | New cards a day | done | Unit. Emulator: deck of 124 cards, 20 due, 17 after three |
-| Tags | done | Unit. Emulator: from Anki, in the editor, for a selection, page of a tag with "Review Due", rename, remove |
-| Adaptive plan (FSRS-5) and classic | done | Unit (shared numbers). Emulator: grading with the adaptive plan; switching to classic not tried there |
+| Tags | done | Unit. Emulator: from Anki, in the editor, for a selection, by sync and backup, page of a tag with "Review Due", rename, remove |
+| Adaptive plan (FSRS-5) and classic | done | Unit (shared numbers). Emulator: grading with both plans, switching there and back |
 | Write by hand | done | Emulator: lines, a line from near the edge, undo, clear, compare, grade, light and dark. No real finger or pen |
 | Reading aloud: voices, speed, slowly, by itself, languages of a deck | done | Unit (shared texts, choice of the voice). Emulator with Google's voices: voice chosen and used, second tap slower, by itself in a round, language of a deck, system settings opened. Nobody has listened to it; no better voice installed; no other engine |
 | iCloud, Siri, Live Activities, rating request | not on Android | |
@@ -85,11 +87,12 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 - **Older marks and notes stay in the bytes of a synced PDF**, also after they were deleted, because marks are added at the file's end. No program shows them, but they can be dug out. Accepted for the sync, since both devices belong to the same person; shared copies are free of them.
 - If both devices marked the same PDF, the other one runs iOS 3.1.0 and Android shows the code, the marks from Android go over with the second sync. The result says so.
 - A shared copy of a PDF that iOS or another program saved after it was marked is written anew; a digital signature in it is then no longer valid.
+- Restoring a backup leaves decks that are still there alone, also if cards of them were deleted; the message then says that everything is already on the device.
 - With the new key, taking over the 2.x data has no effect for real users, because the update can't be installed over the old app.
 
 ## Sync test between the iOS simulator and the Android emulator
 
-1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.1.3.apk`
+1. APK: `~/git/Sprig-Android/app/build/release/Sprig-v3.3.0.apk`
 2. Start the only AVD without a window and with little memory; with the simulator running too this takes about 4 GB:
    `/opt/homebrew/share/android-commandlinetools/emulator/emulator -avd DeinLotse_Pixel -no-window -no-audio -no-boot-anim -no-snapshot-save -memory 2048`
 3. `adb wait-for-device`, wait until `adb shell getprop sys.boot_completed` says 1, then `adb install -r <APK>` and `adb shell am start -n com.mousewerk.sprig/.MainActivity`

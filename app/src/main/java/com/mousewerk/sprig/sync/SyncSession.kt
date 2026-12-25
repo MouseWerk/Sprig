@@ -244,7 +244,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
     // What was done since [mine] was read stays: applying touches only what differs from it
     onStoreOrThrow { if (!r.live) throw IOException("Stopped"); store.applySync(result, mine) }
     val syncId = UUID.randomUUID().toString()
-    memory.remember(DeviceSync.Base(syncId, result, request.snapshot, request.baseId), request.device.id)
+    memory.remember(DeviceSync.Base(syncId, DeviceSync.shared(result, request.device.app), request.snapshot, request.baseId), request.device.id)
     val have = mine.files.associate { it.key to it.sha256 }
     val missing = result.files.filter { have[it.key] != it.sha256 }
     r.expected.clear()

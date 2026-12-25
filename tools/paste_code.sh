@@ -8,7 +8,7 @@ $A shell am start -a android.intent.action.VIEW -d sprig://deck com.mousewerk.sp
 at() { $A shell uiautomator dump /sdcard/sprig-ui.xml >/dev/null; $A exec-out cat /sdcard/sprig-ui.xml | tr '>' '\n' | grep 'class="android.widget.EditText"' | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; }
 P=$(at); [ -n "$P" ] || { echo "no search field on the screen"; exit 1; }
 $A shell input tap $P; sleep 1
-$A shell "input text '$1'"; sleep 1
+$A shell "input text '$1'"; sleep 4   # a busy emulator is still typing
 $A shell input keycombination 113 29; sleep 0.5   # Ctrl+A
 $A shell input keycombination 113 52; sleep 0.5   # Ctrl+X
 $A shell rm -f /sdcard/sprig-ui.xml

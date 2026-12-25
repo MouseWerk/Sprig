@@ -27,6 +27,21 @@ class SyncTest {
   @Test fun sharedLaterSync() = shared("merge-later")
   @Test fun sharedCardsWithTagsAndPauses() = shared("merge-cards")
 
+  /** A guest that didn't know pausing and tags is updated: they must not be gone on the other device after the next sync. */
+  @Test fun anUpdatedGuestTakesNothingAway() {
+    val o = Json.parseToJsonElement(JdbcSql::class.java.getResourceAsStream("/merge-first.json")!!.use { it.readBytes().decodeToString() }).jsonObject
+    val from = SprigJson.standard.decodeFromJsonElement(DeviceSync.Snapshot.serializer(), o["result"]!!)
+    fun with(paused: Boolean?, tags: List<String>?) = from.copy(cards = from.cards.map { it.copy(paused = paused, tags = tags) })
+    assertTrue(from.cards.isNotEmpty())
+    val first = DeviceSync.merge(null, with(true, listOf("Exam")), with(null, null))
+    assertTrue(first.cards.all { it.paused == true && it.tags == listOf("Exam") })
+    for ((app, kept) in listOf("3.2.0" to true, "3.1.1" to true, "" to true, "3.3.0" to false, "3.10" to false, "4.0" to false)) {
+      val next = DeviceSync.merge(DeviceSync.shared(first, app), first, with(false, emptyList()))
+      assertEquals(from.cards.size, next.cards.size)
+      assertTrue(app, next.cards.all { it.paused == kept && it.tags == if (kept) listOf("Exam") else emptyList<String>() })
+    }
+  }
+
   @Test fun sharedSeal() {
     val c = Json.parseToJsonElement(resource("crypto.json").decodeToString()).jsonObject.mapValues { it.value.jsonPrimitive.content }
     val key = Base64.getUrlDecoder().decode(c["key"]); val id = "6f1c2c0e-0f0a-4b7e-9d57-2f3f5c3f1a11"; val path = "/sync/v1/exchange"
@@ -42,8 +57,10 @@ class SyncTest {
   }
 
   @Test fun invitationsOnlyPointInsideTheHome() {
-    val i = DeviceSync.Invitation("192.168.1.20", 8766, ByteArray(32) { -6 }, "d", "Müllers Pixel & Co + 1")
+    val i = DeviceSync.Invitation("192.168.1.20", 8766, ByteArray(32) { -6 }, "0e785860-d6e3-4567-bc8d-c448d05edc74", "Müllers Pixel & Co + 1")
     assertEquals(i, DeviceSync.Invitation.parse(" ${i.text}\n")); assertEquals(i.name, DeviceSync.Invitation.parse(i.text)!!.name)
+    // Copied only in part
+    assertNull(DeviceSync.Invitation.parse(i.text.substringBefore("448d05edc74"))); assertNull(DeviceSync.Invitation.parse(i.text.substringBefore("&d=")))
     for (h in listOf("93.184.216.34", "example.com", "192.168.1", "192.168.1.300", "172.32.0.1", "192.168.1.1.1")) assertNull(h, DeviceSync.Invitation.parse(i.text.replace("192.168.1.20", h)))
     assertNotNull(DeviceSync.Invitation.parse(i.text.replace("192.168.1.20", "172.16.0.1"))); assertNull(DeviceSync.Invitation.parse("https://example.com"))
   }
