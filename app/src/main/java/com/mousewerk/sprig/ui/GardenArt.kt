@@ -2,6 +2,7 @@ package com.mousewerk.sprig.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,8 +21,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mousewerk.sprig.R
 import com.mousewerk.sprig.domain.GardenMoment
 import com.mousewerk.sprig.domain.Grove
 import com.mousewerk.sprig.domain.Plant
@@ -33,8 +37,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// The garden as simple line drawings in Sprig's green, the same as on iOS:
-// plants grow through six stages, shaded with one soft second tone, and sway.
+// The garden in flat shapes without outlines. Every drawing is a vector in
+// res/drawable, made by scripts/garden_art.py of the iOS app for both apps.
+// A plant stands at (60, 126) in a box of 104 x 120.
 
 private fun oval(x: Float, y: Float, w: Float, h: Float) = Path().apply { addOval(Rect(x, y, x + w, y + h)) }
 private fun circle(x: Float, y: Float, r: Float) = oval(x - r, y - r, r * 2, r * 2)
@@ -42,166 +47,57 @@ private fun rounded(x: Float, y: Float, w: Float, h: Float, r: Float) = Path().a
 private fun List<Path>.union() = reduce { a, b -> Path.combine(PathOperation.Union, a, b) }
 private fun pen(w: Float) = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
+private fun grown(stage: Grove.Stage, young: Int, full: Int, bloom: Int) = when (stage) { Grove.Stage.BLOSSOMING -> bloom; Grove.Stage.FLOURISHING -> full; else -> young }
+private fun plant(stage: Grove.Stage, species: Grove.Species): Int = if (stage == Grove.Stage.SEED) R.drawable.garden_plant_seed else if (stage == Grove.Stage.SPROUT) R.drawable.garden_plant_sprout else if (stage == Grove.Stage.SAPLING) R.drawable.garden_plant_sapling else when (species) {
+  Grove.Species.ROUND -> grown(stage, R.drawable.garden_plant_round_young, R.drawable.garden_plant_round_full, R.drawable.garden_plant_round_bloom)
+  Grove.Species.PINE -> grown(stage, R.drawable.garden_plant_pine_young, R.drawable.garden_plant_pine_full, R.drawable.garden_plant_pine_bloom)
+  Grove.Species.BIRCH -> grown(stage, R.drawable.garden_plant_birch_young, R.drawable.garden_plant_birch_full, R.drawable.garden_plant_birch_bloom)
+  Grove.Species.BUSH -> grown(stage, R.drawable.garden_plant_bush_young, R.drawable.garden_plant_bush_full, R.drawable.garden_plant_bush_bloom)
+  Grove.Species.CACTUS -> grown(stage, R.drawable.garden_plant_cactus_young, R.drawable.garden_plant_cactus_full, R.drawable.garden_plant_cactus_bloom)
+  Grove.Species.FLOWER -> grown(stage, R.drawable.garden_plant_flower_young, R.drawable.garden_plant_flower_full, R.drawable.garden_plant_flower_bloom)
+  Grove.Species.SAKURA -> grown(stage, R.drawable.garden_plant_sakura_young, R.drawable.garden_plant_sakura_full, R.drawable.garden_plant_sakura_bloom)
+  Grove.Species.MAPLE -> grown(stage, R.drawable.garden_plant_maple_young, R.drawable.garden_plant_maple_full, R.drawable.garden_plant_maple_bloom)
+  Grove.Species.BONSAI -> grown(stage, R.drawable.garden_plant_bonsai_young, R.drawable.garden_plant_bonsai_full, R.drawable.garden_plant_bonsai_bloom)
+}
+private fun pot(p: Grove.Planter) = when (p) {
+  Grove.Planter.TERRACOTTA -> R.drawable.garden_pot_terracotta
+  Grove.Planter.ROUND -> R.drawable.garden_pot_round
+  Grove.Planter.SQUARE -> R.drawable.garden_pot_square
+  Grove.Planter.RIBBED -> R.drawable.garden_pot_ribbed
+  Grove.Planter.BASKET -> R.drawable.garden_pot_basket
+  Grove.Planter.CRATE -> R.drawable.garden_pot_crate
+  Grove.Planter.BOWL -> R.drawable.garden_pot_bowl
+  Grove.Planter.URN -> R.drawable.garden_pot_urn
+}
+private fun decor(d: Grove.Decoration) = when (d) {
+  Grove.Decoration.STONES -> R.drawable.garden_decor_stones
+  Grove.Decoration.PATHWAY -> R.drawable.garden_decor_pathway
+  Grove.Decoration.HEDGE -> R.drawable.garden_decor_hedge
+  Grove.Decoration.LANTERNS -> R.drawable.garden_decor_lanterns
+  Grove.Decoration.TRELLIS -> R.drawable.garden_decor_trellis
+  Grove.Decoration.FENCE -> R.drawable.garden_decor_fence
+}
+
+private val foot = TransformOrigin(0.5f, 0.95f)
+private val calm = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.15f) })
+private val dry = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.6f) })
+
 /** One plant drawn for its stage. Thirsty plants lean and pale, resting ones go grey. */
 @Composable
 fun PlantArt(stage: Grove.Stage, species: Grove.Species, modifier: Modifier = Modifier, potted: Boolean = false, thirsty: Boolean = false, resting: Boolean = false, phase: Float = 0f, animated: Boolean = true) {
-  val c = C
-  val ink = if (resting) c.subtle.copy(alpha = 0.7f) else if (thirsty) c.deepPale else c.sprig
-  val brush = Brushes(ink, if (resting) c.fill else c.sprigFill, if (resting) c.line else c.shade, if (resting) c.line else c.bloom, resting, thirsty, c)
-  Box(modifier) {
-    if (!potted) Canvas(Modifier.fillMaxSize()) { ground(ink) }
-    val moving = animated && !resting && !reduceMotion
-    val degrees = if (stage <= Grove.Stage.SAPLING) 3f else 1.2f
-    val sway: State<Float>? = if (moving) {
+  val small = stage <= Grove.Stage.SAPLING
+  val filter = if (resting) calm else if (thirsty) dry else null
+  // Thirsty plants lean: clearly while small, only a touch once they are trees
+  val lean = if (thirsty && !resting) (if (small) 4f else 2f) else 0f
+  Box(modifier.graphicsLayer { alpha = if (resting) 0.55f else 1f }) {
+    if (!potted) Image(painterResource(R.drawable.garden_plant_ground), null, Modifier.fillMaxSize(), Alignment.BottomCenter, colorFilter = filter)
+    val degrees = if (small) 3f else 1.2f
+    val sway: State<Float>? = if (animated && !resting && !reduceMotion) {
       val offset = abs(phase % 1.3f)
       rememberInfiniteTransition("sway").animateFloat(-degrees, degrees, infiniteRepeatable(tween((2400 + offset * 1000).toInt(), easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset((offset * 1000).toInt())), "sway")
     } else null
-    Canvas(Modifier.fillMaxSize().graphicsLayer { transformOrigin = TransformOrigin(0.5f, 0.94f); rotationZ = sway?.value ?: 0f }) { plant(stage, species, brush) }
+    Image(painterResource(plant(stage, species)), null, Modifier.fillMaxSize().graphicsLayer { transformOrigin = foot; rotationZ = lean + (sway?.value ?: 0f) }, Alignment.BottomCenter, colorFilter = filter)
   }
-}
-
-private class Brushes(val ink: Color, val fill: Color, val shade: Color, val bloom: Color, val resting: Boolean, val thirsty: Boolean, val c: Palette)
-
-private fun DrawScope.unit() = min(size.height / 108f, size.width / 92f)
-
-private fun DrawScope.ground(ink: Color) {
-  val u = unit(); val x = size.width / 2; val y = size.height - 6 * u
-  val p = Path().apply {
-    moveTo(x - 24 * u, y + u); quadraticTo(x, y - 2 * u, x + 24 * u, y + u)
-    moveTo(x - 17 * u, y); lineTo(x - 19 * u, y - 5 * u); moveTo(x + 15 * u, y); lineTo(x + 17 * u, y - 5 * u)
-  }
-  drawPath(p, ink.copy(alpha = ink.alpha * 0.35f), style = pen(max(1.2.dp.toPx(), 2.2f * u)))
-}
-
-private fun DrawScope.plant(stage: Grove.Stage, species: Grove.Species, b: Brushes) {
-  val u = unit()
-  val w = max(1.4.dp.toPx(), 2.5f * u)
-  withTransform({
-    translate(size.width / 2, size.height - 6 * u)
-    if (b.thirsty && !b.resting) rotate(if (stage <= Grove.Stage.SAPLING) 4f else 2f, Offset.Zero)
-  }) {
-    when (stage) {
-      Grove.Stage.SEED -> {
-        val seed = oval(-6 * u, -10 * u, 12 * u, 9 * u)
-        drawPath(seed, b.fill); drawPath(seed, b.ink, style = pen(w))
-        drawPath(Path().apply { moveTo(0f, -10 * u); quadraticTo(0f, -16 * u, 5 * u, -18 * u) }, b.ink, style = pen(w))
-      }
-      Grove.Stage.SPROUT -> {
-        stem(-32 * u, w, b); leaf(0f, -30 * u, -35f, 18 * u, 7 * u, w, b); leaf(0f, -30 * u, -145f, 16 * u, 6.5f * u, w, b)
-      }
-      Grove.Stage.SAPLING -> {
-        stem(-56 * u, w, b)
-        listOf(-22f, -36f, -50f).forEachIndexed { i, y ->
-          val len = (18 - i * 2.5f) * u
-          leaf(0f, y * u, -32f, len, 6.5f * u, w, b); leaf(0f, (y + 5) * u, -148f, len, 6 * u, w, b)
-        }
-        leaf(0f, -56 * u, -90f, 11 * u, 5 * u, w, b)
-      }
-      else -> {
-        grown(species, stage, u, w, b)
-        if (stage == Grove.Stage.BLOSSOMING || species == Grove.Species.SAKURA && stage == Grove.Stage.FLOURISHING) blossoms(species, u, w, b)
-      }
-    }
-  }
-}
-
-/** A shape in two soft tones, lit from the upper left, with the line around it. */
-private fun DrawScope.solid(p: Path, u: Float, w: Float, b: Brushes, light: Color = b.fill, dark: Color = b.shade) {
-  drawPath(p, light)
-  val lit = Path().apply { addPath(p, Offset(-4 * u, -3.5f * u)) }
-  drawPath(Path.combine(PathOperation.Difference, p, lit), dark)
-  drawPath(p, b.ink, style = pen(w))
-}
-
-private fun crown(blobs: List<Triple<Float, Float, Float>>, u: Float) = blobs.map { circle(it.first * u, it.second * u, it.third * u) }.union()
-private fun t(a: Int, b: Int, c: Int) = Triple(a.toFloat(), b.toFloat(), c.toFloat())
-private fun DrawScope.line(x0: Float, y0: Float, x1: Float, y1: Float, c: Color, w: Float) = drawLine(c, Offset(x0, y0), Offset(x1, y1), w, StrokeCap.Round)
-private fun DrawScope.stem(y: Float, w: Float, b: Brushes) = drawPath(Path().apply { moveTo(0f, 0f); quadraticTo(w * 2, y / 2, 0f, y) }, b.ink, style = pen(w))
-
-private fun DrawScope.trunk(h: Float, branch: Float, w: Float, b: Brushes) = drawPath(Path().apply {
-  moveTo(0f, 0f); lineTo(0f, -h)
-  moveTo(0f, -h * 0.62f); quadraticTo(-branch * 0.2f, -h * 0.8f, -branch, -h * 0.9f)
-  moveTo(0f, -h * 0.7f); quadraticTo(branch * 0.2f, -h * 0.88f, branch, -h * 0.98f)
-}, b.ink, style = pen(w))
-
-private fun DrawScope.leaf(x: Float, y: Float, angle: Float, len: Float, width: Float, w: Float, b: Brushes) = withTransform({ translate(x, y); rotate(angle, Offset.Zero) }) {
-  val p = Path().apply { moveTo(0f, 0f); quadraticTo(len * 0.5f, -width, len, 0f); quadraticTo(len * 0.5f, width, 0f, 0f) }
-  drawPath(p, b.fill); drawPath(p, b.ink, style = pen(w)); line(0f, 0f, len * 0.7f, 0f, b.ink.copy(alpha = b.ink.alpha * 0.5f), w * 0.6f)
-}
-
-private fun DrawScope.grown(species: Grove.Species, stage: Grove.Stage, u: Float, w: Float, b: Brushes) {
-  val big = stage != Grove.Stage.YOUNG_TREE
-  val k = if (big) 1f else 0.82f
-  val f = u * k
-  val thin = w * 0.65f
-  fun faint(a: Float) = b.ink.copy(alpha = b.ink.alpha * a)
-  when (species) {
-    Grove.Species.ROUND -> {
-      trunk(50 * f, 10 * f, w, b)
-      solid(crown(if (big) listOf(t(0, -76, 22), t(-20, -62, 16), t(20, -62, 16), t(-9, -54, 14), t(10, -53, 14)) else listOf(t(0, -62, 18), t(-14, -52, 13), t(14, -52, 13)), u), u, w, b)
-    }
-    Grove.Species.PINE -> {
-      line(0f, 0f, 0f, -18 * f, b.ink, w)
-      for ((base, width) in listOf(-18f to 34f, -38f to 27f, -56f to 20f)) solid(Path().apply { moveTo(-width / 2 * f, base * f); lineTo(0f, (base - 28) * f); lineTo(width / 2 * f, base * f); close() }, u, w, b)
-    }
-    Grove.Species.BIRCH -> {
-      line(0f, 0f, 0f, -40 * f, b.ink, w)
-      for (y in listOf(-12f, -22f, -32f)) line(-2 * u, y * f, 1.5f * u, (y - 1) * f, faint(0.6f), thin)
-      solid(listOf(oval(-14 * f, -80 * f, 28 * f, 34 * f), oval(-16 * f, -64 * f, 32 * f, 30 * f), oval(-12 * f, -94 * f, 24 * f, 26 * f)).union(), u, w, b)
-    }
-    Grove.Species.BUSH -> solid(crown(if (big) listOf(t(0, -24, 20), t(-22, -16, 15), t(22, -16, 15), t(-10, -12, 13), t(12, -11, 13)) else listOf(t(0, -20, 16), t(-16, -13, 12), t(16, -13, 12)), u), u, w, b)
-    Grove.Species.CACTUS -> {
-      solid(listOf(rounded(-9 * f, -62 * f, 18 * f, 62 * f, 9 * f), rounded(-24 * f, -44 * f, 10 * f, 22 * f, 5 * f), rounded(14 * f, -52 * f, 10 * f, 24 * f, 5 * f),
-        rounded(-18 * f, -29 * f, 12 * f, 7 * f, 3 * f), rounded(6 * f, -35 * f, 12 * f, 7 * f, 3 * f)).union(), u, w, b)
-      line(-u, -10 * f, -u, -52 * f, faint(0.4f), thin)
-    }
-    Grove.Species.SAKURA -> {
-      trunk(48 * f, 12 * f, w, b)
-      solid(crown(listOf(t(0, -70, 20), t(-18, -60, 15), t(18, -60, 15), t(-6, -52, 13), t(8, -51, 13)), f), u, w, b, if (b.resting) b.fill else b.c.bloomPale, if (b.resting) b.shade else b.c.bloom.copy(alpha = 0.45f))
-    }
-    Grove.Species.MAPLE -> {
-      line(0f, 0f, 0f, -40 * f, b.ink, w)
-      for ((cx, cy, r) in listOf(t(-16, -54, 13), t(16, -54, 13), t(0, -66, 18))) {
-        val p = Path()
-        for (i in 0..60) {
-          val a = i / 60f * 2 * PI.toFloat() - PI.toFloat() / 2
-          val rr = r * (0.72f + 0.28f * cos(5 * a))
-          val x = (cx + cos(a) * rr) * f; val y = (cy + sin(a) * rr) * f
-          if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-        }
-        p.close()
-        solid(p, u, w, b, if (b.resting) b.fill else b.c.emberPale, if (b.resting) b.shade else b.c.streak.copy(alpha = 0.22f))
-      }
-    }
-    Grove.Species.BONSAI -> {
-      drawPath(Path().apply { moveTo(0f, 0f); cubicTo(-14 * f, -12 * f, 18 * f, -24 * f, 6 * f, -40 * f) }, b.ink, style = pen(w * 1.8f))
-      drawPath(Path().apply { moveTo(2 * f, -22 * f); quadraticTo(-8 * f, -22 * f, -18 * f, -30 * f) }, b.ink, style = pen(w))
-      solid(oval(-30 * f, -38 * f, 26 * f, 12 * f), u * 0.6f, w, b); solid(oval(-6 * f, -54 * f, 30 * f, 14 * f), u * 0.6f, w, b); solid(oval(-2 * f, -34 * f, 22 * f, 10 * f), u * 0.6f, w, b)
-    }
-    Grove.Species.FLOWER -> {
-      stem(-52 * f, w, b); leaf(0f, -20 * f, -30f, 16 * f, 6 * u, w, b); leaf(0f, -30 * f, -150f, 15 * f, 6 * u, w, b)
-      val r = 7 * f; val cy = -60 * f
-      val petal = if (stage == Grove.Stage.BLOSSOMING && !b.resting) b.c.bloomPale else b.fill
-      for (i in 0 until 6) { val a = i / 6f * 2 * PI.toFloat(); val p = circle(cos(a) * r * 1.5f, cy + sin(a) * r * 1.5f, r); drawPath(p, petal); drawPath(p, b.ink, style = pen(w)) }
-      val mid = circle(0f, cy, r)
-      drawPath(mid, if (stage == Grove.Stage.BLOSSOMING) b.bloom else b.shade); drawPath(mid, b.ink, style = pen(w))
-    }
-  }
-}
-
-private val spots: Map<Grove.Species, List<Pair<Int, Int>>> = mapOf(
-  Grove.Species.ROUND to listOf(-10 to -80, 9 to -84, 19 to -66, -21 to -64, 0 to -64, -8 to -56, 11 to -56),
-  Grove.Species.PINE to listOf(-8 to -34, 9 to -40, -5 to -56, 6 to -62, 0 to -76),
-  Grove.Species.BIRCH to listOf(-6 to -76, 7 to -66, -4 to -54, 5 to -48, 2 to -88),
-  Grove.Species.BUSH to listOf(-14 to -24, 6 to -32, 18 to -18, -2 to -16),
-  Grove.Species.CACTUS to listOf(0 to -66, -19 to -46, 19 to -54),
-  Grove.Species.SAKURA to listOf(-10 to -74, 9 to -78, 16 to -62, -18 to -60, 0 to -60, -6 to -52, 10 to -52, -14 to -68, 4 to -68),
-  Grove.Species.MAPLE to listOf(-4 to -70, 6 to -62, -16 to -54, 16 to -56),
-)
-
-private fun DrawScope.blossoms(species: Grove.Species, u: Float, w: Float, b: Brushes) = spots[species].orEmpty().forEachIndexed { i, (x, y) ->
-  val p = circle(x * u, y * u, (if (i % 2 == 0) 2.9f else 2.4f) * u)
-  drawPath(p, b.bloom); drawPath(p, b.ink, style = pen(w * 0.6f))
 }
 
 /** A plant, standing in its pot when it has one; it grows a little with every card that matures. */
@@ -209,64 +105,22 @@ private fun DrawScope.blossoms(species: Grove.Species, u: Float, w: Float, b: Br
 fun PlantInPot(plant: Plant, species: Grove.Species, planter: Grove.Planter?, modifier: Modifier = Modifier, phase: Float = 0f, animated: Boolean = true) {
   val grow = 0.9f + 0.1f * Grove.stageProgress(plant.maturity, plant.stage).toFloat()
   BoxWithConstraints(modifier, Alignment.BottomCenter) {
-    val pot = maxHeight * 0.2f
-    PlantArt(plant.stage, species, Modifier.padding(bottom = if (planter == null) 0.dp else pot * 0.55f).fillMaxSize().graphicsLayer { transformOrigin = TransformOrigin(0.5f, 0.94f); scaleX = grow; scaleY = grow },
+    // Pots are drawn a little smaller than the plants, which start at the soil
+    val high = 51 * 0.85f
+    val below = if (planter == null) 0f else high - 4.5f * 0.85f - 6
+    val u = minOf(maxWidth / 104f, maxHeight / (120f + below))
+    if (planter != null) PlanterArt(planter, Modifier.size(u * (84 * 0.85f), u * high))
+    PlantArt(plant.stage, species, Modifier.padding(bottom = u * below).size(u * 104f, u * 120f).graphicsLayer { transformOrigin = foot; scaleX = grow; scaleY = grow },
       planter != null, plant.dueCount > 0, plant.resting, phase, animated)
-    if (planter != null) PlanterArt(planter, Modifier.width(maxWidth * 0.6f).height(pot))
   }
 }
 
+/** A pot, seen a little from above so the soil shows. */
 @Composable
-fun PlanterArt(planter: Grove.Planter, modifier: Modifier = Modifier) {
-  val c = C
-  Canvas(modifier) {
-    val w = size.width; val h = size.height
-    val lw = max(1.4.dp.toPx(), h / 14)
-    val faint = c.sprig.copy(alpha = 0.5f)
-    fun shape(p: Path) {
-      drawPath(p, c.surface); drawPath(p, c.sprigFill)
-      clipPath(p) { drawRect(c.shade, Offset(w * 0.6f, 0f), Size(w * 0.4f, h)) }
-      drawPath(p, c.sprig, style = pen(lw))
-    }
-    when (planter) {
-      Grove.Planter.TERRACOTTA -> { shape(Path().apply { moveTo(w * 0.18f, h * 0.25f); lineTo(w * 0.82f, h * 0.25f); lineTo(w * 0.72f, h * 0.96f); lineTo(w * 0.28f, h * 0.96f); close() }); shape(rounded(w * 0.12f, h * 0.06f, w * 0.76f, h * 0.24f, 2.dp.toPx())) }
-      Grove.Planter.ROUND -> shape(oval(w * 0.2f, h * 0.1f, w * 0.6f, h * 0.86f))
-      Grove.Planter.SQUARE -> shape(rounded(w * 0.24f, h * 0.1f, w * 0.52f, h * 0.86f, 3.dp.toPx()))
-      Grove.Planter.RIBBED -> { shape(rounded(w * 0.22f, h * 0.1f, w * 0.56f, h * 0.86f, h * 0.2f)); for (i in 1..4) { val x = w * (0.22f + 0.56f * i / 5); line(x, h * 0.2f, x, h * 0.88f, faint, lw * 0.6f) } }
-      Grove.Planter.BASKET -> { shape(rounded(w * 0.16f, h * 0.2f, w * 0.68f, h * 0.76f, h * 0.3f)); for (i in 1..3) { val y = h * (0.2f + 0.76f * i / 4); line(w * 0.2f, y, w * 0.8f, y, faint, lw * 0.6f) } }
-      Grove.Planter.CRATE -> { shape(rounded(w * 0.14f, h * 0.14f, w * 0.72f, h * 0.82f, 1.5.dp.toPx())); line(w * 0.14f, h * 0.55f, w * 0.86f, h * 0.55f, faint, lw * 0.6f); line(w * 0.14f, h * 0.14f, w * 0.86f, h * 0.96f, faint, lw * 0.6f) }
-      Grove.Planter.BOWL -> shape(Path().apply { moveTo(w * 0.06f, h * 0.2f); quadraticTo(w * 0.5f, h * 1.5f, w * 0.94f, h * 0.2f); close() })
-      Grove.Planter.URN -> shape(Path().apply {
-        moveTo(w * 0.3f, h * 0.08f); lineTo(w * 0.7f, h * 0.08f); quadraticTo(w * 0.95f, h * 0.45f, w * 0.62f, h * 0.8f); lineTo(w * 0.68f, h * 0.96f)
-        lineTo(w * 0.32f, h * 0.96f); lineTo(w * 0.38f, h * 0.8f); quadraticTo(w * 0.05f, h * 0.45f, w * 0.3f, h * 0.08f); close()
-      })
-    }
-  }
-}
+fun PlanterArt(planter: Grove.Planter, modifier: Modifier = Modifier) = Image(painterResource(pot(planter)), null, modifier)
 
 @Composable
-fun DecorationIcon(d: Grove.Decoration, modifier: Modifier = Modifier) {
-  val c = C
-  Canvas(modifier) {
-    val w = size.width; val h = size.height; val lw = 1.8.dp.toPx()
-    val p = Path()
-    when (d) {
-      Grove.Decoration.STONES -> for (r in listOf(Rect(w * 0.1f, h * 0.55f, w * 0.46f, h * 0.81f), Rect(w * 0.5f, h * 0.48f, w * 0.9f, h * 0.8f), Rect(w * 0.34f, h * 0.3f, w * 0.6f, h * 0.5f))) { drawOval(c.shade, r.topLeft, r.size); p.addOval(r) }
-      Grove.Decoration.PATHWAY -> listOf(0.15f, 0.4f, 0.62f).forEachIndexed { i, x -> val y = h * (0.7f - i * 0.22f); p.addOval(Rect(w * x, y, w * (x + 0.26f), y + h * 0.14f)) }
-      Grove.Decoration.HEDGE -> { for (x in listOf(0.1f, 0.36f, 0.62f)) p.arcTo(Rect(w * x, h * 0.62f - w * 0.14f, w * (x + 0.28f), h * 0.62f + w * 0.14f), 180f, 180f, true); p.moveTo(w * 0.08f, h * 0.62f); p.lineTo(w * 0.92f, h * 0.62f) }
-      Grove.Decoration.LANTERNS -> { p.moveTo(w * 0.5f, h * 0.92f); p.lineTo(w * 0.5f, h * 0.5f); val lamp = rounded(w * 0.36f, h * 0.14f, w * 0.28f, h * 0.34f, 3.dp.toPx()); drawPath(lamp, c.streak.copy(alpha = 0.3f)); p.addPath(lamp) }
-      Grove.Decoration.TRELLIS -> {
-        p.moveTo(w * 0.22f, h * 0.9f); p.lineTo(w * 0.22f, h * 0.45f); p.arcTo(Rect(w * 0.22f, h * 0.45f - w * 0.28f, w * 0.78f, h * 0.45f + w * 0.28f), 180f, 180f, false); p.lineTo(w * 0.78f, h * 0.9f)
-        for (y in listOf(0.78f, 0.62f)) { p.moveTo(w * 0.22f, h * y); p.lineTo(w * 0.32f, h * (y - 0.08f)); p.moveTo(w * 0.78f, h * y); p.lineTo(w * 0.68f, h * (y - 0.08f)) }
-      }
-      Grove.Decoration.FENCE -> {
-        for (x in listOf(0.18f, 0.44f, 0.7f)) { p.moveTo(w * x, h * 0.9f); p.lineTo(w * x, h * 0.3f); p.lineTo(w * (x + 0.06f), h * 0.2f); p.lineTo(w * (x + 0.12f), h * 0.3f); p.lineTo(w * (x + 0.12f), h * 0.9f) }
-        for (y in listOf(0.48f, 0.72f)) { p.moveTo(w * 0.08f, h * y); p.lineTo(w * 0.92f, h * y) }
-      }
-    }
-    drawPath(p, c.sprig, style = pen(lw))
-  }
-}
+fun DecorationIcon(d: Grove.Decoration, modifier: Modifier = Modifier) = Image(painterResource(decor(d)), null, modifier)
 
 /** Small deterministic random numbers, so stars stay in place between frames. */
 private class Seeded(seed: Long) {
@@ -278,6 +132,7 @@ private class Seeded(seed: Long) {
 @Composable
 fun GardenBackdrop(modifier: Modifier = Modifier, sunshine: Boolean = false, decorations: Set<String> = emptySet(), ground: Dp = 60.dp, scale: Float = 1f, skyInset: Dp = 0.dp, ambient: Boolean = false, moment: GardenMoment = remember { GardenMoment.now() }) {
   val c = C
+  val placed = Grove.Decoration.entries.filter { it.id in decorations }.associateWith { painterResource(decor(it)) }
   Box(modifier.clipToBounds()) {
     Canvas(Modifier.fillMaxSize()) {
       val s = scale * 1.dp.toPx(); val g = ground.toPx(); val inset = skyInset.toPx()
@@ -286,7 +141,7 @@ fun GardenBackdrop(modifier: Modifier = Modifier, sunshine: Boolean = false, dec
       if (sunshine && !moment.isDark) { val at = celestial(s, g, inset, moment); drawCircle(Brush.radialGradient(listOf(c.streak.copy(alpha = 0.2f), c.streak.copy(alpha = 0f)), at, 80 * s), 80 * s, at) }
       sunOrMoon(s, g, inset, moment, sunshine, c)
       land(s, g, moment, c)
-      decorations(decorations, s, g, moment, c)
+      decorations(placed, s, g, moment)
     }
     if (ambient && !reduceMotion) {
       val time = remember { mutableFloatStateOf(0f) }
@@ -313,17 +168,12 @@ private fun DrawScope.celestial(s: Float, ground: Float, inset: Float, m: Garden
 }
 
 private fun DrawScope.sunOrMoon(s: Float, ground: Float, inset: Float, m: GardenMoment, sunshine: Boolean, c: Palette) {
-  val at = celestial(s, ground, inset, m); val r = 11 * s; val lw = max(1.2.dp.toPx(), 1.8f * s)
-  if (m.isDark) {
-    val moon = Path.combine(PathOperation.Difference, circle(at.x, at.y, r), oval(at.x - r * 0.45f, at.y - r * 1.25f, r * 2, r * 2))
-    drawPath(moon, c.snow); drawPath(moon, c.sprig.copy(alpha = 0.6f), style = pen(lw))
-  } else {
-    val ink = if (sunshine) c.streak else c.sprig.copy(alpha = 0.55f)
-    drawCircle(if (c.dark) Color(0xFF30453C) else Color.White, r, at)
-    if (sunshine) drawCircle(c.streak.copy(alpha = 0.25f), r, at)
-    drawCircle(ink, r, at, style = pen(lw))
-    for (i in 0 until 8) { val a = i / 8f * 2 * PI.toFloat(); val f = r + 4 * s; val e = r + (if (sunshine) 10f else 7.5f) * s; line(at.x + cos(a) * f, at.y + sin(a) * f, at.x + cos(a) * e, at.y + sin(a) * e, ink, lw) }
-  }
+  val at = celestial(s, ground, inset, m); val r = 11 * s
+  val light = if (m.isDark) c.snow else if (sunshine) Color(0xFFF6C98A) else if (c.dark) Color(0xFF4A6157) else Color.White
+  // A soft halo, wider while the sun shines
+  drawCircle(light.copy(alpha = if (m.isDark) 0.08f else 0.25f), r + (if (sunshine) 14f else 9f) * s, at)
+  drawCircle(light.copy(alpha = if (m.isDark) 0.12f else 0.4f), r + (if (sunshine) 7f else 4.5f) * s, at)
+  if (m.isDark) drawPath(Path.combine(PathOperation.Difference, circle(at.x, at.y, r), oval(at.x - r * 0.45f, at.y - r * 1.25f, r * 2, r * 2)), light) else drawCircle(light, r, at)
 }
 
 private fun DrawScope.land(s: Float, ground: Float, m: GardenMoment, c: Palette) {
@@ -335,12 +185,10 @@ private fun DrawScope.land(s: Float, ground: Float, m: GardenMoment, c: Palette)
     lineTo(w, gy + 2); close()
   }
   drawPath(hills, if (winter) (if (c.dark) Color(0xFF2A3338) else Color(0xFFDCE6EA)).copy(alpha = 0.8f) else c.shade.copy(alpha = 0.5f))
-  val horizon = Path().apply { moveTo(0f, gy); quadraticTo(w / 2, gy - 9 * s, w, gy) }
   val land = Path().apply { moveTo(0f, gy); quadraticTo(w / 2, gy - 9 * s, w, gy); lineTo(w, size.height); lineTo(0f, size.height); close() }
   val top = if (winter) (if (c.dark) Color(0xFF2B3237) else Color(0xFFF3F7F9)) else c.sprigFill
   drawPath(land, c.surface)
   drawPath(land, Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), gy, size.height))
-  drawPath(horizon, c.sprig.copy(alpha = 0.28f), style = pen(max(1.dp.toPx(), 1.6f * s)))
   if (!winter) {
     val rng = Seeded(11)
     val tufts = Path()
@@ -352,47 +200,28 @@ private fun DrawScope.land(s: Float, ground: Float, m: GardenMoment, c: Palette)
   }
 }
 
-private fun DrawScope.decorations(set: Set<String>, s: Float, ground: Float, m: GardenMoment, c: Palette) {
-  if (set.isEmpty()) return
-  val ink = c.sprig.copy(alpha = 0.55f); val lw = max(1.1.dp.toPx(), 1.8f * s); val gy = size.height - ground
-  if ("hedge" in set) {
-    val p = Path(); var x = -8 * s
-    p.moveTo(x, gy + 1)
-    while (x < size.width + 12 * s) { p.arcTo(Rect(x, gy - 25 * s, x + 26 * s, gy + s), 180f, 180f, false); x += 26 * s }
-    p.lineTo(x, gy + 1); p.close()
-    drawPath(p, c.sprigFill); drawPath(p, c.sprig.copy(alpha = 0.38f), style = pen(lw))
+private fun DrawScope.decorations(set: Map<Grove.Decoration, Painter>, s: Float, ground: Float, m: GardenMoment) {
+  val gy = size.height - ground
+  /** Draws one, standing on [foot], [height] tall. */
+  fun put(d: Grove.Decoration, x: Float, foot: Float, height: Float) = set[d]?.let { p ->
+    val w = height * p.intrinsicSize.width / p.intrinsicSize.height
+    translate(x - w / 2, foot - height) { with(p) { draw(Size(w, height)) } }
   }
-  if ("fence" in set) {
-    val p = Path(); var x = 10 * s
-    while (x < size.width) { p.moveTo(x, gy + 3 * s); p.lineTo(x, gy - 24 * s); p.lineTo(x + 3.5f * s, gy - 29 * s); p.lineTo(x + 7 * s, gy - 24 * s); p.lineTo(x + 7 * s, gy + 3 * s); x += 24 * s }
-    for (y in listOf(17, 6)) { p.moveTo(0f, gy - y * s); p.lineTo(size.width, gy - y * s) }
-    drawPath(p, ink, style = pen(lw))
+  fun row(d: Grove.Decoration, from: Float, step: Float, foot: Float, height: Float) { if (d in set) { var x = from * s; while (x < size.width + step * s) { put(d, x, foot, height * s); x += step * s } } }
+  row(Grove.Decoration.HEDGE, 20f, 50f, gy + 2 * s, 30f)
+  // Rail meets rail
+  row(Grove.Decoration.FENCE, 24f, 53f, gy + 4 * s, 32.1f)
+  put(Grove.Decoration.TRELLIS, size.width - 44 * s, gy + 6 * s, 72 * s)
+  if (Grove.Decoration.LANTERNS in set) for (x in listOf(20 * s, size.width - 20 * s)) {
+    val at = Offset(x, gy - 36 * s); val glow = Color(0xFFF6C98A)
+    if (m.phase == Grove.DayPhase.NIGHT || m.phase == Grove.DayPhase.DUSK) drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.5f), glow.copy(alpha = 0f)), at, 34 * s), 34 * s, at)
+    put(Grove.Decoration.LANTERNS, x, gy + 6 * s, 60 * s)
   }
-  if ("trellis" in set) {
-    val cx = size.width - 44 * s; val foot = gy + 4 * s; val r = 22 * s; val shoulder = gy - 40 * s
-    val p = Path().apply { moveTo(cx - r, foot); lineTo(cx - r, shoulder); arcTo(Rect(cx - r, shoulder - r, cx + r, shoulder + r), 180f, 180f, false); lineTo(cx + r, foot) }
-    var y = foot - 10 * s
-    while (y > shoulder) { p.moveTo(cx - r, y); p.lineTo(cx - r + 7 * s, y - 5 * s); p.moveTo(cx + r, y); p.lineTo(cx + r - 7 * s, y - 5 * s); y -= 12 * s }
-    drawPath(p, ink, style = pen(lw))
-  }
-  if ("lanterns" in set) {
-    val lit = m.phase == Grove.DayPhase.NIGHT || m.phase == Grove.DayPhase.DUSK
-    for (x in listOf(20 * s, size.width - 20 * s)) {
-      line(x, gy + 5 * s, x, gy - 40 * s, ink, lw)
-      val at = Offset(x, gy - 49 * s)
-      if (lit) drawCircle(Brush.radialGradient(listOf(c.streak.copy(alpha = 0.3f), c.streak.copy(alpha = 0f)), at, 34 * s), 34 * s, at)
-      val lamp = rounded(x - 7 * s, gy - 58 * s, 14 * s, 18 * s, 4 * s)
-      drawPath(lamp, c.surface); drawPath(lamp, c.streak.copy(alpha = if (lit) 0.55f else 0.16f)); drawPath(lamp, ink, style = pen(lw))
-    }
-  }
-  if ("pathway" in set) {
+  if (Grove.Decoration.PATHWAY in set) {
     val step = 34 * s; var i = 0; var x = step * 0.6f
-    while (x < size.width) { val y = gy + 7 * s + sin(i * 0.9f) * 1.5f * s; val p = oval(x - 8 * s, y - 2.5f * s, 16 * s, 5 * s); drawPath(p, c.surface.copy(alpha = 0.8f)); drawPath(p, c.sprig.copy(alpha = 0.25f), style = pen(max(1.dp.toPx(), 1.4f * s))); x += step; i++ }
+    while (x < size.width) { val y = gy + 7 * s + sin(i * 0.9f) * 1.5f * s; for ((dy, tone) in listOf(1.6f to Color(0xFFB7AC9B), 0f to Color(0xFFE4DCCD))) drawOval(tone, Offset(x - 9 * s, y - 3 * s + dy * s), Size(18 * s, 6 * s)); x += step; i++ }
   }
-  if ("stones" in set) for ((fx, width) in listOf(0.16f to 18f, 0.215f to 11f, 0.6f to 14f, 0.82f to 20f, 0.875f to 10f)) {
-    val w = width * s; val p = oval(size.width * fx, gy - w * 0.5f + 2 * s, w, w * 0.62f)
-    drawPath(p, c.surface); drawPath(p, c.fill); drawPath(p, ink, style = pen(lw))
-  }
+  for ((fx, h) in listOf(0.18f to 15f, 0.61f to 11f, 0.84f to 16f)) put(Grove.Decoration.STONES, size.width * fx, gy + 4 * s, h * s)
 }
 
 private val cloudPath by lazy { listOf(rounded(0f, 10f, 44f, 10f, 5f), oval(4f, 6f, 13f, 13f), oval(12f, 0f, 19f, 19f), oval(26f, 5f, 14f, 14f)).union() }
@@ -410,7 +239,7 @@ private fun DrawScope.air(t: Float, s: Float, ground: Float, inset: Float, m: Ga
     val k = (0.8f + rng.next() * 0.6f) * s; val lane = w + 80 * s
     val x = (rng.next() * lane + t * (3 + rng.next() * 3) * s) % lane - 60 * s
     val y = inset + 4 * s + rng.next() * max(0f, skyBottom - inset - 28 * s)
-    withTransform({ translate(x, y); scale(k, k, Offset.Zero) }) { drawPath(cloudPath, c.cloud); drawPath(cloudPath, c.sprig.copy(alpha = 0.28f), style = pen(1.4f * s / k)) }
+    withTransform({ translate(x, y); scale(k, k, Offset.Zero) }) { drawPath(cloudPath, c.cloud) }
   }
   if (!ambient) return
   val fall = gy + ground * 0.4f

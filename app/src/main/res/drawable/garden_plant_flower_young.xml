@@ -1,0 +1,13 @@
+<!-- Drawn by scripts/garden_art.py of the iOS app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="104dp" android:height="120dp" android:viewportWidth="104" android:viewportHeight="120">
+<group android:translateX="-8" android:translateY="-12">
+<path android:pathData="M60 126Q58 104 60 82" android:strokeColor="#3F7A60" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<path android:pathData="M59 116C52.8 122.1 43.9 119.7 39.7 110.8C47.8 105.2 56.7 107.6 59 116Z" android:fillColor="#7DB596"/>
+<path android:pathData="M59 116Q49.1 114.3 39.7 110.8C47.8 105.2 56.7 107.6 59 116Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M59.5 108C62.2 99.7 71.2 97.8 79.1 103.8C74.4 112.5 65.4 114.4 59.5 108Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M59.5 108Q69.1 105 79.1 103.8C74.4 112.5 65.4 114.4 59.5 108Z" android:fillColor="#7DB596"/>
+<path android:pathData="M53 74A7 10 0 1 1 67 74A7 10 0 1 1 53 74Z" android:fillColor="#F2A9BE"/>
+<path android:pathData="M53 75Q60 93 67 75Q60 82 53 75Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M40 126Q49 121.5 60 121.5Q71 121.5 80 126Q70 129 60 129Q50 129 40 126Z" android:fillColor="#8A6A55"/>
+</group>
+</vector>

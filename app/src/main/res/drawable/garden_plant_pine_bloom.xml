@@ -1,0 +1,94 @@
+<!-- Drawn by scripts/garden_art.py of the iOS app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="104dp" android:height="120dp" android:viewportWidth="104" android:viewportHeight="120">
+<group android:translateX="-8" android:translateY="-12">
+<path android:pathData="M56 126Q58.5 115 57 104H63Q62 115 65 126Z" android:fillColor="#8A6A55"/>
+<path android:pathData="M60.5 126V104H63Q62 115 65 126Z" android:fillColor="#6F5343"/>
+<path android:pathData="M60 74Q75.3 97.4 94 107Q94 110 90 110H30Q26 110 26 107Q44.7 97.4 60 74Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M60 74Q75.3 97.4 94 107Q94 110 90 110H66Q70 92 60 74Z" android:fillColor="#2E5E4E"/>
+<path android:pathData="M60 52Q72.6 74.1 88 83Q88 86 84 86H36Q32 86 32 83Q47.4 74.1 60 52Z" android:fillColor="#7DB596"/>
+<path android:pathData="M60 52Q72.6 74.1 88 83Q88 86 84 86H66Q70 69 60 52Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M60 30Q69.5 50.8 81 59Q81 62 77 62H43Q39 62 39 59Q50.5 50.8 60 30Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M60 30Q69.5 50.8 81 59Q81 62 77 62H66Q70 46 60 30Z" android:fillColor="#7DB596"/>
+<group android:rotation="-90" android:pivotX="46" android:pivotY="97">
+<path android:pathData="M42.4 97A3.6 2.6 0 1 1 49.6 97A3.6 2.6 0 1 1 42.4 97Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="-18" android:pivotX="49.8" android:pivotY="99.8">
+<path android:pathData="M46.2 99.8A3.6 2.6 0 1 1 53.4 99.8A3.6 2.6 0 1 1 46.2 99.8Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="54" android:pivotX="48.4" android:pivotY="104.3">
+<path android:pathData="M44.8 104.3A3.6 2.6 0 1 1 52 104.3A3.6 2.6 0 1 1 44.8 104.3Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="126" android:pivotX="43.6" android:pivotY="104.3">
+<path android:pathData="M40 104.3A3.6 2.6 0 1 1 47.2 104.3A3.6 2.6 0 1 1 40 104.3Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="198" android:pivotX="42.2" android:pivotY="99.8">
+<path android:pathData="M38.6 99.8A3.6 2.6 0 1 1 45.8 99.8A3.6 2.6 0 1 1 38.6 99.8Z" android:fillColor="#FBD5DF"/>
+</group>
+<path android:pathData="M44.2 101A1.8 1.8 0 1 1 47.8 101A1.8 1.8 0 1 1 44.2 101Z" android:fillColor="#E0809C"/>
+<group android:rotation="-90" android:pivotX="70" android:pivotY="100.3">
+<path android:pathData="M66.7 100.3A3.3 2.4 0 1 1 73.3 100.3A3.3 2.4 0 1 1 66.7 100.3Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="-18" android:pivotX="73.5" android:pivotY="102.9">
+<path android:pathData="M70.2 102.9A3.3 2.4 0 1 1 76.8 102.9A3.3 2.4 0 1 1 70.2 102.9Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="54" android:pivotX="72.2" android:pivotY="107">
+<path android:pathData="M68.9 107A3.3 2.4 0 1 1 75.5 107A3.3 2.4 0 1 1 68.9 107Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="126" android:pivotX="67.8" android:pivotY="107">
+<path android:pathData="M64.5 107A3.3 2.4 0 1 1 71.1 107A3.3 2.4 0 1 1 64.5 107Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="198" android:pivotX="66.5" android:pivotY="102.9">
+<path android:pathData="M63.2 102.9A3.3 2.4 0 1 1 69.8 102.9A3.3 2.4 0 1 1 63.2 102.9Z" android:fillColor="#FBD5DF"/>
+</group>
+<path android:pathData="M68.3 104A1.7 1.7 0 1 1 71.7 104A1.7 1.7 0 1 1 68.3 104Z" android:fillColor="#E0809C"/>
+<group android:rotation="-90" android:pivotX="62" android:pivotY="74">
+<path android:pathData="M58.4 74A3.6 2.6 0 1 1 65.6 74A3.6 2.6 0 1 1 58.4 74Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="-18" android:pivotX="65.8" android:pivotY="76.8">
+<path android:pathData="M62.2 76.8A3.6 2.6 0 1 1 69.4 76.8A3.6 2.6 0 1 1 62.2 76.8Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="54" android:pivotX="64.4" android:pivotY="81.3">
+<path android:pathData="M60.8 81.3A3.6 2.6 0 1 1 68 81.3A3.6 2.6 0 1 1 60.8 81.3Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="126" android:pivotX="59.6" android:pivotY="81.3">
+<path android:pathData="M56 81.3A3.6 2.6 0 1 1 63.2 81.3A3.6 2.6 0 1 1 56 81.3Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="198" android:pivotX="58.2" android:pivotY="76.8">
+<path android:pathData="M54.6 76.8A3.6 2.6 0 1 1 61.8 76.8A3.6 2.6 0 1 1 54.6 76.8Z" android:fillColor="#FBD5DF"/>
+</group>
+<path android:pathData="M60.2 78A1.8 1.8 0 1 1 63.8 78A1.8 1.8 0 1 1 60.2 78Z" android:fillColor="#E0809C"/>
+<group android:rotation="-90" android:pivotX="50" android:pivotY="52.6">
+<path android:pathData="M47 52.6A3 2.2 0 1 1 53 52.6A3 2.2 0 1 1 47 52.6Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="-18" android:pivotX="53.2" android:pivotY="54.9">
+<path android:pathData="M50.2 54.9A3 2.2 0 1 1 56.2 54.9A3 2.2 0 1 1 50.2 54.9Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="54" android:pivotX="52" android:pivotY="58.8">
+<path android:pathData="M49 58.8A3 2.2 0 1 1 55 58.8A3 2.2 0 1 1 49 58.8Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="126" android:pivotX="48" android:pivotY="58.8">
+<path android:pathData="M45 58.8A3 2.2 0 1 1 51 58.8A3 2.2 0 1 1 45 58.8Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="198" android:pivotX="46.8" android:pivotY="54.9">
+<path android:pathData="M43.8 54.9A3 2.2 0 1 1 49.8 54.9A3 2.2 0 1 1 43.8 54.9Z" android:fillColor="#FBD5DF"/>
+</group>
+<path android:pathData="M48.5 56A1.5 1.5 0 1 1 51.5 56A1.5 1.5 0 1 1 48.5 56Z" android:fillColor="#E0809C"/>
+<group android:rotation="-90" android:pivotX="60" android:pivotY="27">
+<path android:pathData="M56.4 27A3.6 2.6 0 1 1 63.6 27A3.6 2.6 0 1 1 56.4 27Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="-18" android:pivotX="63.8" android:pivotY="29.8">
+<path android:pathData="M60.2 29.8A3.6 2.6 0 1 1 67.4 29.8A3.6 2.6 0 1 1 60.2 29.8Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="54" android:pivotX="62.4" android:pivotY="34.3">
+<path android:pathData="M58.8 34.3A3.6 2.6 0 1 1 66 34.3A3.6 2.6 0 1 1 58.8 34.3Z" android:fillColor="#FBD5DF"/>
+</group>
+<group android:rotation="126" android:pivotX="57.6" android:pivotY="34.3">
+<path android:pathData="M54 34.3A3.6 2.6 0 1 1 61.2 34.3A3.6 2.6 0 1 1 54 34.3Z" android:fillColor="#F2A9BE"/>
+</group>
+<group android:rotation="198" android:pivotX="56.2" android:pivotY="29.8">
+<path android:pathData="M52.6 29.8A3.6 2.6 0 1 1 59.8 29.8A3.6 2.6 0 1 1 52.6 29.8Z" android:fillColor="#FBD5DF"/>
+</group>
+<path android:pathData="M58.2 31A1.8 1.8 0 1 1 61.8 31A1.8 1.8 0 1 1 58.2 31Z" android:fillColor="#E0809C"/>
+<path android:pathData="M40 126Q49 121.5 60 121.5Q71 121.5 80 126Q70 129 60 129Q50 129 40 126Z" android:fillColor="#8A6A55"/>
+</group>
+</vector>

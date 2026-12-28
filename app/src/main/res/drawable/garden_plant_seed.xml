@@ -1,0 +1,9 @@
+<!-- Drawn by scripts/garden_art.py of the iOS app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="104dp" android:height="120dp" android:viewportWidth="104" android:viewportHeight="120">
+<group android:translateX="-8" android:translateY="-12">
+<group android:rotation="-18" android:pivotX="60" android:pivotY="119">
+<path android:pathData="M53.5 119A6.5 5 0 1 1 66.5 119A6.5 5 0 1 1 53.5 119Z" android:fillColor="#C79F7E"/>
+</group>
+<path android:pathData="M55 121Q60 124 65.500 120" android:strokeColor="#A67F60" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</group>
+</vector>

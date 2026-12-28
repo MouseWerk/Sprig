@@ -65,7 +65,7 @@ fun SpeechScreen() {
         languages.forEachIndexed { i, l ->
           if (i > 0) Line(56.dp)
           val names = remember(app.voice.voices, l, Strings.locale) { voiceNames(app.voice.all(l)) }
-          val value = if (names.isEmpty()) L("speechNoVoice") else if (prefs.voice(l) in names) names.getValue(prefs.voice(l)!!) else L("speechAutomatic")
+          val value = if (names.isEmpty()) (if (app.voice.loading) "" else L("speechNoVoice")) else if (prefs.voice(l) in names) names.getValue(prefs.voice(l)!!) else L("speechAutomatic")
           ListRow(languageName(l), icon = Icons.Rounded.Language, value = value, end = { Next() }) { nav.go("voices/$l") }
         }
       }
@@ -95,7 +95,7 @@ fun VoicesScreen(language: String) {
   }
   Screen(languageName(language), back = { nav.popBackStack() }) { p ->
     Page(p, spacing = 24.dp) {
-      Group { row(L("speechAutomatic"), L(if (voices.isEmpty()) "speechNoVoice" else "speechAutomaticText"), null) }
+      Group { row(L("speechAutomatic"), if (voices.isEmpty() && LocalApp.current.voice.loading) "" else L(if (voices.isEmpty()) "speechNoVoice" else "speechAutomaticText"), null) }
       if (voices.isNotEmpty()) Group {
         voices.forEachIndexed { i, v ->
           if (i > 0) Line()

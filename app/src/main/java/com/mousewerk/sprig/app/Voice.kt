@@ -28,7 +28,9 @@ class Voice(private val context: Context, private val prefs: Prefs) {
   private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
   /** Other apps' music gets quieter while a card is read, and comes back after. */
   private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).build()
-  private var ready: Boolean? = null
+  private var ready: Boolean? by mutableStateOf(null)
+  /** The engine is still telling which voices there are. */
+  val loading get() = ready == null
   private var waiting: (() -> Unit)? = null
   private var turn = 0
   private var done: ((Boolean) -> Unit)? = null
@@ -89,9 +91,12 @@ class Voice(private val context: Context, private val prefs: Prefs) {
     })
   }
 
+  /** Between two parts of a longer text. */
+  private var holding = false
+
   private fun finished(id: String?, ok: Boolean) {
     if (id != "$turn") return
-    audio.abandonAudioFocusRequest(focus)
+    if (!holding || !ok) { holding = false; audio.abandonAudioFocusRequest(focus) }
     done.also { done = null }?.invoke(ok)
   }
 
@@ -114,8 +119,9 @@ class Voice(private val context: Context, private val prefs: Prefs) {
   }
 
   /** [then] hears whether the text was read to the end; it isn't called after [stop]. */
-  fun speak(raw: String, language: String?, rate: Float = 1f, duck: Boolean = true, then: ((Boolean) -> Unit)? = null) {
-    stop()
+  fun speak(raw: String, language: String?, rate: Float = 1f, duck: Boolean = true, /** More follows at once: other sounds stay quiet in between. */ more: Boolean = false, then: ((Boolean) -> Unit)? = null) {
+    if (holding && ready == true && !tts.isSpeaking) { turn++; done = null; waiting = null } else stop()
+    holding = more
     val text = SpeechText.aloud(CardText.speakable(raw), language)
     if (text.isBlank()) { then?.let { main.post { it(true) } }; return }
     if (ready == false) { then?.let { main.post { it(false) } }; return }
@@ -134,6 +140,7 @@ class Voice(private val context: Context, private val prefs: Prefs) {
   }
 
   fun stop() {
+    holding = false
     turn++
     done = null
     waiting = null

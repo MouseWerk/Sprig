@@ -1,0 +1,14 @@
+<!-- Drawn by scripts/garden_art.py of the iOS app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="104dp" android:height="120dp" android:viewportWidth="104" android:viewportHeight="120">
+<group android:translateX="-8" android:translateY="-12">
+<path android:pathData="M56 126Q58.5 115 57 104H63Q62 115 65 126Z" android:fillColor="#8A6A55"/>
+<path android:pathData="M60.5 126V104H63Q62 115 65 126Z" android:fillColor="#6F5343"/>
+<path android:pathData="M60 74Q75.3 97.4 94 107Q94 110 90 110H30Q26 110 26 107Q44.7 97.4 60 74Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M60 74Q75.3 97.4 94 107Q94 110 90 110H66Q70 92 60 74Z" android:fillColor="#2E5E4E"/>
+<path android:pathData="M60 52Q72.6 74.1 88 83Q88 86 84 86H36Q32 86 32 83Q47.4 74.1 60 52Z" android:fillColor="#7DB596"/>
+<path android:pathData="M60 52Q72.6 74.1 88 83Q88 86 84 86H66Q70 69 60 52Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M60 30Q69.5 50.8 81 59Q81 62 77 62H43Q39 62 39 59Q50.5 50.8 60 30Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M60 30Q69.5 50.8 81 59Q81 62 77 62H66Q70 46 60 30Z" android:fillColor="#7DB596"/>
+<path android:pathData="M40 126Q49 121.5 60 121.5Q71 121.5 80 126Q70 129 60 129Q50 129 40 126Z" android:fillColor="#8A6A55"/>
+</group>
+</vector>

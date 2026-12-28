@@ -30,9 +30,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -186,7 +188,15 @@ private fun drop(r: Rect) = Path().apply {
 @Composable
 private fun Drop(modifier: Modifier, full: Boolean) {
   val tint = C.info
-  Canvas(modifier) { val p = drop(Rect(2f, 2f, size.width - 2, size.height * 0.94f)); if (full) drawPath(p, tint.copy(alpha = 0.18f)); drawPath(p, tint, style = Stroke(1.9.dp.toPx(), join = StrokeJoin.Round)) }
+  // Flat and in two tones, like the plants; a pale one is thirst
+  Canvas(modifier) {
+    val p = drop(Rect(2f, 2f, size.width - 2, size.height * 0.94f))
+    drawPath(p, tint.copy(alpha = if (full) 0.85f else 0.35f))
+    if (full) {
+      clipRect(left = size.width / 2) { drawPath(p, Color.Black.copy(alpha = 0.14f)) }
+      drawRoundRect(Color.White.copy(alpha = 0.65f), Offset(size.width * 0.26f, size.height * 0.46f), Size(size.width * 0.13f, size.height * 0.24f), CornerRadius(size.width * 0.07f))
+    }
+  }
 }
 
 /** One plant with a bubble over it: dew to tap, water it needs, or sleep while it rests. */

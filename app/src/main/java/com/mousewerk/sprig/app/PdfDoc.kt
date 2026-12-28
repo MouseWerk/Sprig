@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mousewerk.sprig.data.FileStore
 import com.mousewerk.sprig.data.Stroke
+import com.mousewerk.sprig.domain.PageCrop
+import com.mousewerk.sprig.domain.PageFlow
 import com.mousewerk.sprig.domain.PdfMarks
 import com.mousewerk.sprig.domain.PdfNotes
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,40 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     b.also { cache.put(index to width, it) }
   }
 
+  private val scans = HashMap<Int, PageCrop.Scan>()
+
+  /** What a page holds, without its marks. */
+  private suspend fun scan(index: Int): PageCrop.Scan = page(index) { p -> scans.getOrPut(index) { look(p, emptyList()) } } ?: PageCrop.Scan(emptyList(), 1.0)
+
+  private fun look(p: PdfRenderer.Page, hiding: List<PageFlow.Rect>): PageCrop.Scan {
+    val w = PageCrop.SAMPLE_WIDTH; val h = (w.toLong() * p.height / p.width).toInt().coerceIn(1, 1200)
+    val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    b.eraseColor(Color.WHITE)
+    val m = Matrix().apply { setScale(w.toFloat() / p.width, h.toFloat() / p.height) }
+    if (Build.VERSION.SDK_INT >= 35) p.render(b, null, m, RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY).setRenderFlags(0).build()) else p.render(b, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+    val px = IntArray(w * h)
+    b.getPixels(px, 0, w, 0, 0, w, h)
+    b.recycle()
+    for (r in hiding) for (y in maxOf(0, (r.top * h).toInt() - 1) until minOf(h, (r.bottom * h).toInt() + 2)) for (x in maxOf(0, (r.left * w).toInt() - 1) until minOf(w, (r.right * w).toInt() + 2)) px[y * w + x] = px[0]
+    return PageCrop.scan(px, w, h)
+  }
+
+  /** The visible part of each page without its margins. A few pages are enough to begin with; [all] looks at every one, for those that need more room. */
+  suspend fun margins(all: Boolean): Map<Int, PageCrop.Box> {
+    val out = HashMap<Int, PageCrop.Box>()
+    // Left and right pages often have different margins, and pages of another shape always
+    for (side in 0..1) {
+      val mine = (side until pages step 2).toList()
+      val first = PageCrop.samplePages(mine)
+      val seen = (if (all) mine else first).associateWith { scan(it) }
+      val shapes = mine.groupBy { p -> seen[p]?.let { (it.aspect * 50).toInt() } }
+      val groups = shapes.filterKeys { it != null }.mapValues { (_, l) -> PageCrop.Group(PageCrop.samplePages(l.filter { it in seen }).map { seen.getValue(it) }) }
+      val usual = shapes.filterKeys { it != null }.maxByOrNull { it.value.size }?.key
+      for ((shape, l) in shapes) { val g = groups[shape ?: usual] ?: continue; for (p in l) (seen[p]?.let(g::box) ?: if (p in seen) null else g.box)?.let { out[p] = it } }
+    }
+    return out
+  }
+
   /** A part of a page as its own sharp picture. */
   suspend fun crop(index: Int, r: PageRect): Bitmap? = page(index) { p ->
     val wide = (r.right - r.left).coerceAtLeast(0.01f)
@@ -95,7 +131,25 @@ class PdfDoc private constructor(private val fd: ParcelFileDescriptor, private v
     b
   }
 
-  class Selection(val text: String, val rects: List<PageRect>)
+  /** [more]: what else is selected, where the text flows over several pages. */
+  class Selection(val text: String, val rects: List<PageRect>, val more: List<Pair<Int, Selection>> = emptyList()) {
+    val all: String get() = (listOf(text) + more.map { it.second.text }).joinToString("\n")
+  }
+
+  /** The characters [from] until [to] of a page's text. */
+  @RequiresApi(35)
+  suspend fun select(index: Int, from: Int, to: Int): Selection? = page(index) { p ->
+    p.selectContent(SelectionBoundary(from), SelectionBoundary(to))?.selectedTextContents?.let { list ->
+      Selection(list.joinToString("\n") { it.text }.trim(), list.flatMap { t -> t.bounds.map { PageRect(it.left / p.width, it.top / p.width, it.right / p.width, it.bottom / p.width) } })
+    }?.takeIf { it.text.isNotEmpty() }
+  }
+
+  /** The lines of a page's text with their places. */
+  @RequiresApi(35)
+  suspend fun lines(index: Int): List<PageFlow.Line> = page(index) { FlowText.lines(it) }.orEmpty()
+
+  /** What a page holds besides the text at [hiding]. */
+  suspend fun picture(index: Int, hiding: List<PageFlow.Rect>): PageCrop.Scan = page(index) { look(it, hiding) } ?: PageCrop.Scan(emptyList(), 1.0)
 
   @RequiresApi(35)
   suspend fun select(index: Int, from: Pair<Float, Float>, to: Pair<Float, Float>): Selection? = page(index) { p ->

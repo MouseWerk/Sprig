@@ -1,0 +1,19 @@
+<!-- Drawn by scripts/garden_art.py of the iOS app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="104dp" android:height="56dp" android:viewportWidth="104" android:viewportHeight="56">
+<group android:translateX="-8" android:translateY="-116">
+<path android:pathData="M40 150h40v12h-40Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M8 152A18 18 0 1 1 44 152A18 18 0 1 1 8 152Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M76 152A18 18 0 1 1 112 152A18 18 0 1 1 76 152Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M28 142A20 20 0 1 1 68 142A20 20 0 1 1 28 142Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M54 142A20 20 0 1 1 94 142A20 20 0 1 1 54 142Z" android:fillColor="#4C8A6E"/>
+<path android:pathData="M8.7 148.8A14.4 14.4 0 1 1 37.5 148.8A14.4 14.4 0 1 1 8.7 148.8Z" android:fillColor="#7DB596"/>
+<path android:pathData="M76.7 148.8A14.4 14.4 0 1 1 105.5 148.8A14.4 14.4 0 1 1 76.7 148.8Z" android:fillColor="#7DB596"/>
+<path android:pathData="M28.8 138.4A16 16 0 1 1 60.8 138.4A16 16 0 1 1 28.8 138.4Z" android:fillColor="#7DB596"/>
+<path android:pathData="M54.8 138.4A16 16 0 1 1 86.8 138.4A16 16 0 1 1 54.8 138.4Z" android:fillColor="#7DB596"/>
+<path android:pathData="M13.6 145.2A6.3 6.3 0 1 1 26.2 145.2A6.3 6.3 0 1 1 13.6 145.2Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M81.6 145.2A6.3 6.3 0 1 1 94.2 145.2A6.3 6.3 0 1 1 81.6 145.2Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M34.2 134.4A7 7 0 1 1 48.2 134.4A7 7 0 1 1 34.2 134.4Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M60.2 134.4A7 7 0 1 1 74.2 134.4A7 7 0 1 1 60.2 134.4Z" android:fillColor="#A9D3B8"/>
+<path android:pathData="M14 158H106A6 6 0 0 1 112 164V164A6 6 0 0 1 106 170H14A6 6 0 0 1 8 164V164A6 6 0 0 1 14 158Z" android:fillColor="#4C8A6E"/>
+</group>
+</vector>
