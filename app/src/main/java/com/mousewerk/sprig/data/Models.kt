@@ -2,6 +2,8 @@ package com.mousewerk.sprig.data
 
 import com.mousewerk.sprig.domain.CardSource
 import com.mousewerk.sprig.domain.ExamPlan
+import com.mousewerk.sprig.domain.PageCover
+import com.mousewerk.sprig.domain.PagePlace
 import com.mousewerk.sprig.domain.SrsState
 import java.time.Instant
 
@@ -23,6 +25,8 @@ data class Card(
   val srs: SrsState? = null, val learned: Boolean = false, val unsure: Boolean = false,
   /** Out of every round until it is resumed; the schedule waits. */
   val paused: Boolean = false, val tags: List<String> = emptyList(),
+  /** Where in a PDF it comes from. */
+  val place: PagePlace? = null,
 ) {
   val status get() = if (learned) CardStatus.LEARNED else if (unsure) CardStatus.UNSURE else CardStatus.NEW
   val source get() = CardSource(index, question, answer)
@@ -39,6 +43,8 @@ data class Document(
   val id: String, val name: String, val fileName: String, val folderId: String?, val createdAt: Instant,
   /** The page read to, counted from 0. */
   val page: Int = 0, val totalPages: Int = 0, val lastReadAt: Instant? = null, val bookmarks: List<Int> = emptyList(),
+  /** Parts of the pages that are covered for learning. */
+  val covers: List<PageCover> = emptyList(),
 ) {
   val progress: Float get() = if (totalPages > 0) ((page + 1f) / totalPages).coerceAtMost(1f) else 0f
 }

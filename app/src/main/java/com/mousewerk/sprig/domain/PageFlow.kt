@@ -141,6 +141,19 @@ object PageFlow {
     return "$text $next"
   }
 
+  /**
+   * [tight] is only as high as the letters that are there: "zusammen." is lower than "Das Herz".
+   * The line's full height, from the top of tall letters to the bottom of deep ones, makes lines comparable.
+   * [grain]: the bounds come in whole points, rounded outward, which adds a point or so in all.
+   */
+  fun fullHeight(text: String, tight: Rect, grain: Double = 0.0): Rect {
+    val tall = text.any { it.isUpperCase() || it.isDigit() || it in "bdfhklijtäöüß([{/|!?\"'„“”‚‘’%&" || it.code in 0xE0..0xFF }
+    val deep = text.any { it in "gjpqy,;()[]{}/|„‚ç" }
+    if (text.none { it.isLetterOrDigit() } || tall && deep) return tight
+    val em = max(tight.height / 2, tight.height - 1.3 * grain) / ((if (tall) 0.7 else 0.46) + (if (deep) 0.21 else 0.0))
+    return Rect(tight.left, tight.top - if (tall) 0.0 else 0.24 * em, tight.right, tight.bottom + if (deep) 0.0 else 0.21 * em)
+  }
+
   /** The usual height of the document's lines, by how much text has it. */
   fun usualSize(lines: List<Line>): Double {
     val sorted = lines.filter { it.text.length > 1 }.sortedBy { it.rect.height }
@@ -166,8 +179,10 @@ object PageFlow {
       for (l in column) {
         if (l.text.isEmpty()) { out += Block(Kind.CUTOUT, page, l.rect); previous = null; continue }
         val text = l.text.trim()
-        val item = isItem(text)
-        val heading = usual > 0 && l.rect.height >= usual * 1.15 && text.length < 200 && !item
+        val large = usual > 0 && l.rect.height >= usual * 1.15 && text.length < 200
+        // "3. Effects" in larger print is a heading, not a list
+        val item = isItem(text) && !(large && text.first().isDigit())
+        val heading = large && !item
         val p = previous; val last = out.lastOrNull()
         if (p != null && last != null && last.kind != Kind.CUTOUT && !item && sameParagraph(p, l, last, heading, left, right, step)) out[out.lastIndex] = append(l, text, last, page)
         // The sentence goes on at the top of the next column

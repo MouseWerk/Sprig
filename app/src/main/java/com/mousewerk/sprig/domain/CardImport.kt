@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
-data class CardPair(val question: String, val answer: String, /** Only Anki brings some along. */ val tags: List<String> = emptyList())
+data class CardPair(val question: String, val answer: String, /** Only Anki brings some along. */ val tags: List<String> = emptyList(), /** Where in a PDF it comes from. */ val place: PagePlace? = null)
 
 /**
  * Turns pasted or imported text (CSV, TSV, "a -> b" lines, Anki text exports,

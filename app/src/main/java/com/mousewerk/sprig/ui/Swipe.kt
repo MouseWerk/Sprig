@@ -566,6 +566,7 @@ private fun BoxScope.Face(item: SwipeQueue.Item<Card>, card: Card, back: Boolean
             Text(backName, style = T.footBold, color = C.sprig)
             val style = (if (long) type.answer else type.prompt).copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             if (marking && visible) Highlightable(rear, style, !long, setText) else CardContent(rear, style, center = !long, revealed = picture?.masks ?: emptyMap())
+            if (visible && !marking) InPdfButton(card)
           }
         }
       }

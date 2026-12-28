@@ -11,4 +11,6 @@
   <color name="mark_stem">#0C1814</color>
   <color name="mark_left">#2E5C4E</color>
   <color name="mark_right">#526B63</color>
+  <color name="again">#C00014</color>
+  <color name="hard">#8F6200</color>
 </resources>

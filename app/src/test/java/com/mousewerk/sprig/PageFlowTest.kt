@@ -109,4 +109,28 @@ class PageFlowTest {
     val page = listOf(F.Line("3. Effects", F.Rect(0.1, 0.05, 0.5, 0.075)), F.Line("My Script", F.Rect(0.1, 0.02, 0.3, 0.035))) + (2..8).map { line("Some text on the page", it) }
     assertEquals(listOf("3. Effects"), F.body(3) { page }.take(1).map { it.text })
   }
+
+  @Test fun aNumberedHeadingIsNoList() {
+    val b = flow(line("3. Effects", 0, right = 0.4, size = 0.022), line("Most drugs act on receptors.", 3), line("1. First", 5, right = 0.3), line("2. Second", 6, right = 0.3))
+    assertEquals(listOf(F.Kind.HEADING, F.Kind.PARAGRAPH, F.Kind.ITEM, F.Kind.ITEM), b.map { it.kind })
+  }
+
+  @Test fun linesWithoutTallLettersAreNoSmallerPrint() {
+    // Print of 0.01 per em on one baseline, as high as its letters
+    fun tight(top: Double, bottom: Double) = F.Rect(0.1, 0.5 - top * 0.01, 0.9, 0.5 + bottom * 0.01)
+    val full = tight(0.7, 0.21)
+    for ((text, r) in listOf("Das Herz pumpt" to full, "zusammen." to tight(0.46, 0.0), "Kammern" to tight(0.7, 0.0), "genug" to tight(0.46, 0.21))) {
+      val it = F.fullHeight(text, r)
+      assertEquals(text, full.top, it.top, 1e-9); assertEquals(text, full.bottom, it.bottom, 1e-9)
+    }
+    assertEquals(tight(0.3, 0.0), F.fullHeight("—", tight(0.3, 0.0)))
+  }
+
+  /** As measured: text of 10 points on a page of 842, in whole points. */
+  @Test fun roundedBoundsAreNoOtherPrint() {
+    fun measured(text: String, points: Int) = F.fullHeight(text, F.Rect(0.1, 0.2, 0.9, 0.2 + points / 842.0), 1 / 842.0).height * 842
+    val usual = measured("Das Herz pumpt", 10)
+    for (h in listOf(measured("zusammen.", 6), measured("sich über die Vorhöfe aus.", 8), measured("genug", 8))) assertEquals(usual, h, usual * 0.12)
+    assertTrue(measured("Das Herz und seine Erregung", 17) > usual * 1.15)
+  }
 }

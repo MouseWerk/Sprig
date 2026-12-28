@@ -39,13 +39,15 @@ data class BackupFile(
   val tracks: List<TrackData> = emptyList(), val reflections: List<ReflectionData> = emptyList(),
   val stats: UserStats? = null, val grove: GroveEconomy? = null, val prefs: Map<String, String> = emptyMap(),
   val files: Map<String, Map<String, @Serializable(Base64Bytes::class) Blob>> = emptyMap(), val skipped: List<String> = emptyList(),
+  /** Added in 3.4. */ val plans: List<ExamSchedule>? = null,
 ) {
   @Serializable data class DeckData(val id: String, val name: String, val icon: String, val createdAt: @Contextual Instant, val direction: String = "normal",
     val examDate: String? = null, val notes: String = "", val folderID: String? = null, val learned: List<Int> = emptyList(), val unsure: List<Int> = emptyList(), val cards: List<CardData> = emptyList())
-  @Serializable data class CardData(val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val uid: String? = null, val paused: Boolean? = null, val tags: List<String>? = null)
+  @Serializable data class CardData(val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val uid: String? = null, val paused: Boolean? = null, val tags: List<String>? = null,
+    /** Added in 3.4. */ val source: PagePlace? = null)
   @Serializable data class FolderData(val id: String, val name: String, val kind: String, val parentID: String? = null, val createdAt: @Contextual Instant)
   @Serializable data class DocumentData(val id: String, val name: String, val fileName: String, val folderID: String? = null, val createdAt: @Contextual Instant,
-    val page: Int = 0, val totalPages: Int = 0, val lastReadAt: @Contextual Instant? = null, val bookmarks: List<Int>? = null)
+    val page: Int = 0, val totalPages: Int = 0, val lastReadAt: @Contextual Instant? = null, val bookmarks: List<Int>? = null, val covers: List<PageCover>? = null)
   @Serializable data class TrackData(val id: String, val name: String, val fileName: String, val folderID: String? = null, val createdAt: @Contextual Instant, val duration: Double = 0.0, val position: Double = 0.0)
   @Serializable data class ReflectionData(val deckID: String, val deckName: String, val note: String, val cardsReviewed: Int, val accuracy: Int, val createdAt: @Contextual Instant)
 
@@ -57,7 +59,20 @@ data class BackupFile(
 }
 
 data class RestoreResult(val decks: Int, val audio: Int, val documents: Int, /** Files of the backup that could not be written. */ val failed: List<String>,
-  /** Names of what the backup itself holds only in part, as its files were left out. */ val missing: List<String> = emptyList())
+  /** Names of what the backup itself holds only in part, as its files were left out. */ val missing: List<String> = emptyList(),
+  /** Cards of decks that are still there, which the decks no longer have. */ val gone: List<MissingCard> = emptyList())
+
+/** A card only the backup has. Nothing brings it back but the user. */
+data class MissingCard(val deckId: String, val card: BackupFile.CardData, val learned: Boolean, val unsure: Boolean) {
+  companion object {
+    /** Those of a deck in the backup that the device lacks: neither the card itself, in whatever deck it is now, nor one with the same text in this deck. */
+    fun of(d: BackupFile.DeckData, uids: Set<String>, texts: Set<Pair<String, String>>): List<MissingCard> {
+      val learned = d.learned.toSet(); val unsure = d.unsure.toSet(); val seen = texts.toHashSet()
+      return d.cards.filter { c -> if (c.uid != null && c.uid in uids) false else seen.add(c.question to c.answer) }
+        .map { MissingCard(d.id, it, it.index in learned, it.index !in learned && it.index in unsure) }
+    }
+  }
+}
 
 /** Marks in PDFs lie next to them. Only backups of the Android app have this kind; the iOS app passes over it. */
 private const val INK = "ink"
@@ -76,14 +91,14 @@ fun Store.backupSnapshot(): Pair<BackupFile, List<Pair<String, String>>> {
     decks = decks.map { d ->
       val own = cards[d.id].orEmpty()
       BackupFile.DeckData(d.id, d.name, d.icon, d.createdAt, d.direction.raw, d.examDate, d.notes, d.folderId, own.filter { it.learned }.map { it.index }, own.filter { it.unsure }.map { it.index },
-        own.map { BackupFile.CardData(it.index, it.question, it.answer, it.srs, it.uid, it.paused, it.tags) })
+        own.map { BackupFile.CardData(it.index, it.question, it.answer, it.srs, it.uid, it.paused, it.tags, it.place) })
     },
     folders = folders.map { BackupFile.FolderData(it.id, it.name, it.kind.raw, it.parentId, it.createdAt) },
-    documents = documents.map { BackupFile.DocumentData(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.page, it.totalPages, it.lastReadAt, it.bookmarks.ifEmpty { null }) },
+    documents = documents.map { BackupFile.DocumentData(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.page, it.totalPages, it.lastReadAt, it.bookmarks.ifEmpty { null }, it.covers.ifEmpty { null }) },
     tracks = tracks.map { BackupFile.TrackData(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.duration, it.position) },
     reflections = reflections().map { BackupFile.ReflectionData(it.deckId, it.deckName, it.note, it.cardsReviewed, it.accuracy, it.createdAt) },
     stats = stats, grove = grove,
-    prefs = Prefs.backupKeys.mapNotNull { k -> prefs.chosen(k)?.let { k to it } }.toMap(),
+    prefs = Prefs.backupKeys.mapNotNull { k -> prefs.chosen(k)?.let { k to it } }.toMap(), plans = plans.ifEmpty { null },
   ) to refs.toList()
 }
 
@@ -164,6 +179,11 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
   for (d in newDecks) for (c in d.cards) for (f in CardText.imageFiles(c.question + "\n" + c.answer)) if (!put("images", f) && b.files["images"]?.containsKey(f) != true) missing += d.name
   // Decks that are here already may still lack a picture an earlier attempt had no space for
   if (newDecks.size < b.decks.size && b.files["images"].orEmpty().isNotEmpty()) usedImages().forEach { if (b.files["images"]!!.containsKey(it)) put("images", it) }
+  val gone = if (newDecks.size == b.decks.size) emptyList() else {
+    val uids = db.query("SELECT uid FROM card") { it.string(0) }.toHashSet()
+    b.decks.filter { it.id in haveDecks }.distinctBy { it.id }.flatMap { d -> MissingCard.of(d, uids, db.query("SELECT question, answer FROM card WHERE deck_id=?", d.id) { it.string(0) to it.string(1) }.toSet()) }
+  }
+  for (m in gone) for (f in CardText.imageFiles(m.card.question + "\n" + m.card.answer)) put("images", f)
   fun lacks(kind: String, file: String, name: String) { if (b.files[kind]?.containsKey(file) != true) missing += name }
   val docs = b.documents.filter { it.id !in haveDocs && put("library", it.fileName).also { ok -> if (!ok) lacks("library", it.fileName, it.name) } }
   val audio = b.tracks.filter { it.id !in haveTracks && put("audio", it.fileName).also { ok -> if (!ok) lacks("audio", it.fileName, it.name) } }
@@ -178,13 +198,14 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
       for (c in d.cards) {
         val uid = c.uid?.takeIf { it.isNotEmpty() && it !in taken } ?: UUID.randomUUID().toString().uppercase()
         taken += uid
-        insertCard(Card(uid, d.id, c.index, c.question, c.answer, c.srs, c.index in learned, c.index !in learned && c.index in unsure, c.paused ?: false, Tags.normalize(c.tags.orEmpty())))
+        insertCard(Card(uid, d.id, c.index, c.question, c.answer, c.srs, c.index in learned, c.index !in learned && c.index in unsure, c.paused ?: false, Tags.normalize(c.tags.orEmpty()), c.source))
       }
     }
     for (f in b.folders) if (f.id !in haveFolders) save(Folder(f.id, f.name, FolderKind.of(f.kind), f.parentID, f.createdAt))
     for (d in docs) save(Document(d.id, d.name, d.fileName, d.folderID, d.createdAt, d.page, d.totalPages, d.lastReadAt,
-      d.bookmarks.orEmpty().filter { it >= 0 && (d.totalPages == 0 || it < d.totalPages) }.distinct().sorted()))
+      d.bookmarks.orEmpty().filter { it >= 0 && (d.totalPages == 0 || it < d.totalPages) }.distinct().sorted(), PageCover.sorted(d.covers.orEmpty())))
     for (t in audio) save(Track(t.id, t.name, t.fileName, t.folderID, t.createdAt, t.duration, t.position))
+    if (!b.plans.isNullOrEmpty()) keepPlans(plans + b.plans)
     b.stats?.let { updateStats(DeviceSync.stats(null, stats, it)) }
     b.grove?.let { updateGrove(DeviceSync.restoredGrove(grove, it)) }
     val have = reflections().map { it.deckId to it.createdAt.epochSecond }.toSet()
@@ -193,7 +214,26 @@ fun Store.mergeBackup(b: BackupFile): RestoreResult {
   for ((k, v) in b.prefs) if (k in Prefs.backupKeys && prefs.chosen(k) == null) prefs.set(k, v)
   reload()
   onChange()
-  return RestoreResult(newDecks.size, audio.size, docs.size, failed, missing.toList())
+  return RestoreResult(newDecks.size, audio.size, docs.size, failed, missing.toList(), gone)
+}
+
+/** Puts cards a restore found missing back at the end of their decks, as they were in the backup. */
+fun Store.bringBack(gone: List<MissingCard>): Int {
+  var count = 0
+  db.transaction {
+    for ((deck, cards) in gone.groupBy { it.deckId }) {
+      if (deck(deck) == null) continue
+      var next = db.count("SELECT COALESCE(MAX(idx), -1) + 1 FROM card WHERE deck_id=?", deck)
+      for (m in cards.sortedBy { it.card.index }) {
+        val c = m.card
+        insertCard(Card(c.uid?.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString().uppercase(), deck, next++, c.question, c.answer, c.srs, m.learned, m.unsure, c.paused ?: false, Tags.normalize(c.tags.orEmpty()), c.source))
+        count++
+      }
+    }
+  }
+  reload()
+  onChange()
+  return count
 }
 
 /** Backup file of the original app (versions 1 and 2), read into the current format. */

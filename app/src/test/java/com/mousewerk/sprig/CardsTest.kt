@@ -267,4 +267,152 @@ class CardsTest {
     assertEquals(true, merged(null, false, true)); assertEquals(true, merged(null, true, false)); assertEquals(false, merged(null, false, false))
     assertEquals("resumed on the guest", false, merged(true, true, false)); assertEquals("resumed on the host", false, merged(true, false, true))
   }
+
+  @Test fun missingCardsComeBackOnlyWhenAsked() {
+    val d = s.createDeck("A", cards = listOf(CardPair("1", "a", listOf("x")), CardPair("2", "b"), CardPair("3", "c")))
+    val (b, _) = s.backupSnapshot()
+    val (one, two, _) = s.cards(d.id)
+    s.delete(one); s.saveCard(two, "2, better", "b")
+    val r = s.mergeBackup(b)
+    assertEquals(0, r.decks); assertEquals(listOf("1"), r.gone.map { it.card.question }); assertEquals(listOf("2, better", "3"), s.cards(d.id).map { it.question })
+    assertEquals(1, s.bringBack(r.gone))
+    val back = s.cards(d.id).last()
+    assertEquals(listOf("1", one.uid, listOf("x")), listOf(back.question, back.uid, back.tags)); assertEquals(3, s.cards(d.id).size)
+    assertTrue(s.mergeBackup(b).gone.isEmpty())
+    // Backups before 3.1 know no card ids: the text decides
+    val old = b.copy(decks = b.decks.map { k -> k.copy(cards = k.cards.map { it.copy(uid = null) }) })
+    assertEquals(listOf("2"), s.mergeBackup(old).gone.map { it.card.question })
+  }
+
+  @Test fun aCardKnowsItsPageInBackupsAndSyncs() {
+    val place = com.mousewerk.sprig.domain.PagePlace("DOC", 4, listOf(0.1, 0.2, 0.5, 0.05))
+    val d = s.createDeck("PDF", cards = listOf(CardPair("q", "a", place = place), CardPair("r", "b")))
+    assertEquals(listOf(place, null), s.cards(d.id).map { it.place })
+    val (b, refs) = s.backupSnapshot(); val out = ByteArrayOutputStream(); Backup.write(b, refs, t.files, out)
+    val o = TestStore(); o.store.mergeBackup(Backup.read(out.toByteArray().inputStream(), File(t.root, "spill")))
+    assertEquals(listOf(place, null), o.store.cards(d.id).map { it.place })
+
+    // An app before 3.4 sends none, which takes nothing away
+    val mine = s.deviceSnapshot(); val without = mine.copy(cards = mine.cards.map { it.copy(source = null) })
+    assertEquals(place, DeviceSync.merge(mine, mine, without.copy(cards = without.cards.map { it.copy(answer = "neu") })).cards[0].source)
+    // and doesn't bring a card back that was deleted here
+    assertTrue(DeviceSync.merge(mine, mine.copy(cards = emptyList()), without).cards.isEmpty())
+    // Updated, it gets the place although nothing else changed
+    val u = TestStore(); u.store.applySync(without, u.store.deviceSnapshot()); assertNull(u.store.cards(d.id)[0].place)
+    u.store.applySync(mine, u.store.deviceSnapshot()); assertEquals(place, u.store.cards(d.id)[0].place)
+
+    // Taken off stays taken off, on both devices
+    s.removePlace(card(d, 0)); val off = s.deviceSnapshot()
+    val merged = DeviceSync.merge(mine, off, u.store.deviceSnapshot()); assertTrue(merged.cards[0].source!!.isRemoved)
+    u.store.applySync(merged, u.store.deviceSnapshot()); assertTrue(u.store.cards(d.id)[0].place!!.isRemoved)
+  }
+
+  @Test fun coversOnPages() {
+    val small = PageCover(0, listOf(0.1, 0.2, 0.2, 0.03)); val big = PageCover(0, listOf(0.05, 0.1, 0.6, 0.3)); val far = PageCover(0, listOf(0.1, 0.8, 0.2, 0.03))
+    val all = listOf(big, small, far)
+    assertEquals(small, PageCover.at(all, 0, 0.15, 0.21))
+    assertEquals(big, PageCover.at(all, 0, 0.5, 0.3))
+    assertEquals(null, PageCover.at(all, 1, 0.15, 0.21))
+    val f = PageCover.frame(small.area!!, PageFlow.Rect(0.08, 0.15, 0.9, 0.95))
+    assertEquals(listOf(0.08, 0.15, 0.9, 0.35), listOf(f.left, f.top, f.right, f.bottom).map { Math.round(it * 1000) / 1000.0 })
+  }
+
+  @Test fun placesInPages() {
+    val p = com.mousewerk.sprig.domain.PagePlace.of("D", 2, listOf(PageFlow.Rect(0.1, 0.2, 0.5, 0.25), PageFlow.Rect(0.1, 0.25, 0.3, 0.3)))
+    assertEquals(listOf(0.1, 0.2, 0.4, 0.1), p.rect); assertEquals(0.5, p.area!!.right, 1e-9)
+    assertEquals(p, com.mousewerk.sprig.domain.PagePlace.read(p.stored())); assertNull(com.mousewerk.sprig.domain.PagePlace.read("nonsense"))
+    assertNull(p.copy(rect = listOf(0.1)).area); assertNull(p.copy(rect = null).area)
+  }
+
+  private fun exam(vararg r: ExamSchedule.Reading, date: String = "2027-01-31", weekdays: List<Int> = (1..7).toList(), decks: List<String> = emptyList()) =
+    ExamSchedule("P", "Exam", date, weekdays, decks, r.toList(), java.time.Instant.EPOCH)
+
+  /** The numbers are the same in the iOS app's test. */
+  @Test fun aPlanSpreadsThePagesLeft() {
+    var p = exam(ExamSchedule.Reading.of("D", 11, 110))
+    assertEquals(10, p.studyDays("2027-01-18").size)
+    assertEquals(listOf(ExamSchedule.Portion("D", 10, 0, 11, 100)), p.portions("2027-01-18"))
+    p = p.note(14, "D", "2027-01-18")!!
+    assertNull(p.note(60, "D", "2027-01-18")); assertNull(p.note(12, "D", "2027-01-18"))
+    assertEquals(listOf(ExamSchedule.Portion("D", 10, 4, 15, 96)), p.portions("2027-01-18"))
+    assertEquals(listOf(ExamSchedule.Portion("D", 11, 0, 15, 96)), p.portions("2027-01-19"))
+    assertEquals(48, p.portions("2027-01-26").first().pages)
+    val mondays = exam(ExamSchedule.Reading.of("D", 1, 20), weekdays = listOf(1))
+    assertEquals(listOf("2027-01-18", "2027-01-25"), mondays.studyDays("2027-01-18"))
+    assertEquals(10, mondays.portions("2027-01-18").first().pages); assertEquals(0, mondays.portions("2027-01-19").first().pages)
+    assertEquals(listOf("2027-01-29", "2027-01-30"), p.studyDays("2027-01-29")); assertEquals(listOf("2027-01-29"), mondays.studyDays("2027-01-29"))
+    assertTrue(p.studyDays("2027-01-31").isEmpty()); assertEquals(0, p.portions("2027-02-02").first().pages)
+    fun typed(a: String, b: String, c: String, old: ExamSchedule.Reading? = null) = ExamSchedule.Reading.typed("D", a, b, c, 50, old, "x")
+    assertEquals(ExamSchedule.Reading.of("D", 1, 50, 0, "x"), typed("", "900", ""))
+    assertEquals(ExamSchedule.Reading.of("D", 50, 50, 50, "x"), typed("60", "10", "99"))
+    val old = ExamSchedule.Reading.of("D", 1, 50, 7, "w")
+    assertEquals(old, typed("1", "50", "7", old))
+  }
+
+  @Test fun plansAreKeptSyncedAndBackedUp() {
+    val store = TestStore().store
+    val d = store.createDeck("A", DeckIcon.DEFAULT, listOf(CardPair("1", "a")))
+    val day = DayKey.of(java.time.LocalDate.now().plusDays(20))
+    store.save(exam(ExamSchedule.Reading.of("D", 1, 60), date = day, decks = listOf(d.id)))
+    assertEquals(day, store.deck(d.id)!!.examDate); assertEquals(1, store.todayPlan(only = listOf(d.id)).total); assertEquals(0, store.todayPlan(only = emptyList()).total)
+    store.noteReading(2, "D")
+    assertEquals(3, store.plans.single().readings.single().read)
+    val kept = store.plans
+    store.reload(); assertEquals(kept, store.plans)
+    val target = TestStore().store
+    target.mergeBackup(store.backupSnapshot().first)
+    assertEquals(kept, target.plans)
+
+    fun snapshot(p: List<ExamSchedule>?) = DeviceSync.Snapshot(plans = p)
+    val p = exam(ExamSchedule.Reading.of("D", 1, 60)); val more = p.note(5, "D", "2027-01-18")!!; val renamed = p.copy(name = "B")
+    fun merge(b: List<ExamSchedule>?, h: List<ExamSchedule>?, g: List<ExamSchedule>?) = DeviceSync.merge(b?.let(::snapshot), snapshot(h), snapshot(g)).plans
+    assertEquals(listOf(p), merge(null, listOf(p), null))
+    assertEquals(emptyList<ExamSchedule>(), merge(listOf(p), listOf(p), emptyList()))
+    assertEquals(listOf(renamed), merge(listOf(p), listOf(p), listOf(renamed)))
+    assertEquals(listOf(more), merge(listOf(p), listOf(renamed), listOf(more)))
+    assertNull(DeviceSync.shared(snapshot(listOf(p)), "3.3.0").plans); assertEquals(listOf(p), DeviceSync.shared(snapshot(listOf(p)), "3.4.0").plans)
+    // Deleted on the other device, and read on here meanwhile
+    val was = store.deviceSnapshot()
+    store.applySync(was.copy(plans = null), was); assertEquals(kept, store.plans)
+    store.applySync(was.copy(plans = emptyList()), was); assertTrue(store.plans.isEmpty())
+  }
+
+  @Test fun weakTopicsComeFirst() {
+    val now = java.time.Instant.ofEpochSecond(1_800_000_000)
+    fun item(i: Int, tags: List<String>, due: Int) = WeakTopics.Item("D", i, tags, now.plusSeconds(due * 86_400L), 10.0)
+    val topics = WeakTopics.rank((0 until 5).map { item(it, listOf("Fresh"), 10) } + (5 until 30).map { item(it, listOf("old", "x"), -it) } + (30 until 34).map { item(it, listOf("few"), -90) }, now)
+    assertEquals(listOf("old", "x", "Fresh"), topics.map { it.tag })
+    assertEquals(1.0, topics[2].known, 0.0); assertEquals(25, topics[0].cards); assertEquals(20, topics[0].weakest.size); assertEquals(29, topics[0].weakest.first().index)
+    assertEquals(0.9, WeakTopics.known(item(0, emptyList(), 0), now), 0.001)
+  }
+
+  /** The same texts as in the iOS app's test. */
+  @Test fun wordsAreFoundInPages() {
+    val text = PageText("v1", listOf("Nichts", "Die Herz-\nfrequenz  steigt.\u000C", "HERZFREQUENZ und Blut-\nDruck"))
+    assertEquals(listOf("Nichts", "Die Herzfrequenz steigt.", "HERZFREQUENZ und Blut- Druck"), text.pages)
+    assertEquals(text.pages, PageText.read(text.file)!!.pages)
+    val hit = text.hit("herzfrequenz")!!
+    assertEquals(listOf(1, 2, "Die Herzfrequenz steigt.", "Herzfrequenz"), listOf(hit.page, hit.pages, hit.snippet, hit.snippet.substring(hit.at)))
+    assertNull(text.hit("fehlt")); assertNull(text.hit("  "))
+    val long = PageText("", listOf("wort ".repeat(30) + "Übung " + "mehr ".repeat(30))).hit("ubung")!!
+    assertEquals("… " + "wort ".repeat(7) + "Übung " + "mehr ".repeat(15).trim() + " …", long.snippet)
+    assertEquals("Übung", long.snippet.substring(long.at))
+  }
+
+  @Test fun answersFromTheWidgetCountAndCanBeTakenBack() {
+    val store = TestStore().store
+    val d = store.createDeck("A", DeckIcon.DEFAULT, listOf(CardPair("![img](cardimg/a.png)", "x"), CardPair("\$x^2\$", "y"), CardPair("one", "==eins=="), CardPair("two", "zwei")))
+    val (card, due) = store.widgetCard()
+    assertEquals(listOf("one", "eins", 4), listOf(card!!.front, card.back, due))
+    val before = store.stats
+    store.answerInWidget(card.uid, Grade.GOOD); store.answerInWidget("gone", Grade.GOOD)
+    assertEquals("two", store.widgetCard().first!!.front)
+    assertEquals(1, store.widgetAnswerCount); assertTrue(store.card(card.uid)!!.learned)
+    store.reload(); store.undoWidgetAnswers()
+    assertNull(store.card(card.uid)!!.srs); assertEquals(before.totalXp, store.stats.totalXp); assertEquals(0, store.widgetAnswerCount); assertEquals(d.id, store.card(card.uid)!!.deckId)
+    // Graded again in the app: that stays
+    store.answerInWidget(card.uid, Grade.GOOD); store.swipe(store.card(card.uid)!!, Grade.AGAIN, 3)
+    val graded = store.card(card.uid)!!.srs
+    store.undoWidgetAnswers(); assertEquals(graded, store.card(card.uid)!!.srs)
+  }
 }

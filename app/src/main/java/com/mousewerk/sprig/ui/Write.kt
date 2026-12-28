@@ -213,6 +213,7 @@ private fun Compare(item: WriteItem, sheet: InkSheet, modifier: Modifier) {
       Column(m.writeCard().padding(22.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Text(sideName(if (item.reversed) "deckDetailsQuestionLabel" else "swipeAnswer"), style = T.footBold, color = C.sprig)
         CardContent(item.back, cardType.prompt, center = true, revealed = picture?.masks ?: emptyMap())
+        InPdfButton(item.card)
       }
     }
     val own = @Composable { m: Modifier ->

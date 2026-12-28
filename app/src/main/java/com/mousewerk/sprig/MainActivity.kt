@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
     sprig.store.dayMayHaveChanged()
     sprig.refreshOutside()
     sprig.updater.checkDaily()
+    sprig.texts.refresh()
+    sprig.tellWidgetAnswers()
     // Made up for here only when leaving didn't work
     sprig.autoBackup.check(leaving = false)
   }

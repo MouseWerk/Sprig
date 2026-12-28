@@ -107,6 +107,7 @@ class AppModel(val context: Context) {
   }
   val upload by lazy { WebUpload(this) }
   val updater by lazy { Updater(this) }
+  val texts by lazy { TextIndex(this) }
   val autoBackup by lazy { AutoBackup(this) }
   val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
 
@@ -125,6 +126,8 @@ class AppModel(val context: Context) {
   var newDeck by mutableStateOf(false)
   /** A message that needs an OK. */
   var notice by mutableStateOf<String?>(null)
+  /** Cards a restored backup has and their decks here don't; the notice asks about them. */
+  var missingCards by mutableStateOf<List<com.mousewerk.sprig.data.MissingCard>>(emptyList())
   private val saving = SaveWarning()
   /** The message that changes can't be saved is on screen. */
   var notSaved by mutableStateOf(false)
@@ -210,6 +213,7 @@ class AppModel(val context: Context) {
   /** Brings widget, reminders and shortcuts up to date. */
   fun refreshOutside() {
     TodayWidget.update(context)
+    CardWidget.update(context)
     Reminders.schedule(context, this)
     Shortcuts.update(context, this)
   }
@@ -220,6 +224,14 @@ class AppModel(val context: Context) {
       val result = snackbar.showSnackbar(message, L("undo"), duration = SnackbarDuration.Long)
       if (result == SnackbarResult.ActionPerformed) undo() else gone()
     }
+  }
+
+  /** What was answered in the card widget can be taken back here. */
+  fun tellWidgetAnswers() {
+    // In a round nobody would see it; it waits for the next time
+    if (study != null) return
+    val n = store.widgetAnswerCount
+    if (n > 0) undoable(com.mousewerk.sprig.domain.plural(n, "widgetAnsweredOne", "widgetAnswered"), { store.undoWidgetAnswers() }, { store.forgetWidgetAnswers() })
   }
 
   /** Says once that there is a new version; "View" leads to it. */

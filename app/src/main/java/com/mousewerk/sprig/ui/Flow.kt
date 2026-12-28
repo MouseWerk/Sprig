@@ -235,6 +235,9 @@ fun FlowSettings(s: ReaderState, close: () -> Unit) = Sheet(close) {
     IconBtn(Icons.Rounded.TextIncrease, L("flowLarger"), enabled = size < sizes.lastIndex, tint = if (size < sizes.lastIndex) C.sprig else C.track) { step(1) }
   }
   Spacer(Modifier.height(8.dp))
-  ChoiceRow(L("flowFont"), listOf("system" to L("flowSans"), "serif" to L("flowSerif")), prefs.string(FLOW_FONT).ifEmpty { "system" }) { prefs.set(FLOW_FONT, it) }
-  ChoiceRow(L("flowSpacing"), listOf("tight" to L("flowTight"), "normal" to L("flowNormal"), "wide" to L("flowWide")), prefs.string(FLOW_SPACING).ifEmpty { "normal" }) { prefs.set(FLOW_SPACING, it) }
+  Group {
+    ChoiceRow(L("flowFont"), listOf("system" to L("flowSans"), "serif" to L("flowSerif")), prefs.string(FLOW_FONT).ifEmpty { "system" }) { prefs.set(FLOW_FONT, it) }
+    Line()
+    ChoiceRow(L("flowSpacing"), listOf("tight" to L("flowTight"), "normal" to L("flowNormal"), "wide" to L("flowWide")), prefs.string(FLOW_SPACING).ifEmpty { "normal" }) { prefs.set(FLOW_SPACING, it) }
+  }
 }

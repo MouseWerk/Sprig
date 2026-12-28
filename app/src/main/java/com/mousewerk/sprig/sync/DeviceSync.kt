@@ -38,7 +38,10 @@ object DeviceSync {
    */
   fun shared(result: Snapshot, app: String): Snapshot {
     val (major, minor) = app.split('.').map { it.toIntOrNull() ?: 0 }.let { (it.getOrNull(0) ?: 0) to (it.getOrNull(1) ?: 0) }
-    return if (major > 3 || major == 3 && minor >= 3) result else result.copy(cards = result.cards.map { it.copy(paused = null, tags = null) })
+    if (major > 3 || major == 3 && minor >= 4) return result
+    // Covers came with 3.4. A card's source isn't left out: that it is missing never says it was taken off
+    val uncovered = result.copy(documents = result.documents.map { it.copy(covers = null) }, plans = null)
+    return if (major == 3 && minor >= 3) uncovered else uncovered.copy(cards = result.cards.map { it.copy(paused = null, tags = null) })
   }
   /** What a device remembers of its last sync with another one. */
   @Serializable data class Base(val syncId: String, val result: Snapshot, /** On the host: what the guest sent, and the baseId it sent it with. */ val guest: Snapshot? = null, val from: String? = null) {
@@ -55,13 +58,17 @@ object DeviceSync {
   @Serializable data class SDeck(val id: String, val name: String, val icon: String, val createdAt: @Contextual Instant, val direction: String = "normal", val examDate: String? = null, val notes: String = "", val folderID: String? = null)
   @Serializable data class SCard(val uid: String, val deckID: String, val index: Int, val question: String, val answer: String, val srs: SrsState? = null, val learned: Boolean = false, val unsure: Boolean = false,
     /** Missing from apps that don't know them, which is not the same as "no". */
-    val paused: Boolean? = null, val tags: List<String>? = null) {
+    val paused: Boolean? = null, val tags: List<String>? = null,
+    /** Since 3.4. Also missing where a card never came from a PDF; a place that was taken off has an empty `doc`. */
+    val source: PagePlace? = null) {
     /** Equal, where a missing value equals any. */
-    fun same(o: SCard) = copy(paused = paused ?: o.paused, tags = tags ?: o.tags) == o.copy(paused = o.paused ?: paused, tags = o.tags ?: tags)
+    fun same(o: SCard) = copy(paused = paused ?: o.paused, tags = tags ?: o.tags, source = source ?: o.source) == o.copy(paused = o.paused ?: paused, tags = o.tags ?: tags, source = o.source ?: source)
   }
   @Serializable data class SFolder(val id: String, val name: String, val kind: String, val parentID: String? = null, val createdAt: @Contextual Instant)
   @Serializable data class SDocument(val id: String, val name: String, val fileName: String, val folderID: String? = null, val createdAt: @Contextual Instant, val page: Int = 0, val totalPages: Int = 0,
-    val lastReadAt: @Contextual Instant? = null, val bookmarks: List<Int> = emptyList())
+    val lastReadAt: @Contextual Instant? = null, val bookmarks: List<Int> = emptyList(), /** Since 3.4, missing from apps that don't know them. */ val covers: List<PageCover>? = null) {
+    fun same(o: SDocument) = copy(covers = covers ?: o.covers) == o.copy(covers = o.covers ?: covers)
+  }
   @Serializable data class STrack(val id: String, val name: String, val fileName: String, val folderID: String? = null, val createdAt: @Contextual Instant, val duration: Double = 0.0, val position: Double = 0.0)
   @Serializable data class SConfusion(val deckID: String, val uidA: String, val uidB: String, val count: Int)
   @Serializable data class SReflection(val deckID: String, val deckName: String, val note: String, val cardsReviewed: Int, val accuracy: Int, val createdAt: @Contextual Instant)
@@ -71,6 +78,8 @@ object DeviceSync {
   data class Snapshot(
     val decks: List<SDeck> = emptyList(), val cards: List<SCard> = emptyList(), val folders: List<SFolder> = emptyList(), val documents: List<SDocument> = emptyList(), val tracks: List<STrack> = emptyList(),
     val confusions: List<SConfusion> = emptyList(), val reflections: List<SReflection> = emptyList(), val stats: UserStats = UserStats(), val grove: GroveEconomy = GroveEconomy(lastCollectedAt = DISTANT_PAST), val files: List<SFile> = emptyList(),
+    /** Study plans (3.4). Missing from apps that don't know them, which never means "none". */
+    val plans: List<ExamSchedule>? = null,
   )
 
   // Merging
@@ -112,15 +121,15 @@ object DeviceSync {
     val cards = records(old { it.cards }, host.cards, guest.cards, { it.uid }, same = SCard::same) { b, h, g ->
       val p = pick(b, ::progress, progress(h), progress(g)) { a, c -> if (studiedLater(c.first, a.first, exams[h.deckID])) c else a }
       SCard(h.uid, pick(b, { it.deckID }, h.deckID, g.deckID), pick(b, { it.index }, h.index, g.index), pick(b, { it.question }, h.question, g.question), pick(b, { it.answer }, h.answer, g.answer), p.first, p.second, p.third,
-        known(b?.paused, h.paused, g.paused) { a, c -> a || c }, known(b?.tags, h.tags, g.tags) { a, c -> Tags.normalize(a + c) })
+        known(b?.paused, h.paused, g.paused) { a, c -> a || c }, known(b?.tags, h.tags, g.tags) { a, c -> Tags.normalize(a + c) }, known(b?.source, h.source, g.source) { a, _ -> a })
     }
     val folders = records(old { it.folders }, host.folders, guest.folders, { it.id }) { b, h, g ->
       SFolder(h.id, pick(b, { it.name }, h.name, g.name), pick(b, { it.kind }, h.kind, g.kind), pick(b, { it.parentID }, h.parentID, g.parentID), pick(b, { it.createdAt }, h.createdAt, g.createdAt))
     }
-    val documents = records(old { it.documents }, host.documents, guest.documents, { it.id }) { b, h, g ->
+    val documents = records(old { it.documents }, host.documents, guest.documents, { it.id }, same = SDocument::same) { b, h, g ->
       val spot = pick(b, { it.page to it.lastReadAt }, h.page to h.lastReadAt, g.page to g.lastReadAt) { a, c -> if ((c.second ?: Instant.MIN) > (a.second ?: Instant.MIN)) c else a }
       SDocument(h.id, pick(b, { it.name }, h.name, g.name), pick(b, { it.fileName }, h.fileName, g.fileName), pick(b, { it.folderID }, h.folderID, g.folderID), pick(b, { it.createdAt }, h.createdAt, g.createdAt), spot.first,
-        pick(b, { it.totalPages }, h.totalPages, g.totalPages, ::max), spot.second, pick(b, { it.bookmarks }, h.bookmarks, g.bookmarks) { a, c -> (a + c).distinct().sorted() })
+        pick(b, { it.totalPages }, h.totalPages, g.totalPages, ::max), spot.second, pick(b, { it.bookmarks }, h.bookmarks, g.bookmarks) { a, c -> (a + c).distinct().sorted() }, known(b?.covers, h.covers, g.covers) { a, c -> PageCover.sorted(a + c) })
     }
     val tracks = records(old { it.tracks }, host.tracks, guest.tracks, { it.id }) { b, h, g ->
       STrack(h.id, pick(b, { it.name }, h.name, g.name), pick(b, { it.fileName }, h.fileName, g.fileName), pick(b, { it.folderID }, h.folderID, g.folderID), pick(b, { it.createdAt }, h.createdAt, g.createdAt),
@@ -133,7 +142,21 @@ object DeviceSync {
     }
     // Without the base: a file that never arrived must not count as deleted
     val files = records(emptyList(), host.files, guest.files, { it.key }, ignoreBase = true) { _, h, g -> if (h.sha256 != g.sha256 && g.modifiedAt > h.modifiedAt) g else h }
-    return tidy(Snapshot(decks, cards, folders, documents, tracks, confusions, reflections, stats(base?.stats, host.stats, guest.stats), grove(base?.grove, host.grove, guest.grove), files))
+    return tidy(Snapshot(decks, cards, folders, documents, tracks, confusions, reflections, stats(base?.stats, host.stats, guest.stats), grove(base?.grove, host.grove, guest.grove), files, plans(base?.plans, host.plans, guest.plans)))
+  }
+
+  private fun plans(base: List<ExamSchedule>?, host: List<ExamSchedule>?, guest: List<ExamSchedule>?): List<ExamSchedule>? {
+    if (host == null || guest == null) return host ?: guest
+    val b = base.orEmpty().associateBy { it.id }; val h = host.associateBy { it.id }; val g = guest.associateBy { it.id }
+    return (host + guest).distinctBy { it.id }.mapNotNull { p ->
+      val x = h[p.id]; val y = g[p.id]; val old = b[p.id]
+      when {
+        x == null || y == null -> p.takeIf { it != old }
+        x == y || y == old -> x
+        x == old -> y
+        else -> ExamSchedule.further(x, y)
+      }
+    }
   }
 
   /** The time an exam (a day, taken as UTC) can pull reviews into: up to five days before it, a day more for the time zones. */
@@ -332,18 +355,18 @@ fun Store.deviceRows(): Pair<DeviceSync.Snapshot, Set<DeviceSync.FileKey>> {
   val keys = LinkedHashSet<DeviceSync.FileKey>()
   val cards = allCards().map { c ->
     if ("cardimg/" in c.question || "cardimg/" in c.answer) c.imageFiles().forEach { keys += DeviceSync.FileKey("images", it) }
-    DeviceSync.SCard(c.uid, c.deckId, c.index, c.question, c.answer, c.srs, c.learned, c.unsure, c.paused, c.tags)
+    DeviceSync.SCard(c.uid, c.deckId, c.index, c.question, c.answer, c.srs, c.learned, c.unsure, c.paused, c.tags, c.place)
   }
   documents.forEach { keys += DeviceSync.FileKey("library", it.fileName) }
   tracks.forEach { keys += DeviceSync.FileKey("audio", it.fileName) }
   return DeviceSync.Snapshot(
     decks.map { DeviceSync.SDeck(it.id, it.name, it.icon, it.createdAt, it.direction.raw, it.examDate, it.notes, it.folderId) }, cards,
     folders.map { DeviceSync.SFolder(it.id, it.name, it.kind.raw, it.parentId, it.createdAt) },
-    documents.map { DeviceSync.SDocument(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.page, it.totalPages, it.lastReadAt, it.bookmarks) },
+    documents.map { DeviceSync.SDocument(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.page, it.totalPages, it.lastReadAt, it.bookmarks, it.covers) },
     tracks.map { DeviceSync.STrack(it.id, it.name, it.fileName, it.folderId, it.createdAt, it.duration, it.position) },
     confusions().map { DeviceSync.SConfusion(it.deckId, it.uidA, it.uidB, it.count) },
     reflections().map { DeviceSync.SReflection(it.deckId, it.deckName, it.note, it.cardsReviewed, it.accuracy, it.createdAt) },
-    stats, grove, emptyList(),
+    stats, grove, emptyList(), plans,
   ) to keys
 }
 
@@ -369,14 +392,14 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
     val before = old.cards.associateBy { it.uid }
     for (c in new.cards) {
       val was = before[c.uid]
-      if (was != null && was.same(c)) continue
+      if (was != null && was.same(c) && (c.source == null || was.source == c.source)) continue
       val here = card(c.uid)
       // Graded while the sync ran: that grade is the newer one
       val now = here?.takeIf { was != null && (it.srs != was.srs || it.learned != was.learned || it.unsure != was.unsure) }
       // Paused or tagged meanwhile stays too, and what the other device doesn't know stays as it is
       val paused = if (here != null && (c.paused == null || was?.paused != null && here.paused != was.paused)) here.paused else c.paused ?: false
       val tags = if (here != null && (c.tags == null || was?.tags != null && here.tags != was.tags)) here.tags else c.tags.orEmpty()
-      insertCard(Card(c.uid, c.deckID, c.index, c.question, c.answer, if (now != null) now.srs else c.srs, now?.learned ?: c.learned, now?.unsure ?: c.unsure, paused, Tags.normalize(tags)))
+      insertCard(Card(c.uid, c.deckID, c.index, c.question, c.answer, if (now != null) now.srs else c.srs, now?.learned ?: c.learned, now?.unsure ?: c.unsure, paused, Tags.normalize(tags), c.source ?: here?.place))
       before[c.uid]?.let { images += CardText.imageFiles(it.question + "\n" + it.answer) }
     }
     goneCards.forEach { images += CardText.imageFiles(it.question + "\n" + it.answer) }
@@ -394,10 +417,18 @@ fun Store.applySync(new: DeviceSync.Snapshot, old: DeviceSync.Snapshot) {
       // Read on while the sync ran: the place and the bookmarks stay
       val was = documentsBefore[it.id]; val now = if (was == null) null else document(it.id)
       val read = now?.takeIf { n -> n.lastReadAt != was?.lastReadAt || n.page != was?.page }
-      save(Document(it.id, it.name, it.fileName, it.folderID, it.createdAt, read?.page ?: it.page, it.totalPages, if (read != null) read.lastReadAt else it.lastReadAt, now?.bookmarks?.takeIf { b -> b != was?.bookmarks } ?: it.bookmarks))
+      save(Document(it.id, it.name, it.fileName, it.folderID, it.createdAt, read?.page ?: it.page, it.totalPages, if (read != null) read.lastReadAt else it.lastReadAt, now?.bookmarks?.takeIf { b -> b != was?.bookmarks } ?: it.bookmarks,
+        now?.covers?.takeIf { c -> it.covers == null || was != null && c != was.covers } ?: it.covers.orEmpty()))
     }
     gone(old.tracks, new.tracks) { it.id }.forEach { db.exec("DELETE FROM track WHERE id=?", it.id); dead += File(files.audio, it.fileName) }
     changed(old.tracks, new.tracks).filter { FileStore.isPlainName(it.fileName) }.forEach { save(Track(it.id, it.name, it.fileName, it.folderID, it.createdAt, it.duration, it.position)) }
+
+    new.plans?.let { list ->
+      val before = old.plans.orEmpty().associateBy { it.id }; val here = plans.associateBy { it.id }
+      // Read on, changed or made while the sync ran: that stays
+      keepPlans(list.mapNotNull { p -> val was = before[p.id]; val now = here[p.id]; if (was == null) p else if (now == null) null else if (now != was) now else p } +
+        plans.filter { p -> p.id !in before && list.none { it.id == p.id } })
+    }
 
     // Unlocked while the sync ran: kept, as the counters only ever grow
     updateStats(if (stats == old.stats) new.stats else DeviceSync.stats(old.stats, new.stats, stats))

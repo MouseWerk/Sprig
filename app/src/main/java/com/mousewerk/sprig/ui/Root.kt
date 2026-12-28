@@ -49,6 +49,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mousewerk.sprig.data.bringBack
 import com.mousewerk.sprig.app.AppModel
 import com.mousewerk.sprig.app.StudyRequest
 import com.mousewerk.sprig.data.Prefs
@@ -163,7 +164,12 @@ private fun Main(app: AppModel) {
     }
     IncomingSheets()
     FilePicker()
-    app.notice?.let { n -> AlertDialog({ app.notice = null }, { TextButton({ app.notice = null }) { Text("OK") } }, text = { Text(n, style = T.body, color = C.text) }, containerColor = C.raised) }
+    val gone = app.missingCards
+    val shut = { app.notice = null; app.missingCards = emptyList() }
+    app.notice?.let { n -> AlertDialog(shut, {
+      if (gone.isEmpty()) TextButton(shut) { Text("OK") }
+      else TextButton({ shut(); app.store.bringBack(gone); app.haptics.play(com.mousewerk.sprig.app.Haptics.Event.CORRECT) }) { Text(L("restoreBringBack")) }
+    }, dismissButton = if (gone.isEmpty()) null else ({ TextButton(shut) { Text(L("restoreLeaveOut")) } }), text = { Text(n, style = T.body, color = C.text) }, containerColor = C.raised) }
     app.busy?.let { b -> AlertDialog({}, {}, containerColor = C.raised, text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) { CircularProgressIndicator(Modifier.size(28.dp)); Text(b, style = T.body, color = C.text) } }) }
   }
 }

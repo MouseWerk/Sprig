@@ -152,6 +152,10 @@ object CardText {
   /** Markdown signs meant literally: \\*, \\_, \\` and \\~. */
   val escaped = Regex("\\\\([*_`~])")
 
+  /** A side as the card widget can show it, or null when it takes more than text. */
+  fun widget(raw: String): String? =
+    if ("cardimg/" in raw || "```" in raw || "$$" in raw || "\n|" in raw || raw.length > 400 || inlineMath.containsMatchIn(raw)) null else display(raw).trim().ifEmpty { null }
+
   /** Plain text for search, lists and telling options apart. */
   fun display(raw: String): String {
     val s = withoutMedia(raw)

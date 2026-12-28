@@ -46,6 +46,8 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   var tracks by mutableStateOf(emptyList<Track>()); private set
   var stats by mutableStateOf(UserStats()); private set
   var grove by mutableStateOf(GroveEconomy()); private set
+  /** Study plans, in the order they were made. */
+  var plans by mutableStateOf(emptyList<ExamSchedule>()); private set
   /** Counts up with every change to cards or their schedules. */
   var version by mutableIntStateOf(0); private set
   private var counts by mutableStateOf(emptyMap<String, DeckSummary>())
@@ -66,18 +68,20 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   private fun createTables() {
     db.exec("CREATE TABLE IF NOT EXISTS deck(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL, created_at INTEGER NOT NULL, direction TEXT NOT NULL, exam_date TEXT, notes TEXT NOT NULL, folder_id TEXT)")
-    db.exec("CREATE TABLE IF NOT EXISTS card(uid TEXT PRIMARY KEY NOT NULL, deck_id TEXT NOT NULL, idx INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, interval REAL NOT NULL DEFAULT 0, repetition INTEGER NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due_at INTEGER, learned INTEGER NOT NULL DEFAULT 0, unsure INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0, tags TEXT NOT NULL DEFAULT '')")
-    // Older databases lack these two
+    db.exec("CREATE TABLE IF NOT EXISTS card(uid TEXT PRIMARY KEY NOT NULL, deck_id TEXT NOT NULL, idx INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, interval REAL NOT NULL DEFAULT 0, repetition INTEGER NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, due_at INTEGER, learned INTEGER NOT NULL DEFAULT 0, unsure INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0, tags TEXT NOT NULL DEFAULT '', source TEXT)")
+    // Older databases lack these
     val columns = db.query("PRAGMA table_info(card)") { it.string(1) }
     // Nothing works without them: without space for that, the app tries again later (see SprigApp.start)
     db.strictly {
       if ("paused" !in columns) db.exec("ALTER TABLE card ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
       if ("tags" !in columns) db.exec("ALTER TABLE card ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+      if ("source" !in columns) db.exec("ALTER TABLE card ADD COLUMN source TEXT")
     }
     db.exec("CREATE INDEX IF NOT EXISTS card_deck ON card(deck_id, idx)")
     db.exec("CREATE INDEX IF NOT EXISTS card_due ON card(deck_id, due_at)")
     db.exec("CREATE TABLE IF NOT EXISTS folder(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, parent_id TEXT, created_at INTEGER NOT NULL)")
-    db.exec("CREATE TABLE IF NOT EXISTS document(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL, folder_id TEXT, created_at INTEGER NOT NULL, page INTEGER NOT NULL, pages INTEGER NOT NULL, read_at INTEGER, bookmarks TEXT NOT NULL)")
+    db.exec("CREATE TABLE IF NOT EXISTS document(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL, folder_id TEXT, created_at INTEGER NOT NULL, page INTEGER NOT NULL, pages INTEGER NOT NULL, read_at INTEGER, bookmarks TEXT NOT NULL, covers TEXT)")
+    if ("covers" !in db.query("PRAGMA table_info(document)") { it.string(1) }) db.strictly { db.exec("ALTER TABLE document ADD COLUMN covers TEXT") }
     db.exec("CREATE TABLE IF NOT EXISTS track(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL, folder_id TEXT, created_at INTEGER NOT NULL, duration REAL NOT NULL, position REAL NOT NULL)")
     db.exec("CREATE TABLE IF NOT EXISTS confusion(deck_id TEXT NOT NULL, uid_a TEXT NOT NULL, uid_b TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(deck_id, uid_a, uid_b))")
     db.exec("CREATE TABLE IF NOT EXISTS reflection(id INTEGER PRIMARY KEY, deck_id TEXT NOT NULL, deck_name TEXT NOT NULL, note TEXT NOT NULL, reviewed INTEGER NOT NULL, accuracy INTEGER NOT NULL, created_at INTEGER NOT NULL)")
@@ -95,6 +99,7 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     readDecks(); readFolders(); readDocuments(); readTracks()
     stats = record("stats")?.let { runCatching { SprigJson.standard.decodeFromString(UserStats.serializer(), it) }.getOrNull() } ?: UserStats()
     grove = record("grove")?.let { runCatching { SprigJson.standard.decodeFromString(GroveEconomy.serializer(), it) }.getOrNull() } ?: GroveEconomy(lastCollectedAt = clock())
+    plans = record("plans")?.let { runCatching { SprigJson.standard.decodeFromString(planList, it) }.getOrNull() } ?: emptyList()
     cardsChanged(null)
   }
 
@@ -109,9 +114,9 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     }
   }
   private fun readDocuments() {
-    documents = db.query("SELECT id, name, file, folder_id, created_at, page, pages, read_at, bookmarks FROM document ORDER BY created_at DESC, id") { r ->
+    documents = db.query("SELECT id, name, file, folder_id, created_at, page, pages, read_at, bookmarks, covers FROM document ORDER BY created_at DESC, id") { r ->
       Document(r.string(0), r.string(1), r.string(2), r.stringOrNull(3), r.date(4), r.int(5), r.int(6), r.longOrNull(7)?.let(Instant::ofEpochMilli),
-        r.string(8).split(',').mapNotNull { it.toIntOrNull() })
+        r.string(8).split(',').mapNotNull { it.toIntOrNull() }, PageCover.read(r.stringOrNull(9)))
     }
   }
   private fun readTracks() {
@@ -178,10 +183,10 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
   internal fun insertDeck(d: Deck) = db.exec("INSERT OR REPLACE INTO deck(id, name, icon, created_at, direction, exam_date, notes, folder_id) VALUES(?,?,?,?,?,?,?,?)",
     d.id, d.name, d.icon, d.createdAt.toEpochMilli(), d.direction.raw, d.examDate, capped(d.notes), d.folderId)
 
-  internal fun insertCard(c: Card) = db.exec("INSERT OR REPLACE INTO card(uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure, paused, tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    c.uid, c.deckId, c.index, capped(c.question), capped(c.answer), c.srs?.interval ?: 0.0, c.srs?.repetition ?: 0, c.srs?.easeFactor ?: 2.5, c.srs?.nextReview?.toEpochMilli(), c.learned, c.unsure, c.paused, Tags.stored(c.tags))
+  internal fun insertCard(c: Card) = db.exec("INSERT OR REPLACE INTO card(uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure, paused, tags, source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    c.uid, c.deckId, c.index, capped(c.question), capped(c.answer), c.srs?.interval ?: 0.0, c.srs?.repetition ?: 0, c.srs?.easeFactor ?: 2.5, c.srs?.nextReview?.toEpochMilli(), c.learned, c.unsure, c.paused, Tags.stored(c.tags), c.place?.stored())
 
-  private fun insertPairs(deck: String, first: Int, pairs: List<CardPair>) = pairs.forEachIndexed { i, p -> insertCard(Card(UUID.randomUUID().toString().uppercase(), deck, first + i, p.question, p.answer, tags = p.tags)) }
+  private fun insertPairs(deck: String, first: Int, pairs: List<CardPair>) = pairs.forEachIndexed { i, p -> insertCard(Card(UUID.randomUUID().toString().uppercase(), deck, first + i, p.question, p.answer, tags = p.tags, place = p.place)) }
 
   fun append(pairs: List<CardPair>, deck: String) {
     if (pairs.isEmpty()) return
@@ -245,9 +250,9 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
 
   // Cards
 
-  private val cardColumns = "uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure, paused, tags"
+  private val cardColumns = "uid, deck_id, idx, question, answer, interval, repetition, ease, due_at, learned, unsure, paused, tags, source"
   private fun readCard(r: Sql.Row) = Card(r.string(0), r.string(1), r.int(2), r.string(3), r.string(4),
-    r.longOrNull(8)?.let { SrsState(r.double(5), r.int(6), r.double(7), Instant.ofEpochMilli(it)) }, r.bool(9), r.bool(10), r.bool(11), Tags.read(r.string(12)))
+    r.longOrNull(8)?.let { SrsState(r.double(5), r.int(6), r.double(7), Instant.ofEpochMilli(it)) }, r.bool(9), r.bool(10), r.bool(11), Tags.read(r.string(12)), PagePlace.read(r.stringOrNull(13)))
 
   fun cards(deck: String): List<Card> = db.query("SELECT $cardColumns FROM card WHERE deck_id=? ORDER BY idx", deck, map = ::readCard)
   /** The cards every round and mode chooses from: all that aren't paused. */
@@ -338,6 +343,12 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     cardsChanged(card.deckId)
   }
 
+  /** Forgets where in a PDF a card comes from. */
+  fun removePlace(card: Card) {
+    db.exec("UPDATE card SET source=? WHERE uid=?", PagePlace.REMOVED.stored(), card.uid)
+    cardsChanged(card.deckId)
+  }
+
   /** Deletes those of these images that no card uses any more. */
   fun dropImages(names: List<String>) {
     if (names.isEmpty()) return
@@ -386,8 +397,8 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     val want = plain(query.trim())
     if (want.isEmpty()) return emptyList()
     val known = decks.map { it.id }.toSet()
-    return db.query("SELECT uid, deck_id, question, answer FROM card ORDER BY idx") { r ->
-      r.string(0).takeIf { r.string(1) in known && want in plain(CardText.display(r.string(2)) + "\n" + CardText.display(r.string(3))) }
+    return db.query("SELECT uid, deck_id, question, answer, tags FROM card ORDER BY idx") { r ->
+      r.string(0).takeIf { r.string(1) in known && want in plain(CardText.display(r.string(2)) + "\n" + CardText.display(r.string(3)) + r.string(4)) }
     }.asSequence().filterNotNull().take(limit).mapNotNull(::card).toList()
   }
   private val accents = Regex("\\p{Mn}+")
@@ -483,6 +494,44 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     return GradeResult(now.srs, now.learned, now.unsure, update, seconds, today, max(0, sessionDew - dew), first, misses)
   }
 
+  /** What an answer in the card widget changed. Kept, since Android may end the app right after it. */
+  @kotlinx.serialization.Serializable
+  private class WidgetAnswer(val uid: String, val previous: SrsState?, val learned: Boolean, val unsure: Boolean, val xp: Int, val seconds: Int, val day: String, val dew: Int, val first: Boolean, val misses: Int?, val after: SrsState?)
+  private val answerList get() = kotlinx.serialization.builtins.ListSerializer(WidgetAnswer.serializer())
+  private fun widgetAnswers() = record("widgetAnswers")?.let { runCatching { SprigJson.standard.decodeFromString(answerList, it) }.getOrNull() }.orEmpty()
+
+  /** Answered in the card widget since Sprig was last open. */
+  val widgetAnswerCount: Int get() = widgetAnswers().size
+  fun answerInWidget(uid: String, grade: Int) {
+    val card = card(uid)?.takeIf { !it.paused && deck(it.deckId) != null } ?: return
+    val r = swipe(card, grade, 5)
+    saveRecord("widgetAnswers", SprigJson.standard.encodeToString(answerList, widgetAnswers() + WidgetAnswer(uid, r.previous, r.learned, r.unsure, r.update.xpGained, r.seconds, r.dayKey, r.dew, r.first, r.misses, card(uid)?.srs)))
+  }
+  fun forgetWidgetAnswers() = db.exec("DELETE FROM record WHERE name='widgetAnswers'")
+  fun undoWidgetAnswers() {
+    // One graded again since then keeps that
+    for (a in widgetAnswers().asReversed()) card(a.uid)?.takeIf { it.srs == a.after }?.let { undo(it, GradeResult(a.previous, a.learned, a.unsure, StatsUpdate(xpGained = a.xp), a.seconds, a.day, a.dew, a.first, a.misses)) }
+    forgetWidgetAnswers()
+  }
+
+  /** A card of the card widget. */
+  data class WidgetCard(val uid: String, val deck: String, val front: String, val back: String)
+  /** The first of today's cards the widget can show, which is text only, and how many are due in all. */
+  fun widgetCard(at: Instant = clock()): Pair<WidgetCard?, Int> {
+    val plan = todayPlan(at)
+    for (e in plan.entries) {
+      val deck = deck(e.deckId) ?: continue
+      val rows = db.query("SELECT idx, uid, question, answer FROM card WHERE deck_id=? AND paused=0 AND idx IN (${e.cards.take(200).joinToString(",")})", deck.id) { it.int(0) to WidgetCard(it.string(1), deck.name, it.string(2), it.string(3)) }.toMap()
+      for (i in e.cards.take(200)) {
+        val c = rows[i] ?: continue
+        val q = CardText.widget(c.front) ?: continue; val a = CardText.widget(c.back) ?: continue
+        val reversed = deck.direction == StudyDirection.REVERSED || deck.direction == StudyDirection.MIXED && i % 2 == 1
+        return c.copy(front = if (reversed) a else q, back = if (reversed) q else a) to plan.total
+      }
+    }
+    return null to plan.total
+  }
+
   fun undo(card: Card, r: GradeResult) {
     db.transaction {
       setSchedule(card.uid, r.previous)
@@ -558,10 +607,43 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     }
   }
 
-  fun todayPlan(at: Instant = clock()): TodayPlan {
+  // Study plans
+
+  private val planList get() = kotlinx.serialization.builtins.ListSerializer(ExamSchedule.serializer())
+  fun keepPlans(list: List<ExamSchedule>) {
+    val new = list.distinctBy { it.id }.map { it.copy(createdAt = Instant.ofEpochSecond(it.createdAt.epochSecond)) }
+    if (new == plans) return
+    saveRecord("plans", SprigJson.standard.encodeToString(planList, new))
+    plans = new
+  }
+  /** Every plan, the nearest exam first, past ones last. */
+  fun examPlans(): List<ExamSchedule> {
+    val (past, open) = plans.partition { it.date < DayKey.of(clock()) }
+    return open.sortedWith(compareBy({ it.date }, { it.name })) + past.sortedByDescending { it.date }
+  }
+  /** Keeps a plan. Its decks take over the exam day, so their own plan leads there too. */
+  fun save(plan: ExamSchedule) {
+    keepPlans(if (plans.any { it.id == plan.id }) plans.map { if (it.id == plan.id) plan else it } else plans + plan)
+    for (id in plan.decks) deck(id)?.let { if (it.examDate != plan.date) update(it.copy(examDate = plan.date)) }
+  }
+  fun deletePlan(id: String) = keepPlans(plans.filter { it.id != id })
+  /** The reader rests on a page (from 0): counts for the plans that have it. */
+  fun noteReading(page: Int, document: String) {
+    if (plans.isEmpty()) return
+    val today = DayKey.of(clock())
+    keepPlans(plans.map { p -> if (p.date < today) p else p.note(page + 1, document, today) ?: p })
+  }
+
+  /** The tags you would know least of today. */
+  fun weakTopics(): List<WeakTopics.Topic> = WeakTopics.rank(db.query("SELECT deck_id, idx, tags, due_at, interval FROM card WHERE paused=0 AND due_at IS NOT NULL AND tags<>''") {
+    WeakTopics.Item(it.string(0), it.int(1), Tags.read(it.string(2)), it.date(3), it.double(4))
+  }, clock())
+
+  /** The day's cards, of the decks [only] if given. */
+  fun todayPlan(at: Instant = clock(), only: Collection<String>? = null): TodayPlan {
     val cutoff = DayKey.dueCutoff(at)
     val sums = if (cutoff == countedFor) counts else count(cutoff, null)
-    return TodayPlan.build(decks.map { deck ->
+    return TodayPlan.build(decks.filter { only == null || it.id in only }.map { deck ->
       val s = allowed(deck.id, sums[deck.id] ?: DeckSummary(), at)
       object : TodayPlan.Source {
         override val id = deck.id
@@ -625,8 +707,8 @@ class Store(val db: Sql, val files: FileStore, val prefs: Prefs, private val clo
     Document(UUID.randomUUID().toString().uppercase(), name, fileName, folderId, clock(), totalPages = pages).also(::save)
 
   fun save(d: Document) {
-    db.exec("INSERT OR REPLACE INTO document(id, name, file, folder_id, created_at, page, pages, read_at, bookmarks) VALUES(?,?,?,?,?,?,?,?,?)",
-      d.id, d.name, d.fileName, d.folderId, d.createdAt.toEpochMilli(), d.page, d.totalPages, d.lastReadAt?.toEpochMilli(), d.bookmarks.sorted().joinToString(","))
+    db.exec("INSERT OR REPLACE INTO document(id, name, file, folder_id, created_at, page, pages, read_at, bookmarks, covers) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      d.id, d.name, d.fileName, d.folderId, d.createdAt.toEpochMilli(), d.page, d.totalPages, d.lastReadAt?.toEpochMilli(), d.bookmarks.sorted().joinToString(","), PageCover.stored(d.covers))
     readDocuments()
   }
 

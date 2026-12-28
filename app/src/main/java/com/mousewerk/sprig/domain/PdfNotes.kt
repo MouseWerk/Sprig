@@ -15,8 +15,8 @@ object PdfNotes {
   }
 
   /** The marked text asks, its note answers. Without a note the source line is the answer, so no card is blank. */
-  fun pairs(items: List<Item>, withSource: Boolean, source: (Int) -> String): List<CardPair> = items.filter { it.isText && it.text.isNotEmpty() }.map { i ->
-    CardPair(i.text, listOfNotNull(i.note.trim().ifEmpty { null }, source(i.page).takeIf { withSource }).joinToString("\n\n").ifEmpty { source(i.page) })
+  fun pairs(items: List<Item>, withSource: Boolean, place: (Item) -> PagePlace? = { null }, source: (Int) -> String): List<CardPair> = items.filter { it.isText && it.text.isNotEmpty() }.map { i ->
+    CardPair(i.text, listOfNotNull(i.note.trim().ifEmpty { null }, source(i.page).takeIf { withSource }).joinToString("\n\n").ifEmpty { source(i.page) }, place = place(i))
   }
 
   /** For sharing: the document's name, then each page's marks. */

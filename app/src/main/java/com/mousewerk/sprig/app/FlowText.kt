@@ -71,7 +71,7 @@ class FlowText(private val doc: PdfDoc) {
         if (text[start].isWhitespace()) { start++; continue }
         var end = start
         while (end < text.length && text[end] != '\n' && text[end] != '\r') end++
-        val whole = rect(start, end)
+        val whole = rect(start, end)?.let { PageFlow.fullHeight(text.substring(start, end), it, 1 / h) }
         if (whole != null) {
           val words = Regex("\\S+").findAll(text.substring(start, end)).map { start + it.range.first to start + it.range.last + 1 }.toList()
           // A part begins after a wide gap. Most lines have none, which the words' own places tell.

@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.domain.L
 
 private val items = listOf(
-  Icons.AutoMirrored.Rounded.VolumeUp to "newSound", Icons.Rounded.RecordVoiceOver to "newSpeech", Icons.Rounded.Draw to "newWrite", Icons.AutoMirrored.Rounded.Label to "newTags", Icons.Rounded.EventRepeat to "newPlan",
-  Icons.Rounded.LibraryAdd to "newLimit", Icons.Rounded.PauseCircle to "newPause", Icons.Rounded.CloudSync to "newBackup",
+  Icons.Rounded.FormatSize to "news34Reading", Icons.Rounded.VisibilityOff to "news34Cover", Icons.Rounded.FindInPage to "news34Place", Icons.Rounded.EditCalendar to "news34Exam",
+  Icons.Rounded.Search to "news34Search", Icons.Rounded.BarChart to "news34Topics", Icons.Rounded.Widgets to "news34Widget", Icons.Rounded.Park to "news34Garden",
 )
 
 /** What an update brought, shown once to people who already used Sprig, and again from Settings. */

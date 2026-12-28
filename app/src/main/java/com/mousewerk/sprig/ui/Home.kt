@@ -48,35 +48,46 @@ fun HomeScreen() {
   val app = LocalApp.current
   val nav = LocalNav.current
   val store = app.store
+  var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+  val q = query.trim()
+  val search: @Composable () -> Unit = { if (store.decks.isNotEmpty() || store.documents.isNotEmpty() || store.tracks.isNotEmpty()) SearchField(query, { query = it }, L("searchPrompt")) }
+  androidx.activity.compose.BackHandler(query.isNotEmpty()) { query = "" }
   Screen(greeting(), large = true, actions = { IconBtn(Icons.Rounded.Settings, L("settings")) { nav.go("settings") } }) { p ->
-    if (store.decks.isEmpty()) {
-      Page(p) {
+    val columns = isWide() && !hugeText() && store.decks.isNotEmpty()
+    // One page for all of it, so the field keeps the keyboard while what is below changes
+    Page(p, if (columns) Dim.grid else Dim.readable) {
+      search()
+      if (q.isNotEmpty()) { SearchResults(q); return@Page }
+      if (store.decks.isEmpty()) {
         SCard { Empty(Icons.Rounded.Eco, L("homePlantFirstDeckTitle"), L("homePlantFirstDeckText")) {
           PrimaryButton(L("homeCreateNewDeck"), Modifier.padding(top = 8.dp), Icons.Rounded.Add) { nav.home("decks"); app.newDeck = true }
           QuietButton(L("decksImportFile"), icon = Icons.Rounded.FileOpen) { app.pickFiles = true }
         } }
         FocusCard()
+        return@Page
       }
-      return@Screen
+      val shown = HomeSection.order(app.prefs) - HomeSection.hidden(app.prefs)
+      val section: @Composable (HomeSection) -> Unit = { s ->
+        when (s) {
+          HomeSection.TODAY -> {
+            TodayCard()
+            for (e in store.examPlans()) if (e.date >= DayKey.of()) key(e.id) { PlanCard(e) }
+          }
+          HomeSection.FOCUS -> FocusCard()
+          HomeSection.LEVEL -> LevelCard()
+          HomeSection.GROVE -> GroveCard()
+          HomeSection.DECKS -> HomeDecks()
+          HomeSection.ACTIVITY -> Section(L("statsActivity")) { SCard { Heatmap(store.stats.dailyReviews) } }
+        }
+      }
+      if (columns) {
+        val right = setOf(HomeSection.GROVE, HomeSection.DECKS)
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+          Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { shown.filter { it !in right }.forEach { section(it) } }
+          Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { shown.filter { it in right }.forEach { section(it) } }
+        }
+      } else shown.forEach { section(it) }
     }
-    val shown = HomeSection.order(app.prefs) - HomeSection.hidden(app.prefs)
-    val section: @Composable (HomeSection) -> Unit = { s ->
-      when (s) {
-        HomeSection.TODAY -> TodayCard()
-        HomeSection.FOCUS -> FocusCard()
-        HomeSection.LEVEL -> LevelCard()
-        HomeSection.GROVE -> GroveCard()
-        HomeSection.DECKS -> HomeDecks()
-        HomeSection.ACTIVITY -> Section(L("statsActivity")) { SCard { Heatmap(store.stats.dailyReviews) } }
-      }
-    }
-    if (isWide() && !hugeText()) Page(p, Dim.grid) {
-      val right = setOf(HomeSection.GROVE, HomeSection.DECKS)
-      Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { shown.filter { it !in right }.forEach { section(it) } }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { shown.filter { it in right }.forEach { section(it) } }
-      }
-    } else Page(p) { shown.forEach { section(it) } }
   }
 }
 

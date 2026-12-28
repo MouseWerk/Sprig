@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
@@ -251,6 +252,7 @@ fun FitText(text: String, style: TextStyle, color: androidx.compose.ui.graphics.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Options(deck: Deck, s: DeckSummary) {
+  var planning by remember { mutableStateOf(false) }
   val store = LocalApp.current.store
   var picking by remember { mutableStateOf(false) }
   Group {
@@ -266,6 +268,8 @@ private fun Options(deck: Deck, s: DeckSummary) {
       val plan = deck.examPlan(s)
       if (plan != null && plan.daysLeft >= 0 && !plan.onTrack) { Line(56.dp); ListRow(L("deckDetailsExamPace"), value = plural(plan.cardsPerDay, "deckDetailsExamPerDayOne", "deckDetailsExamPerDay"), modifier = Modifier.padding(start = 38.dp)) }
     }
+    if (day != null && store.plans.none { deck.id in it.decks && it.date >= DayKey.of() }) { Line(56.dp); ListRow(L("planNew"), modifier = Modifier.padding(start = 38.dp)) { planning = true } }
+    if (planning) PlanEditor(null, deck) { planning = false }
     if (picking) {
       val today = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
       val state = rememberDatePickerState((day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), selectableDates = object : SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= today })
@@ -392,6 +396,8 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
   var into by remember { mutableStateOf(deck) }
   var marking by remember { mutableStateOf(false) }
   var delete by remember { mutableStateOf(false) }
+  var showPlace by remember { mutableStateOf(false) }
+  var unlink by remember { mutableStateOf(false) }
   val added = remember { mutableStateListOf<String>() }
   var tags by remember { mutableStateOf(card?.tags ?: emptyList()) }
   var tagText by remember { mutableStateOf("") }
@@ -411,6 +417,7 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
     else store.saveCard(card, if (q == EditableSide.of(card.question)) card.question else q.raw, if (a == EditableSide.of(card.answer)) card.answer else a.raw)
     if (card != null && all != card.tags) store.setTags(card, all)
     if (card != null && paused != card.paused) store.setPaused(listOf(card), paused)
+    if (card != null && unlink) store.removePlace(card)
     store.dropImages(added.filter { it !in q.raw && it !in a.raw })
     if (card == null && deck == null) app.toast(L("deckDetailsCardAdded"))
     close()
@@ -427,6 +434,13 @@ fun CardEditor(deck: Deck?, card: Card?, question: String = "", close: () -> Uni
     Group(footer = L(if (marking) "flashcardTapWordsToHighlight" else "editorHighlightFooter")) { ToggleRow(L("editorHighlightWords"), marking, Icons.Rounded.BorderColor) { marking = it } }
     TagFields(tags, { tags = it }, tagText) { tagText = it }
     if (card != null) Group(footer = L("cardPauseFooter")) { ToggleRow(L("cardPaused"), paused, Icons.Rounded.PauseCircle) { paused = it } }
+    val place = card?.let { placeOf(it) }
+    if (card != null && place != null && !unlink) Group {
+      ListRow(L("cardInPdf"), icon = Icons.AutoMirrored.Rounded.MenuBook, value = L("explorePage", "page" to place.page + 1)) { showPlace = true }
+      Line(56.dp)
+      ListRow(L("cardInPdfRemove"), icon = Icons.Rounded.LinkOff, tint = C.danger) { unlink = true }
+    }
+    if (showPlace && place != null) PlaceSheet(place) { showPlace = false }
     PrimaryButton(L("save"), enabled = ready, onClick = ::save)
     if (card != null) QuietButton(L("deckDetailsDeleteCard"), danger = true) { delete = true }
   }

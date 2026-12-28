@@ -1,4 +1,7 @@
 <resources>
   <string name="widget_name">Heute</string>
   <string name="widget_about">Fällige Karten und deine Serie, mit einem Tipp zum Lernen.</string>
+  <string name="widget_card_name">Karte</string>
+  <string name="widget_card_about">Lerne die Karten von heute direkt auf dem Startbildschirm.</string>
+  <string name="widget_card_show">Antwort zeigen</string>
 </resources>

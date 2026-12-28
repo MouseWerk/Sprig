@@ -253,9 +253,11 @@ suspend fun AppModel.restoreBackup(uri: Uri): String = withContext(Dispatchers.I
       if (r.decks > 0) plural(r.decks, "restoredDecksOne", "restoredDecks") else null,
       if (r.documents > 0) plural(r.documents, "restoredPdfsOne", "restoredPdfs") else null,
       if (r.audio > 0) plural(r.audio, "restoredAudioOne", "restoredAudio") else null)
-    val done = if (parts.isEmpty()) L("restoredNothing") else L("restoredList", "list" to parts.joinToString(", "))
+    if (r.gone.isNotEmpty()) withContext(Dispatchers.Main) { missingCards = r.gone }
+    val done = if (parts.isEmpty()) (if (r.gone.isEmpty()) L("restoredNothing") else null) else L("restoredList", "list" to parts.joinToString(", "))
     listOfNotNull(done, if (r.failed.isNotEmpty()) L("restoreFilesFailed", "files" to r.failed.joinToString(", ")) else null,
-      if (r.missing.isNotEmpty()) L("restoreIncomplete", "names" to r.missing.joinToString(", ")) else null).joinToString("\n\n")
+      if (r.missing.isNotEmpty()) L("restoreIncomplete", "names" to r.missing.joinToString(", ")) else null,
+      if (r.gone.isNotEmpty()) plural(r.gone.size, "restoreMissingOne", "restoreMissing") else null).joinToString("\n\n")
   } catch (_: Exception) { L("settingsRestoreReadFailed") } catch (_: OutOfMemoryError) { L("settingsRestoreReadFailed") } finally { temp.deleteRecursively() }
 }
 

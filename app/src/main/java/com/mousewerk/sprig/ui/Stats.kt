@@ -39,10 +39,10 @@ fun StatsScreen() {
   Screen(L("stats"), large = !isWide()) { p ->
     if (isWide()) Page(p, Dim.grid) {
       Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { LevelCard(); Week(); ComingUp(); Activity() }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { AchievementsLink { nav.go("achievements") }; Lifetime(); Toughest(); Reflections() }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { LevelCard(); Week(); PlansSection(); ComingUp(); Activity() }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { AchievementsLink { nav.go("achievements") }; Lifetime(); Topics(); Toughest(); Reflections() }
       }
-    } else Page(p) { LevelCard(); Week(); ComingUp(); Activity(); Toughest(); Reflections(); Lifetime(); AchievementsLink { nav.go("achievements") } }
+    } else Page(p) { LevelCard(); Week(); PlansSection(); ComingUp(); Activity(); Topics(); Toughest(); Reflections(); Lifetime(); AchievementsLink { nav.go("achievements") } }
   }
 }
 
@@ -103,6 +103,36 @@ private fun ComingUp() {
 
 @Composable
 private fun Activity() = Section(L("statsActivity")) { SCard { Heatmap(LocalApp.current.store.stats.dailyReviews) } }
+
+/** What you would know least of, by tag. */
+@Composable
+private fun Topics() {
+  val app = LocalApp.current
+  val store = app.store
+  var topics by remember { mutableStateOf(emptyList<WeakTopics.Topic>()) }
+  LaunchedEffect(store.version) { topics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.weakTopics() } }
+  if (topics.isEmpty()) return
+  Section(L("topicsTitle")) {
+    Group(footer = L("topicsFooter")) {
+      topics.forEachIndexed { i, t ->
+        if (i > 0) Line()
+        Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+          Column(Modifier.weight(1f).semantics(true) { }, Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(t.tag, Modifier.weight(1f), style = T.bodyBold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              Text(percentText(Math.round(t.known * 100).toInt()), style = T.subBold, color = C.text)
+            }
+            Bar(t.known.toFloat(), height = 5.dp)
+            Text(plural(t.cards, "cardsCountOne", "deckDetailsCardsCount"), style = T.foot, color = C.subtle)
+          }
+          SmallButton(L("topicsPractise"), Modifier.semantics { contentDescription = L("topicsPractise") + ": " + t.tag }) {
+            app.study = StudyRequest.plan(t.weakest.groupBy { it.deckId }.mapNotNull { (id, refs) -> store.deck(id)?.let { TodayPlan.Entry(id, it.name, refs.map { r -> r.index }.sorted()) } })
+          }
+        }
+      }
+    }
+  }
+}
 
 @Composable
 private fun Toughest() {

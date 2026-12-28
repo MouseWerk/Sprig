@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -117,7 +118,7 @@ private fun near(name: String): String {
 private fun dark(c: Color) = c.red + c.green + c.blue < 0.4f
 private fun colorKey(name: String) = "readerColor" + name.replaceFirstChar { it.uppercase() }
 
-enum class Tool { PEN, MARKER, ERASER }
+enum class Tool { PEN, MARKER, ERASER, COVER }
 
 private val speeds = listOf("slow" to 0.8f, "normal" to 1f, "fast" to 1.25f, "faster" to 1.5f)
 private fun speedKey(id: String) = when (id) { "slow" -> "readerRateSlow"; "fast" -> "readerRateFast"; "faster" -> "readerRateFaster"; else -> "readerRateNormal" }
@@ -181,6 +182,28 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
     picked = page to PdfDoc.Selection(first.text, first.rects, parts.drop(1))
   }
 
+  // Covers
+
+  val covers: List<PageCover> get() = document?.covers.orEmpty()
+  /** Those that are looked under; closing the document covers them again. */
+  var lifted by mutableStateOf<Set<PageCover>>(emptySet())
+  /** Turning covers into cards. */
+  var coverCards by mutableStateOf(false)
+  fun setCovers(new: List<PageCover>) { document?.let { app.store.save(it.copy(covers = PageCover.sorted(new))) }; lifted = lifted intersect new.toSet() }
+  /** Looks under the cover at a place, or puts it back. */
+  fun lift(page: Int, x: Double, y: Double): Boolean {
+    val c = PageCover.at(covers, page, x, y) ?: return false
+    app.haptics.play(Haptics.Event.SELECT)
+    lifted = if (c in lifted) lifted - c else lifted + c
+    return true
+  }
+  /** [r] measures both ways by the page's width, as marks do. */
+  fun cover(page: Int, r: PageRect) {
+    val h = doc.ratio(page)
+    setCovers(covers + PageCover(page, PagePlace.numbers(PageFlow.Rect(r.left.toDouble(), r.top.toDouble() / h, r.right.toDouble(), r.bottom.toDouble() / h))))
+    app.haptics.play(Haptics.Event.SELECT)
+  }
+
   var tool by mutableStateOf<Tool?>(null)
   var color by mutableStateOf(app.prefs.string(READER_COLOR).ifEmpty { "green" })
   /** Dragging a frame around the part that becomes a card. */
@@ -199,7 +222,11 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
   /** The mark whose note is being written. */
   var noting by mutableStateOf<PdfNotes.Item?>(null)
 
-  class CardSeed(val page: Int, val question: String, val image: String?, val answer: String = "")
+  class CardSeed(val page: Int, val question: String, val image: String?, val answer: String = "", val place: PagePlace? = null)
+
+  /** Parts of a page as a card keeps them: the page's marks measure both ways by its width. */
+  fun place(page: Int, rects: List<PageRect>) = doc.ratio(page).let { h -> PagePlace.of(id, page, rects.map { PageFlow.Rect(it.left.toDouble(), it.top.toDouble() / h, it.right.toDouble(), it.bottom.toDouble() / h) }) }
+  fun place(n: PdfNotes.Item) = place(n.page, ink.of(n.page).getOrNull(n.index)?.points?.chunked(4)?.filter { it.size == 4 }?.map { (l, t, r, b) -> PageRect(l, t, r, b) }.orEmpty())
 
   val document: Document? get() = app.store.document(id)
 
@@ -211,7 +238,7 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
   fun leap(to: Int) { val from = page; jump(to); back = if (kotlin.math.abs(to - from) > 1) from to to else null }
 
   /** Keeps the place; other changes to the document (name, bookmarks) stay untouched. */
-  fun savePlace() { document?.let { if (it.page != page || it.totalPages != doc.pages || it.lastReadAt == null) app.store.save(it.copy(page = page, totalPages = doc.pages, lastReadAt = Instant.now())) } }
+  fun savePlace() { document?.let { if (it.page != page || it.totalPages != doc.pages || it.lastReadAt == null) app.store.save(it.copy(page = page, totalPages = doc.pages, lastReadAt = Instant.now())); app.store.noteReading(page, it.id) } }
 
   fun toggleBookmark() {
     val d = document ?: return
@@ -249,8 +276,32 @@ class ReaderState(val app: AppModel, val id: String, val doc: PdfDoc, val ink: I
     scope.launch {
       val b = doc.crop(page, r) ?: return@launch
       val name = withContext(Dispatchers.IO) { val out = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 88, out); runCatching { app.files.addImage(out.toByteArray(), "area.jpg") }.getOrNull() }
-      if (name == null) app.notice = L("error") else card = CardSeed(page, "", name)
+      if (name == null) app.notice = L("error") else card = CardSeed(page, "", name, place = place(page, listOf(r)))
     }
+  }
+
+  /** One picture card per cover, or null if a picture can't be kept; then none is. */
+  suspend fun cardsOfCovers(covers: List<PageCover>): List<CardPair>? {
+    val written = ArrayList<String>()
+    try {
+      return covers.map { c ->
+        val area = c.area!!; val b = box(c.page); val h = doc.ratio(c.page)
+        val f = PageCover.frame(area, PageFlow.Rect(b.left, b.top, b.left + b.width, b.top + b.height))
+        val picture = doc.crop(c.page, PageRect(f.left.toFloat(), f.top.toFloat() * h, f.right.toFloat(), f.bottom.toFloat() * h)) ?: throw java.io.IOException()
+        // What else is covered in the picture stays covered
+        val fields = covers.filter { it.page == c.page }.mapNotNull { o -> o.area?.takeIf { it.top < f.bottom && it.bottom > f.top }?.let { r ->
+          fun x(v: Double): Float = ((v - f.left) / f.width).toFloat()
+          fun y(v: Double): Float = ((v - f.top) / f.height).toFloat()
+          o to ImageOcclusion.Box(ImageOcclusion.area(x(r.left), y(r.top), x(r.right), y(r.bottom)))
+        } }
+        withContext(Dispatchers.IO) {
+          val out = ByteArrayOutputStream(); picture.compress(Bitmap.CompressFormat.JPEG, 88, out)
+          val name = app.files.addImage(out.toByteArray(), "page.jpg").also { written += it }
+          val mask = app.files.addImage(ImageOcclusion.svg(fields.first { it.first == c }.second, fields.map { it.second }, true, picture.width, picture.height).toByteArray(), "mask.svg").also { written += it }
+          ImageOcclusion.card("", "", name, mask).copy(place = PagePlace(id, c.page, c.rect))
+        }
+      }
+    } catch (e: java.io.IOException) { withContext(Dispatchers.IO) { written.forEach { File(app.files.images, it).delete() } }; return null }
   }
 
   /** The document's text with its layout. */
@@ -429,6 +480,10 @@ private fun Reader(s: ReaderState) {
               if (s.flow == null) MenuItem(L("readerCardFromArea"), Icons.Rounded.Crop) { menu = false; s.tool = null; s.picked = null; s.area = true }
               MenuItem(L("readerShare"), Icons.Rounded.Share) { menu = false; s.document?.let { app.sharePdf(c, it) } }
               if (s.ink.pages.isNotEmpty()) MenuItem(L("readerShareMarked"), Icons.Rounded.BorderColor) { menu = false; s.document?.let { app.sharePdf(c, it, true) } }
+              if (s.flow == null && s.covers.isNotEmpty()) {
+                val open = s.covers.any { it !in s.lifted }
+                MenuItem(L(if (open) "readerUncoverAll" else "readerCoverAll"), if (open) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff) { menu = false; s.lifted = if (open) s.covers.toSet() else emptySet() }
+              }
               if (s.flow == null) MenuItem(L("readerCrop"), if (s.cropped) Icons.Rounded.Check else null) { menu = false; s.setCrop(!s.cropped) }
               HorizontalDivider(color = C.line)
               if (s.flow == null) for ((v, key) in listOf("continuous" to "readerContinuous", "paged" to "readerPageByPage")) MenuItem(L(key), if (paged == (v == "paged")) Icons.Rounded.Check else null) { menu = false; s.goTo = s.page; s.zoom = 1f; s.x = 0f; app.prefs.set(READER_SCROLL, v) }
@@ -479,6 +534,7 @@ private fun Reader(s: ReaderState) {
     Ask(L("pdfJumpToPage"), null, L("pdfGo"), close = { ask = false }, enabled = n != null && n in 1..s.doc.pages, content = { Field(text, { text = it.filter(Char::isDigit).take(6) }, "1 – ${s.doc.pages}", single = true, options = KeyboardOptions(keyboardType = KeyboardType.Number)) }) { s.leap(n!! - 1) }
   }
   s.card?.let { MakeCard(s, it) { s.card = null } }
+  if (s.coverCards) CoverCards(s) { s.coverCards = false }
   s.noting?.let { NoteEditor(s, it) { s.noting = null } }
 }
 
@@ -565,6 +621,7 @@ private fun ScrollView(s: ReaderState, look: String) = BoxWithConstraints(Modifi
       }, onTap = { at ->
         val f = s.focus; val spot = spot(at)
         if (s.picked != null) s.picked = null
+        else if (spot != null && s.lift(spot.first, spot.second, spot.third)) Unit
         else if (s.reading && spot != null) s.readFrom(spot.first, spot.second, spot.third) { s.chrome = !s.chrome }
         else if (f != null && (at.y > high * 2 / 3 || at.y < high / 3)) scope.launch { step(f, if (at.y > high / 2) 1 else -1) }
         else s.chrome = !s.chrome
@@ -641,6 +698,7 @@ private fun Spreads(s: ReaderState, look: String, wide: Float, high: Float, side
       }, onTap = { at ->
         val spot = spot(at)
         if (s.picked != null) s.picked = null
+        else if (spot != null && s.lift(spot.first, spot.second, spot.third)) Unit
         else if (s.reading && spot != null) s.readFrom(spot.first, spot.second, spot.third) { s.chrome = !s.chrome }
         else if (s.zoom == 1f && at.x < size.width * 0.18f && pager.currentPage > 0) s.jump(together(pager.currentPage - 1).first())
         else if (s.zoom == 1f && at.x > size.width * 0.82f && pager.currentPage < pager.pageCount - 1) s.jump(together(pager.currentPage + 1).first())
@@ -716,7 +774,8 @@ private fun WholePage(s: ReaderState, i: Int, wide: Float, look: String, modifie
   val label = L("readerPageOf", "page" to i + 1, "total" to s.doc.pages)
   val accent = C.sprig
   Box(modifier.requiredSize(w, h).background(if (look == "night") Color(0xFF141414) else if (look == "sepia") Color(0xFFF6ECD6) else Color.White).semantics { contentDescription = label }
-    .then(if (s.tool != null) Modifier.drawInk(s, i, live) else if (s.area) Modifier.pointerInput(i) {
+    .then(if (s.tool == Tool.COVER) Modifier.drawCover({ frame = it }) { r -> s.cover(i, r) }.pointerInput(i) { detectTapGestures { at -> s.lift(i, (at.x / size.width).toDouble(), (at.y / size.height).toDouble()) } }
+      else if (s.tool != null) Modifier.drawInk(s, i, live) else if (s.area) Modifier.pointerInput(i) {
       var from = Offset.Zero
       detectDragGestures({ from = it; frame = Rect(it, it) }, {
         val f = frame; frame = null
@@ -741,6 +800,10 @@ private fun WholePage(s: ReaderState, i: Int, wide: Float, look: String, modifie
       s.hits.forEachIndexed { n, (page, rects) -> if (page == i) for (r in rects) drawRect(accent.copy(alpha = if (n == s.hit) 0.45f else 0.18f), Offset(r.left * size.width, r.top * size.width), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.width)) }
       s.picked?.let { (page, sel) -> if (page == i) for (r in sel.rects) drawRect(Color(0xFF3B82D6).copy(alpha = 0.3f), Offset(r.left * size.width, r.top * size.width), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.width)) }
       s.mark?.rects?.forEach { (page, r) -> if (page == i) drawRect(accent.copy(alpha = 0.25f), Offset(r.left * size.width, r.top * size.width), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.width)) }
+      for (c in s.covers) if (c.page == i) c.area?.let { r ->
+        val at = Offset(r.left.toFloat() * size.width, r.top.toFloat() * size.height); val big = Size(r.width.toFloat() * size.width, r.height.toFloat() * size.height); val round = CornerRadius(4.dp.toPx())
+        if (c in s.lifted) drawRoundRect(accent, at, big, round, style = Line2(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))) else drawRoundRect(accent, at, big, round)
+      }
       frame?.let { drawRect(accent.copy(alpha = 0.15f), it.topLeft, it.size); drawRect(accent, it.topLeft, it.size, style = Line2(2.dp.toPx())) }
     }
     if (bitmap == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = C.sprig, strokeWidth = 3.dp)
@@ -767,6 +830,29 @@ private fun DrawScope.stroke(s: Stroke, night: Boolean) {
   drawPath(path, if (s.kind == "marker") color.copy(alpha = 0.34f) else color, style = Line2(s.width * w, cap = if (s.kind == "marker") StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
 }
 
+/** One finger draws a frame; a second finger ends it and moves the page instead. */
+private fun Modifier.drawCover(show: (Rect?) -> Unit, done: (PageRect) -> Unit) = composed {
+  val now by rememberUpdatedState(done); val draw by rememberUpdatedState(show)
+  pointerInput(Unit) {
+    awaitEachGesture {
+      // The taps below have taken the first touch already
+      val down = awaitFirstDown(false)
+      var frame: Rect? = null
+      while (true) {
+        val e = awaitPointerEvent()
+        if (e.changes.count { it.pressed } > 1) { frame = null; break }
+        val c = e.changes.firstOrNull { it.id == down.id } ?: break
+        if (!c.pressed) break
+        val a = down.position; val b = c.position
+        if (frame != null || (b - a).getDistance() > viewConfiguration.touchSlop) { frame = Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y)); draw(frame); c.consume() }
+      }
+      draw(null)
+      val w = size.width.toFloat(); val h = size.height.toFloat()
+      frame?.let { PageRect((it.left / w).coerceIn(0f, 1f), (it.top / w).coerceIn(0f, h / w), (it.right / w).coerceIn(0f, 1f), (it.bottom / w).coerceIn(0f, h / w)) }?.takeIf { it.right - it.left > 0.012f && it.bottom - it.top > 0.006f }?.let(now)
+    }
+  }
+}
+
 /** One finger or a pen draws; a second finger ends the line and moves the page instead. */
 private fun Modifier.drawInk(s: ReaderState, i: Int, live: MutableList<Float>) = pointerInput(i, s.tool, s.color) {
   val tool = s.tool ?: return@pointerInput
@@ -779,6 +865,7 @@ private fun Modifier.drawInk(s: ReaderState, i: Int, live: MutableList<Float>) =
     fun rub(at: Offset) {
       val x = at.x / w; val y = at.y / w
       left = left.filterNot { k -> if (k.isText) k.points.chunked(4).any { x in it[0]..it[2] && y in it[1]..it[3] } else k.points.chunked(2).any { hypot(it[0] - x, it[1] - y) < 0.018f + k.width / 2 } }
+      PageCover.at(s.covers, i, x.toDouble(), (at.y / size.height).toDouble())?.let { c -> s.setCovers(s.covers - c) }
       if (left.size != s.ink.of(i).size) { if (s.ink.of(i) === before) s.ink.change(i, left) else s.ink.replace(i, left) }
     }
     live.clear()
@@ -814,8 +901,9 @@ private fun MarkupBar(s: ReaderState) = Column(Modifier.widthIn(max = Dim.readab
       val on = s.tool == t
       IconBtn(icon, L(key), Modifier.semantics { selected = on }.background(if (on) C.sprigFill else Color.Transparent, CircleShape), tint = if (on) C.sprig else C.subtle) { s.tool = t }
     }
+    IconBtn(Icons.Rounded.VisibilityOff, L("readerCover"), Modifier.semantics { selected = s.tool == Tool.COVER }.background(if (s.tool == Tool.COVER) C.sprigFill else Color.Transparent, CircleShape), tint = if (s.tool == Tool.COVER) C.sprig else C.subtle) { s.tool = Tool.COVER }
     Spacer(Modifier.width(6.dp))
-    for ((name, color) in listOf("black" to (if (C.dark) Color.White else black)) + inkColors) {
+    if (s.tool != Tool.COVER) for ((name, color) in listOf("black" to (if (C.dark) Color.White else black)) + inkColors) {
       val on = s.color == name
       val label = L(colorKey(name))
       Box(Modifier.size(48.dp).clip(CircleShape).clickable { s.color = name; if (name != "black") s.app.prefs.set(READER_COLOR, name); if (s.tool == Tool.ERASER) s.tool = Tool.PEN }.semantics { contentDescription = label; selected = on }, Alignment.Center) {
@@ -824,9 +912,13 @@ private fun MarkupBar(s: ReaderState) = Column(Modifier.widthIn(max = Dim.readab
     }
   }
   Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconBtn(Icons.AutoMirrored.Rounded.Undo, L("readerUndo"), enabled = s.ink.canUndo, tint = if (s.ink.canUndo) C.sprig else C.track) { s.ink.undo()?.let { if (it != s.page) s.jump(it) } }
-    IconBtn(Icons.AutoMirrored.Rounded.Redo, L("readerRedo"), enabled = s.ink.canRedo, tint = if (s.ink.canRedo) C.sprig else C.track) { s.ink.redo()?.let { if (it != s.page) s.jump(it) } }
-    Text(L("readerTwoFingers"), Modifier.weight(1f).padding(horizontal = 6.dp), style = T.small, color = C.subtle)
+    if (s.tool != Tool.COVER) IconBtn(Icons.AutoMirrored.Rounded.Undo, L("readerUndo"), enabled = s.ink.canUndo, tint = if (s.ink.canUndo) C.sprig else C.track) { s.ink.undo()?.let { if (it != s.page) s.jump(it) } }
+    if (s.tool != Tool.COVER) IconBtn(Icons.AutoMirrored.Rounded.Redo, L("readerRedo"), enabled = s.ink.canRedo, tint = if (s.ink.canRedo) C.sprig else C.track) { s.ink.redo()?.let { if (it != s.page) s.jump(it) } }
+    if (s.tool == Tool.COVER && s.covers.isNotEmpty()) Row(Modifier.weight(1f).padding(horizontal = 4.dp).horizontalScroll(rememberScrollState())) {
+      val open = s.covers.any { it !in s.lifted }
+      SmallButton(L(if (open) "readerUncoverAll" else "readerCoverAll"), Modifier.padding(horizontal = 4.dp)) { s.app.haptics.play(Haptics.Event.SELECT); s.lifted = if (open) s.covers.toSet() else emptySet() }
+      SmallButton(L("readerCoverCards"), Modifier.padding(horizontal = 4.dp), icon = Icons.Rounded.Style) { s.coverCards = true }
+    } else Text(L(if (s.tool == Tool.COVER) "readerCoverHint" else "readerTwoFingers"), Modifier.weight(1f).padding(horizontal = 6.dp), style = T.small, color = C.subtle)
     TextButton({ s.tool = null }) { Text(L("swipeDone"), style = T.bodyBold, color = C.sprig) }
   }
 }
@@ -838,7 +930,7 @@ private fun SelectionTools(modifier: Modifier, s: ReaderState, page: Int, sel: P
     for ((key, icon, work) in listOf(
       Triple("readerHighlight", Icons.Rounded.BorderColor) { s.mark(page, sel) },
       Triple("readerAddNote", Icons.AutoMirrored.Rounded.StickyNote2) { s.mark(page, sel, true) },
-      Triple("readerMakeCard", Icons.Rounded.Style) { s.card = ReaderState.CardSeed(page, PdfNotes.clean(sel.all), null); s.picked = null },
+      Triple("readerMakeCard", Icons.Rounded.Style) { s.card = ReaderState.CardSeed(page, PdfNotes.clean(sel.all), null, place = s.place(page, sel.rects)); s.picked = null },
       Triple("readerCopyText", Icons.Rounded.ContentCopy) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sprig", sel.all)); s.picked = null }))
       TextButton(work, Modifier.heightIn(min = 52.dp)) { Icon(icon, null, Modifier.size(20.dp), C.sprig); Spacer(Modifier.width(8.dp)); Text(L(key), style = T.subBold, color = C.text) }
   }
@@ -985,7 +1077,7 @@ private fun NoteRow(s: ReaderState, n: PdfNotes.Item, go: () -> Unit, close: () 
       if (n.isText) {
         MenuItem(L(if (n.note.isEmpty()) "readerAddNote" else "readerEditNote"), Icons.AutoMirrored.Rounded.StickyNote2) { shut(); s.noting = n }
         if (n.text.isNotEmpty()) {
-          MenuItem(L("readerMakeCard"), Icons.Rounded.Style) { shut(); close(); s.card = ReaderState.CardSeed(n.page, n.text, null, n.note) }
+          MenuItem(L("readerMakeCard"), Icons.Rounded.Style) { shut(); close(); s.card = ReaderState.CardSeed(n.page, n.text, null, n.note, s.place(n)) }
           MenuItem(L("readerCopyText"), Icons.Rounded.ContentCopy) { shut(); c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sprig", n.text)) }
         }
       }
@@ -1050,13 +1142,45 @@ private fun BulkCards(s: ReaderState, close: () -> Unit) {
     }
     PrimaryButton(plural(chosen.size, "readerAddCardOne", "readerAddCards"), icon = Icons.Rounded.Check, enabled = chosen.isNotEmpty() && (deck != null || name.isNotBlank())) {
       val title = s.document?.name ?: ""
-      val pairs = PdfNotes.pairs(items.filterIndexed { i, _ -> i in chosen }, source) { L("readerCardSource", "page" to it + 1, "name" to title) }
+      val pairs = PdfNotes.pairs(items.filterIndexed { i, _ -> i in chosen }, source, s::place) { L("readerCardSource", "page" to it + 1, "name" to title) }
       val to = deck
       if (to == null) app.store.createDeck(name.trim(), cards = pairs).let { app.prefs.set(READER_DECK, it.id) } else { app.store.append(pairs, to); app.prefs.set(READER_DECK, to) }
       app.haptics.play(Haptics.Event.CORRECT)
       app.toast(plural(pairs.size, "readerCardsAddedOne", "readerCardsAdded"))
       close()
     }
+  }
+}
+
+/** A picture card for each cover: the lines around it with the part covered. */
+@Composable
+private fun CoverCards(s: ReaderState, close: () -> Unit) {
+  val app = s.app
+  val decks = app.store.decks
+  var deck by remember { mutableStateOf(app.prefs.string(READER_DECK).takeIf { app.store.deck(it) != null }) }
+  var name by remember { mutableStateOf(s.document?.name ?: "") }
+  var busy by remember { mutableStateOf(false) }
+  val covers = s.covers
+  Sheet(close) {
+    Text(L("readerCoverCardsTitle"), style = T.title2, color = C.text)
+    Group(header = plural(covers.size, "readerCoverOne", "readerCoverMany"), footer = L("readerCoverCardsFooter")) {
+      ChoiceRow(L("readerDeck"), decks.map { it.id to it.name } + (null to L("readerNewDeck")), deck, Icons.Rounded.Style) { deck = it }
+    }
+    if (deck == null) Field(name, { name = it }, L("decksDeckName"), single = true)
+    PrimaryButton(plural(covers.size, "readerAddCardOne", "readerAddCards"), icon = Icons.Rounded.Check, enabled = !busy && covers.isNotEmpty() && (deck != null || name.isNotBlank())) {
+      busy = true
+      s.scope.launch {
+        val pairs = s.cardsOfCovers(covers)
+        busy = false
+        if (pairs == null) { app.notice = L("error"); return@launch }
+        val to = deck
+        if (to == null) app.store.createDeck(name.trim(), cards = pairs).let { app.prefs.set(READER_DECK, it.id) } else { app.store.append(pairs, to); app.prefs.set(READER_DECK, to) }
+        app.haptics.play(Haptics.Event.CORRECT)
+        app.toast(plural(pairs.size, "readerCardsAddedOne", "readerCardsAdded"))
+        close()
+      }
+    }
+    QuietButton(L("readerCoverRemoveAll"), danger = true) { s.setCovers(emptyList()); app.haptics.play(Haptics.Event.DELETE); close() }
   }
 }
 
@@ -1092,7 +1216,7 @@ private fun MakeCard(s: ReaderState, seed: ReaderState.CardSeed, close: () -> Un
     val a = listOfNotNull(answer.trim().ifEmpty { null }, picture.takeIf { !pictureAsks }).joinToString("\n")
     PrimaryButton(L("save"), icon = Icons.Rounded.Check, enabled = q.isNotEmpty() && a.isNotEmpty() && (deck != null || name.isNotBlank())) {
       val end = if (source) "\n\n*" + L("readerCardSource", "page" to seed.page + 1, "name" to (s.document?.name ?: "").replace("*", "")) + "*" else ""
-      val pair = CardPair(q, a + end)
+      val pair = CardPair(q, a + end, place = seed.place)
       val to = deck
       if (to == null) app.store.createDeck(name.trim(), cards = listOf(pair)).let { app.prefs.set(READER_DECK, it.id) } else { app.store.append(listOf(pair), to); app.prefs.set(READER_DECK, to) }
       app.haptics.play(Haptics.Event.CORRECT)

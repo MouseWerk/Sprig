@@ -1,4 +1,7 @@
 <resources>
   <string name="widget_name">Today</string>
   <string name="widget_about">Due cards and your streak, with one tap to study.</string>
+  <string name="widget_card_name">Card</string>
+  <string name="widget_card_about">Study today\'s cards right on the home screen.</string>
+  <string name="widget_card_show">Show Answer</string>
 </resources>

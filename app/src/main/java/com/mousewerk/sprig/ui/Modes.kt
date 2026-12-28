@@ -323,6 +323,7 @@ fun TypeStudy(deck: Deck, close: () -> Unit) {
           Text(L("quizCorrectAnswer"), Modifier.padding(top = 10.dp), style = T.footBold, color = C.subtle)
           CardContent(CardText.stripImages(card.answer), cardType.body.copy(fontWeight = FontWeight.SemiBold))
         }
+        InPdfButton(card, Modifier.padding(top = 12.dp))
         if (v == Fuzzy.Verdict.WRONG && !counted) SmallButton(L("typeMyAnswerWasRight"), Modifier.padding(top = 12.dp)) { app.haptics.play(Haptics.Event.SELECT); counted = true; score++; run = runBefore + 1; store.overrideTyped(card, before) }
       }
     }
@@ -416,6 +417,7 @@ private fun FeedCard(c: Card, shown: Boolean, marking: Boolean, reveal: () -> Un
       Text(sideName("swipeAnswer"), style = T.footBold, color = C.sprig)
       Spacer(Modifier.height(14.dp))
       if (marking) Highlightable(c.answer, cardType.answer, !long) { save(c.question, it) } else CardContent(c.answer, cardType.answer, if (long) Modifier.fillMaxWidth() else Modifier, center = !long)
+      if (!marking) InPdfButton(c, Modifier.padding(top = 18.dp))
     }
   }
 }
@@ -489,6 +491,7 @@ fun GapStudy(deck: Deck, close: () -> Unit) {
         }
       }
       Text(L(if (all) "gapsGrade" else "gapsHint"), style = T.sub, color = C.subtle, textAlign = TextAlign.Center)
+      if (all) InPdfButton(item.card)
     }
     Box(Modifier.fillMaxSize().padding(p)) { toasts.View(Modifier.align(Alignment.TopCenter)) }
   }
