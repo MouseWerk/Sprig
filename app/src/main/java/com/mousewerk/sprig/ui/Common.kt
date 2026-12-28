@@ -320,9 +320,9 @@ fun Confetti(show: Boolean) {
 /** A screen with a title bar. [large]: the tabs' big title that shrinks while scrolling. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Screen(title: String, back: (() -> Unit)? = null, large: Boolean = false, close: Boolean = false, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable () -> Unit = {}, fab: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun Screen(title: String, back: (() -> Unit)? = null, large: Boolean = false, close: Boolean = false, subtitle: String? = null, /** The content shows through behind the title. */ clear: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable () -> Unit = {}, fab: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
   val behavior = TopAppBarDefaults.pinnedScrollBehavior()
-  val colors = TopAppBarDefaults.topAppBarColors(containerColor = C.screen, scrolledContainerColor = C.screen, titleContentColor = C.text, actionIconContentColor = C.sprig, navigationIconContentColor = C.text)
+  val colors = TopAppBarDefaults.topAppBarColors(containerColor = if (clear) Color.Transparent else C.screen, scrolledContainerColor = if (clear) Color.Transparent else C.screen, titleContentColor = C.text, actionIconContentColor = C.sprig, navigationIconContentColor = C.text)
   val nav: @Composable () -> Unit = { if (back != null) IconBtn(if (close) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, L(if (close) "close" else "back"), onClick = back) }
   Scaffold(Modifier.nestedScroll(behavior.nestedScrollConnection), containerColor = C.screen, contentColor = C.text, floatingActionButton = fab, bottomBar = bottom, topBar = {
     // A tab's own title: one bold line next to the buttons, or two when text is very large

@@ -34,6 +34,11 @@ class Palette(val dark: Boolean) {
   val emberPale = c(0xF6DDD3, 0x4C3027)
   val cloud = if (dark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.8f)
   val snow = c(0xFFFFFF, 0xE6ECF0)
+  /** The feed's pages, top to bottom: each its own quiet tone, so a swipe is seen to move. */
+  val feed = listOf(
+    listOf(c(0xE3EEE9, 0x182822), c(0xCCE1D8, 0x0C1512)), listOf(c(0xE3EBF3, 0x18222D), c(0xCEDCEA, 0x0C1218)),
+    listOf(c(0xF6E7EB, 0x2C1D22), c(0xEBD2DA, 0x170F12)), listOf(c(0xE0EEF0, 0x14272A), c(0xC8DFE3, 0x0A1517)),
+    listOf(c(0xEBE8F4, 0x221F2F), c(0xD9D4EA, 0x121019)))
   val screen = c(0xF2F4F3, 0x000000)
   val surface = c(0xFFFFFF, 0x1A1D1B)
   val raised = c(0xFFFFFF, 0x252927)

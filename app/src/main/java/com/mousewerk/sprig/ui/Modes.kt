@@ -7,6 +7,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -17,8 +20,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -46,11 +54,15 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -61,7 +73,9 @@ import com.mousewerk.sprig.app.StudyRequest
 import com.mousewerk.sprig.data.*
 import com.mousewerk.sprig.domain.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -340,85 +354,146 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
   var cards by remember { mutableStateOf(store.studyCards(deck.id)) }
   var hide by remember { mutableStateOf(false) }
   var marking by remember { mutableStateOf(false) }
-  val open = remember { mutableStateListOf<String>() }
+  // By page, so a card asks again when it comes round again
+  val open = remember { mutableStateListOf<Int>() }
   val seen = remember { mutableStateListOf<String>() }
   val clock = remember { StudyClock() }
   val toasts = remember { Toasts() }
-  val pager = rememberPagerState { cards.size }
-  var shuffled by remember { mutableIntStateOf(0) }
-  val still = reduceMotion
+  // Pages run on past the last card, so the feed never ends; a deck with one card has nowhere to go
+  val pager = rememberPagerState { if (cards.size < 2) cards.size else Int.MAX_VALUE }
   val languages = remember { app.languages(deck, cards) }
-  // Moving on ends the voice, and a card seen for the first time is felt landing
-  LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { app.quiet(); if (cards.getOrNull(it)?.uid !in seen) app.haptics.play(Haptics.Event.LAND) } }
+  var moved by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  // Moving on ends the voice, and every card is felt landing
+  LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { moved = true; app.quiet(); app.haptics.play(Haptics.Event.LAND) } }
   DisposableEffect(Unit) { onDispose { app.quiet() } }
-  // A card counts the first time it settles on screen, so scrolling back and forth earns nothing
-  LaunchedEffect(pager, cards) { snapshotFlow { pager.settledPage }.collect { i -> cards.getOrNull(i)?.let { if (it.uid !in seen) { seen += it.uid; toasts.show(app, store.recordStudy(1, clock.take(), null, 2)) } } } }
-  LaunchedEffect(shuffled) { if (shuffled > 0) pager.scrollToPage(0) }
-  Screen(deck.name, back = close, close = true, subtitle = if (cards.isEmpty()) null else L("swipeProgress", "n" to pager.currentPage + 1, "total" to cards.size), actions = {
-    if (cards.isNotEmpty()) {
-      PlantToggle()
-      IconBtn(if (hide) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, L(if (hide) "a11yShowAnswers" else "a11yHideAnswers")) { hide = !hide; open.clear() }
-      RowMenu { done ->
-        MenuItem(L("editorHighlightWords"), if (marking) Icons.Rounded.Check else Icons.Rounded.BorderColor) { done(); marking = !marking }
-        MenuItem(L("a11yShuffleCards"), Icons.Rounded.Shuffle) { done(); cards = cards.shuffled(); open.clear(); shuffled++ }
+  // Counting saves, so it waits until the page stands still: never in the middle of a swipe, and not for cards that only fly past
+  LaunchedEffect(pager, cards) {
+    snapshotFlow { pager.settledPage to pager.isScrollInProgress }.collectLatest { (n, moving) ->
+      if (moving || cards.isEmpty()) return@collectLatest
+      delay(300)
+      val uid = cards[n % cards.size].uid
+      if (uid !in seen) { seen += uid; toasts.show(app, store.recordStudy(1, clock.take(), null, 2)) }
+    }
+  }
+  if (cards.isEmpty()) { Screen(deck.name, back = close, close = true) { p -> Nothing(p, Icons.Rounded.SwipeVertical, L("feedNoCards"), L("feedNoCardsText")) }; return }
+  fun save(c: Card, q: String, a: String) {
+    bump(app, c.question + c.answer, q + a)
+    store.saveCard(c, q, a)
+    store.card(c.uid)?.let { n -> cards = cards.map { if (it.uid == n.uid) n else it } }
+  }
+  val tones = C.feed
+  Screen(deck.name, back = close, close = true, clear = true, subtitle = L("swipeProgress", "n" to pager.currentPage % cards.size + 1, "total" to cards.size), actions = { PlantToggle() }) { p ->
+    val slow = with(LocalDensity.current) { 110.dp.toPx() }
+    val fling = remember(pager, slow) { FeedFling(pager, slow) }
+    LaunchedEffect(fling) { fling.watch() }
+    Box(Modifier.fillMaxSize()) {
+      VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, flingBehavior = fling) { n ->
+        val c = cards[n % cards.size]
+        val shown = !hide || n in open
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(tones[n % tones.size]))) {
+          FeedCard(c, shown, marking, p, n == 0 && !moved && cards.size > 1, { app.haptics.play(Haptics.Event.FLIP); open += n }) { q, a -> save(c, q, a) }
+          // The buttons at the thumb, on every page
+          Column(Modifier.align(Alignment.BottomEnd).padding(p).padding(end = 14.dp, bottom = 20.dp), Arrangement.spacedBy(14.dp)) {
+            RailButton(Icons.AutoMirrored.Rounded.VolumeUp, L("a11yReadCardAloud")) {
+              app.readAloud(if (shown) c.answer else c.question, if (shown) languages.second else languages.first)
+              store.bump { it.copy(readAlouds = it.readAlouds + 1) }
+            }
+            RailButton(if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, L(if (hide) "a11yShowAnswers" else "a11yHideAnswers"), hide) { app.haptics.play(Haptics.Event.SELECT); hide = !hide; open.clear() }
+            RailButton(Icons.Rounded.BorderColor, L("editorHighlightWords"), marking) { app.haptics.play(Haptics.Event.SELECT); marking = !marking }
+            RailButton(Icons.Rounded.Shuffle, L("a11yShuffleCards")) { app.haptics.play(Haptics.Event.SELECT); cards = cards.shuffled(); open.clear(); scope.launch { pager.scrollToPage(0); fling.at(0) } }
+          }
+        }
       }
-    }
-  }) { p ->
-    if (cards.isEmpty()) { Nothing(p, Icons.Rounded.SwipeVertical, L("feedNoCards"), L("feedNoCardsText")); return@Screen }
-    fun save(c: Card, q: String, a: String) {
-      bump(app, c.question + c.answer, q + a)
-      store.saveCard(c, q, a)
-      store.card(c.uid)?.let { n -> cards = cards.map { if (it.uid == n.uid) n else it } }
-    }
-    Column(Modifier.fillMaxSize().padding(p), horizontalAlignment = Alignment.CenterHorizontally) {
       val value = seen.size.toFloat() / cards.size
-      Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+      Row(Modifier.align(Alignment.TopCenter).padding(top = p.calculateTopPadding()).widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Bar(value, Modifier.weight(1f), 5.dp)
         if (app.prefs.bool(Prefs.FOCUS_PLANT)) SessionPlant(value)
       }
-      Box(Modifier.weight(1f)) {
-        // The next card peeks in from below; those above and below lie a little deeper
-        VerticalPager(pager, Modifier.fillMaxSize(), PaddingValues(top = 4.dp, bottom = 62.dp), pageSpacing = 14.dp, key = { cards[it].uid }) { i ->
-          val c = cards[i]
-          val shown = !hide || c.uid in open
-          Box(Modifier.fillMaxSize().padding(horizontal = 20.dp).graphicsLayer {
-            val away = abs(pager.currentPage - i + pager.currentPageOffsetFraction).coerceAtMost(1f)
-            if (!still) { scaleX = 1 - away * 0.07f; scaleY = scaleX }
-            alpha = 1 - away * 0.4f
-            // Shrinks towards the card on screen, so the gap between them stays small
-            transformOrigin = TransformOrigin(0.5f, if (i > pager.currentPage + pager.currentPageOffsetFraction) 0f else 1f)
-          }, Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 640.dp).fillMaxSize().studySurface().clip(RoundedCornerShape(32.dp))) {
-              FeedCard(c, shown, marking, { app.haptics.play(Haptics.Event.FLIP); open += c.uid }) { q, a -> save(c, q, a) }
-              FilledTonalIconButton({
-                app.readAloud(if (shown) c.answer else c.question, if (shown) languages.second else languages.first)
-                store.bump { it.copy(readAlouds = it.readAlouds + 1) }
-              }, Modifier.align(Alignment.TopEnd).padding(12.dp).size(48.dp).graphicsLayer { alpha = 1 - (abs(pager.currentPage - i + pager.currentPageOffsetFraction) * 2.5f).coerceAtMost(1f) }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, L("a11yReadCardAloud"), Modifier.size(20.dp)) }
-            }
-          }
-        }
-        toasts.View(Modifier.align(Alignment.TopCenter))
-      }
+      toasts.View(Modifier.align(Alignment.TopCenter).padding(top = p.calculateTopPadding()))
     }
   }
 }
 
-/** Laid out like the card in Swipe: the question, a short bar, the answer. A long card scrolls inside. */
-@Composable
-private fun FeedCard(c: Card, shown: Boolean, marking: Boolean, reveal: () -> Unit, save: (String, String) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-  val long = CardText.display(c.answer).length > 140
-  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).then(if (shown) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = reveal)).padding(horizontal = 28.dp, vertical = 64.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-    Text(if (marking) L("flashcardTapWordsToHighlight") else sideName("deckDetailsQuestionLabel"), style = T.footBold, color = C.sprig, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(14.dp))
-    if (marking) Highlightable(c.question, cardType.prompt, true) { save(it, c.answer) } else CardContent(c.question, cardType.prompt, center = true)
-    Box(Modifier.padding(vertical = 26.dp).size(44.dp, 4.dp).background(C.sprigFill, CircleShape))
-    if (!shown) QuietButton(L("flashcardTapToRevealAnswer"), onClick = reveal)
-    else {
-      Text(sideName("swipeAnswer"), style = T.footBold, color = C.sprig)
-      Spacer(Modifier.height(14.dp))
-      if (marking) Highlightable(c.answer, cardType.answer, !long) { save(c.question, it) } else CardContent(c.answer, cardType.answer, if (long) Modifier.fillMaxWidth() else Modifier, center = !long)
-      if (!marking) InPdfButton(c, Modifier.padding(top = 18.dp))
+/** Lets go of a page like a video feed: a short flick or push is enough, one page at a time, and it snaps in without swinging. */
+private class FeedFling(val pager: PagerState, /** Slower than this, in px/s, only the way counts. */ val slow: Float) : TargetedFlingBehavior {
+  private var aim = pager.currentPage
+  private var moving = false
+  private var fromPage = 0
+  private var fromOff = 0f
+
+  /** The feed was put on [page] without a swipe. */
+  fun at(page: Int) { aim = page; moving = false }
+
+  /** Where the finger took hold of a page still moving. */
+  suspend fun watch() = pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) { fromPage = pager.currentPage; fromOff = pager.currentPageOffsetFraction } }
+
+  override suspend fun ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
+    val page = pager.currentPage
+    val off = pager.currentPageOffsetFraction
+    // Not settledPage: that has already changed when the finger lets go past the middle
+    val from = aim
+    val target = FeedSnap.target(page, off, from, moving, initialVelocity, slow, if (moving) page - fromPage + off - fromOff else page - from + off).coerceIn(0, pager.pageCount - 1)
+    aim = target
+    // Stays true when the next touch ends this early
+    moving = true
+    val way = (target - page - off) * (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing)
+    var gone = 0f
+    val anim = AnimationState(0f, initialVelocity)
+    anim.animateTo(way, spring(Spring.DampingRatioNoBouncy, 500f, 0.5f)) {
+      // A hard flick must not shoot past the page
+      val to = if (way >= 0) min(value, way) else max(value, way)
+      gone += scrollBy(to - gone)
+      onRemainingDistanceUpdated(way - gone)
+      if (abs(way - gone) < 0.5f) cancelAnimation()
     }
+    moving = false
+    return 0f
+  }
+}
+
+@Composable
+private fun RailButton(icon: ImageVector, label: String, on: Boolean = false, action: () -> Unit) =
+  IconButton(action, Modifier.size(48.dp).semantics { selected = on }, colors = IconButtonDefaults.iconButtonColors(if (on) C.sprig else C.surface.copy(alpha = 0.75f), if (on) C.onSprig else C.sprig)) { Icon(icon, label, Modifier.size(22.dp)) }
+
+/** The question large, the answer below it, clear of the buttons on the right. A long card scrolls inside. */
+@Composable
+private fun FeedCard(c: Card, shown: Boolean, marking: Boolean, p: PaddingValues, hint: Boolean, reveal: () -> Unit, save: (String, String) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+  val scroll = rememberScrollState()
+  // Only a card that is too long may take the finger; otherwise the page has it from the first pixel
+  val top = p.calculateTopPadding() + 44.dp
+  val bottom = p.calculateBottomPadding()
+  val long = scroll.maxValue in 1 until Int.MAX_VALUE
+  // A long text fades out below the title instead of running through it
+  val fade = if (!long) Modifier else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val edge = 20.dp.toPx() / size.height
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1 - edge to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+  }
+  Column(Modifier.fillMaxWidth().padding(top = top, bottom = bottom).then(fade).verticalScroll(scroll, enabled = long).heightIn(min = maxHeight - top - bottom).then(if (shown) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = reveal))
+    .padding(start = 24.dp, end = 78.dp, top = 20.dp, bottom = 48.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth()) {
+      // A few words may be big: there is a whole screen for them
+      fun TextStyle.times(f: Float) = copy(fontSize = fontSize * f, lineHeight = lineHeight * f)
+      val question = cardType.prompt.times(if (CardText.display(c.question).length < 60) 1.4f else 1.15f)
+      val answer = cardType.answer.times(if (CardText.display(c.answer).length < 90) 1.15f else 1f)
+      Text(if (marking) L("flashcardTapWordsToHighlight") else sideName("deckDetailsQuestionLabel"), style = T.footBold, color = C.sprig)
+      Spacer(Modifier.height(12.dp))
+      if (marking) Highlightable(c.question, question, false) { save(it, c.answer) } else CardContent(c.question, question)
+      Box(Modifier.padding(vertical = 26.dp).size(44.dp, 4.dp).background(C.sprig.copy(alpha = 0.25f), CircleShape))
+      if (!shown) FilledTonalButton(reveal, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.filledTonalButtonColors(C.surface.copy(alpha = 0.75f), C.sprig)) {
+        Icon(Icons.Rounded.Visibility, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L("flashcardTapToRevealAnswer"), style = T.subBold)
+      } else {
+        Text(sideName("swipeAnswer"), style = T.footBold, color = C.sprig)
+        Spacer(Modifier.height(12.dp))
+        if (marking) Highlightable(c.answer, answer, false) { save(c.question, it) } else CardContent(c.answer, answer, Modifier.fillMaxWidth())
+        if (!marking) InPdfButton(c, Modifier.padding(top = 18.dp))
+      }
+    }
+  }
+  if (hint && !long) Row(Modifier.align(Alignment.BottomCenter).padding(p).padding(horizontal = 76.dp, vertical = 16.dp).clearAndSetSemantics {}, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Icon(Icons.Rounded.KeyboardArrowUp, null, Modifier.size(18.dp), C.subtle)
+    Text(L("feedSwipeUpForNext"), style = T.footBold, color = C.subtle)
   }
 }
 
