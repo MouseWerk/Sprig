@@ -17,15 +17,15 @@ object Releases {
   @Serializable private data class Asset(val name: String = "", val size: Long = 0, val digest: String? = null, @SerialName("browser_download_url") val url: String = "")
   @Serializable private data class Answer(@SerialName("tag_name") val tag: String = "", val body: String? = null, val draft: Boolean = false, val prerelease: Boolean = false, val assets: List<Asset> = emptyList())
 
-  /** Null when the release has no app file that can be checked. */
-  fun read(json: String): Release? {
+  /** Null when the release has no file with this [ending] that can be checked. A release also holds the installers for Windows and Mac. */
+  fun read(json: String, ending: String = ".apk"): Release? {
     val a = SprigJson.standard.decodeFromString(Answer.serializer(), json)
     val version = a.tag.removePrefix("v")
     if (a.draft || a.prerelease || numbers(version) == null) return null
-    val f = a.assets.firstOrNull { it.name.endsWith(".apk", true) } ?: return null
+    val f = a.assets.firstOrNull { it.name.endsWith(ending, true) } ?: return null
     val sum = f.digest?.removePrefix("sha256:")?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: return null
     if (!f.url.startsWith(FILES) || f.size !in 1..MOST) return null
-    return Release(version, notes(a.body.orEmpty()), "Sprig-v$version.apk", f.url, f.size, sum)
+    return Release(version, notes(a.body.orEmpty()), "Sprig-v$version$ending", f.url, f.size, sum)
   }
 
   private fun numbers(v: String): List<Int>? = v.split('.').map { it.toIntOrNull() ?: return null }

@@ -75,6 +75,7 @@ sealed interface Place {
   data object Decks : Place
   data class InDeck(val id: String) : Place
   data class Study(val rounds: List<RoundRequest>, val back: Place) : Place
+  data class Practice(val mode: Mode, val deckId: String) : Place
   data object Library : Place
   data class Reader(val document: String) : Place
   data object Stats : Place
@@ -100,7 +101,12 @@ class DesktopApp(val root: File) : AutoCloseable {
     SyncSession(store, memory, Network.deviceName(), version, PdfSync(marks, memory), platform = if (isMac) "mac" else if (isWindows) "windows" else "linux") { onMain(it) }
   }
 
+  val updates = Updates(this)
+
   var place by mutableStateOf<Place>(Place.Home)
+  /** Goes up each time Ctrl+F or the menu asks for the search field. */
+  var searches by mutableStateOf(0); private set
+  var searched = 0
   /** A short message at the bottom, with what takes the last step back. */
   class Message(val text: String, val undo: (() -> Unit)? = null, val gone: () -> Unit = {})
   var message by mutableStateOf<Message?>(null); private set
@@ -115,6 +121,9 @@ class DesktopApp(val root: File) : AutoCloseable {
   }
 
   fun go(to: Place) { place = to }
+  /** In the middle of a round nothing may switch the page by accident. */
+  val studying get() = place is Place.Study || place is Place.Practice
+  fun search() { if (!studying) { if (place !is Place.InDeck) place = Place.Decks; searches++ } }
 
   fun say(text: String, undo: (() -> Unit)? = null, gone: () -> Unit = {}) {
     messageJob?.cancel(); message?.gone?.invoke()
@@ -146,6 +155,12 @@ class DesktopApp(val root: File) : AutoCloseable {
     else if (cards.isNotEmpty()) say(plural(cards.sumOf { it.count }, "deckDetailsImportedOne", "deckDetailsImportedMany"))
     else if (pdfs > 0) say(plural(pdfs, "filesAddedOne", "filesAddedMany"))
     if (into == null && failed.isEmpty()) { if (cards.size == 1 && pdfs == 0) place = Place.InDeck(cards[0].deck.id) else if (pdfs > 0 && cards.isEmpty()) place = Place.Library }
+  }
+
+  /** Files opened outside the window. The page would change under a round that is open. */
+  fun receive(files: List<File>) {
+    if (files.isEmpty()) return
+    if (studying) notice = D("Finish this round first, then open the file again.", "Beende erst diese Runde und öffne die Datei dann noch einmal.") else import(files)
   }
 
   fun exportDeck(deck: Deck, to: File) = work {
@@ -188,6 +203,8 @@ class DesktopApp(val root: File) : AutoCloseable {
         if (r.missing.isNotEmpty()) L("restoreIncomplete", "names" to r.missing.joinToString(", ")) else null).joinToString("\n\n")
     } catch (_: Exception) { L("settingsRestoreReadFailed") } catch (_: OutOfMemoryError) { L("settingsRestoreReadFailed") } finally { temp.deleteRecursively() } }
   }
+
+  fun browse(url: String) { runCatching { Desktop.getDesktop().browse(java.net.URI(url)) }.onFailure { notice = url } }
 
   fun open(file: File) { runCatching { Desktop.getDesktop().open(file) }.onFailure { notice = D("No app on this computer opens this file.", "Kein Programm auf diesem Computer öffnet diese Datei.") } }
 

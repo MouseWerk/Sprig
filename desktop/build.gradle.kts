@@ -70,7 +70,9 @@ compose.desktop {
       vendor = "Mousewerk"
       copyright = "© Mousewerk"
       licenseFile.set(file("../LICENSE"))
-      modules("java.instrument", "java.management", "java.naming", "java.sql", "jdk.unsupported")
+      // jdk.crypto.ec: without it no HTTPS connection to GitHub
+      modules("java.instrument", "java.management", "java.naming", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
+      fileAssociation("application/x-sprig", "sprig", "Sprig Deck")
       windows {
         iconFile.set(file("icons/sprig.ico"))
         // Never change it: by this a new version replaces the old one

@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.data.*
@@ -78,6 +80,16 @@ private fun NewDeckButtons() {
   if (new) DeckDialog(null) { new = false }
 }
 
+/** Takes the keyboard when Ctrl+F or the menu asks for the search. */
+@Composable
+private fun Modifier.focusOnSearch(): Modifier {
+  val app = LocalApp.current
+  val focus = remember { FocusRequester() }
+  // Asked for before this page opened counts too, but only once
+  LaunchedEffect(app.searches) { if (app.searches > app.searched) { app.searched = app.searches; runCatching { focus.requestFocus() } } }
+  return focusRequester(focus)
+}
+
 // Decks
 
 @Composable
@@ -87,7 +99,7 @@ fun DecksView() {
   var query by remember { mutableStateOf("") }
   Page(L("homeMyDecks"), actions = { NewDeckButtons() }) {
     if (store.decks.isEmpty()) { Panel { FirstDeck() }; return@Page }
-    SearchField(query, L("decksSearchShort")) { query = it }
+    SearchField(query, L("decksSearchShort"), Modifier.focusOnSearch()) { query = it }
     if (query.isBlank()) {
       val folders = store.folders(FolderKind.DECK)
       val known = folders.map { it.id }.toSet()
@@ -193,9 +205,16 @@ fun DeckView(id: String) {
         QuietButton(L("deckDetailsStudyAll"), enabled = s.total > s.paused) { app.go(Place.Study(listOf(RoundRequest(id, all = true)), here)) }
         PrimaryButton(L("homeStartReview"), icon = AppIcons.Play, enabled = s.due > 0) { app.go(Place.Study(listOf(RoundRequest(id)), here)) }
       }
+      if (s.total > s.paused) {
+        Line()
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          for (m in Mode.entries) QuietButton(L(m.titleKey), icon = m.icon) { app.go(Place.Practice(m, id)) }
+        }
+      }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-      SearchField(query, L("deckDetailsSearchCards"), Modifier.weight(1f)) { query = it }
+      SearchField(query, L("deckDetailsSearchCards"), Modifier.weight(1f).focusOnSearch()) { query = it }
       PrimaryButton(L("deckDetailsAddCard"), icon = AppIcons.Add) { newCard = true }
     }
     val found = remember(cards, query) { if (query.isBlank()) cards else cards.filter { CardText.display(it.question).contains(query.trim(), true) || CardText.display(it.answer).contains(query.trim(), true) } }
@@ -319,6 +338,8 @@ fun SettingsView() {
       Line()
       SettingRow(L("settingsRoundSize")) { Segments(listOf(20, 50, 100, 0).map { it to if (it == 0) L("settingsRoundAll") else "$it" }, p.int(Prefs.ROUND_SIZE)) { p.set(Prefs.ROUND_SIZE, it) } }
       Line()
+      SettingRow(L("settingsSessionLength")) { Segments(listOf(10, 20, 30, 50).map { it to "$it" }, p.int(Prefs.SESSION_LENGTH)) { p.set(Prefs.SESSION_LENGTH, it) } }
+      Line()
       SettingRow(L("settingsRepeatMissed")) { Switch(p.bool(Prefs.REPEAT_MISSED), { p.set(Prefs.REPEAT_MISSED, it) }) }
     }
     Panel {
@@ -327,6 +348,20 @@ fun SettingsView() {
       SettingRow(L("settingsRestoreFromBackup"), D("Adds what is missing. Nothing here is replaced.", "Ergänzt, was fehlt. Nichts hier wird ersetzt.")) { QuietButton(L("settingsRestore"), icon = AppIcons.Import) { pickFiles(frame, L("settingsRestoreFromBackup"), listOf("json"), false).firstOrNull()?.let(app::restore) } }
       Line()
       SettingRow(D("Data Folder", "Datenordner"), app.root.path) { QuietButton(D("Open", "Öffnen"), icon = AppIcons.Folder) { app.open(app.root) } }
+    }
+    if (Updates.ending != null) Panel {
+      val up = app.updates
+      when (val s = up.state) {
+        is Updates.State.Found -> {
+          SettingRow(L("updateFound", "v" to s.release.version), L("updateInstalled", "v" to app.version) + " · " + L("updateSize", "n" to (s.release.size + 500_000) / 1_000_000)) { PrimaryButton(D("Download", "Laden"), icon = AppIcons.Download) { app.browse(s.release.url) } }
+          Text(D("Close Sprig, then open the downloaded file. Your data stays.", "Schließe Sprig und öffne dann die geladene Datei. Deine Daten bleiben."), style = T.foot, color = C.subtle)
+        }
+        else -> SettingRow(when (s) { Updates.State.Checking -> L("updateChecking"); Updates.State.Current -> L("updateCurrent"); Updates.State.Failed -> L("updateCheckFailed"); else -> L("updateTitle") }, if (s == Updates.State.Failed) L("updateFailedHint") else L("updateInstalled", "v" to app.version)) {
+          QuietButton(D("Check Now", "Jetzt suchen"), icon = AppIcons.Refresh, enabled = s != Updates.State.Checking) { up.check() }
+        }
+      }
+      Line()
+      SettingRow(L("updateAuto"), L("updateAutoFooter")) { Switch(p.bool(Prefs.UPDATE_AUTO), { p.set(Prefs.UPDATE_AUTO, it) }) }
     }
     Text("Sprig ${app.version} · © Mousewerk · GPL-3.0", style = T.foot, color = C.subtle)
   }

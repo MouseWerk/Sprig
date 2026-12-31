@@ -40,5 +40,12 @@ object AppIcons {
   val ZoomIn = Icons.Rounded.ZoomIn
   val ZoomOut = Icons.Rounded.ZoomOut
   val Folder = Icons.Rounded.Folder
+  val Quiz = Icons.Rounded.Checklist
+  val Type = Icons.Rounded.Keyboard
+  val Gaps = Icons.Rounded.EditNote
+  val Match = Icons.Rounded.GridView
+  val Exam = Icons.Rounded.School
+  val Trophy = Icons.Rounded.EmojiEvents
+  val Download = Icons.Rounded.Download
   val Expand = Icons.Rounded.UnfoldMore
 }

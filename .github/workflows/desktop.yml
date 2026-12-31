@@ -1,13 +1,20 @@
 # Sprig for Windows and Mac. Each installer can only be built on its own system.
+# A published release gets the three installers added.
 name: Desktop
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   pull_request:
-    paths: ["desktop/**", "app/src/main/java/com/mousewerk/sprig/data/**", "app/src/main/java/com/mousewerk/sprig/domain/**", "app/src/main/java/com/mousewerk/sprig/sync/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "app/build.gradle.kts", "app/src/**", "gradle/**", ".github/workflows/desktop.yml"]
 permissions:
   contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
@@ -22,11 +29,37 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: The tag is the app's version
+        if: github.event_name == 'release'
+        env: { TAG: "${{ github.event.release.tag_name }}" }
+        run: grep -qF "versionName = \"${TAG#v}\"" ../app/build.gradle.kts
       - run: bash gradlew test packageDistributionForCurrentOS --console=plain
+      - name: Name the installer
+        env: { NAME: "${{ matrix.name }}" }
+        run: |
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' ../app/build.gradle.kts)
+          mkdir -p build/installer
+          for f in build/compose/binaries/main/{msi/*.msi,dmg/*.dmg}; do
+            if [ -f "$f" ]; then cp "$f" "build/installer/Sprig-v$version-$NAME.${f##*.}"; fi
+          done
+          ls -l build/installer
       - uses: actions/upload-artifact@v4
         with:
           name: Sprig-${{ matrix.name }}
-          path: |
-            desktop/build/compose/binaries/main/msi/*.msi
-            desktop/build/compose/binaries/main/dmg/*.dmg
+          path: desktop/build/installer/*
           if-no-files-found: error
+
+  release:
+    name: Add to the release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: installers, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" installers/* --clobber --repo "$GITHUB_REPOSITORY"

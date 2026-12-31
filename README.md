@@ -51,7 +51,10 @@ What was tested for each release, and what wasn't, is in
 
 ## Windows and Mac
 
-The desktop app is in [desktop/](desktop/README.md). It syncs with the phone apps by QR code.
+There is a desktop app too: your decks on a large screen, studied with the keyboard, with quiz,
+typing, gaps, matching and practice exams. It shows a QR code, the phone scans it, and both have
+the same decks over your own Wi-Fi. How to build it is in [desktop/README.md](desktop/README.md).
+Releases that include it have the installers beside the APK.
 
 ## Bugs and ideas
 

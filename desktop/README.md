@@ -15,7 +15,24 @@ cd desktop
 ```
 
 On Windows, run `bash gradlew …` in Git Bash. The workflow *Desktop* on GitHub builds both.
-The installers aren't signed yet, so Windows and macOS warn when they are opened.
+
+## Installing
+
+The installers aren't signed yet, so the system warns the first time:
+
+- **Windows**: in the blue window choose *More info*, then *Run anyway*. When the firewall asks, allow
+  private networks, or the phone can't reach the computer.
+- **Mac**: open Sprig once, close the warning, then choose *Open Anyway* in System Settings under
+  Privacy & Security. Take `Mac-AppleSilicon` for M1 and later, else `Mac-Intel`.
+
+A new version installs over the old one; the data stays. Once a day Sprig asks GitHub for the newest
+version (Settings turns that off) and offers the download when there is an installer for this computer.
+
+## Releasing
+
+Publish a release of this repository as always, with the tag `v<versionName>` and the APK. The workflow
+*Desktop* then tests that tag, builds the three installers and adds them to the release. They end in
+`-Windows.msi`, `-Mac-AppleSilicon.dmg` and `-Mac-Intel.dmg`; the update check looks for these endings.
 
 ## What is shared
 
@@ -31,7 +48,21 @@ It shows the QR code and the phone scans it. Between two computers, copy the cod
 paste it on the other. Nothing leaves the local network, and everything is encrypted with the key in the code.
 
 With several networks the code holds the address of the likeliest one; the menu under it changes that.
-`Sprig --sync` opens the sync right away.
+`Sprig --sync` opens the sync right away. Different versions of the apps sync too; what the older one doesn't know is left out.
+
+## Keys
+
+| | |
+|---|---|
+| Space, Enter | turn the card |
+| 1, 2, 3 | Again, Hard, Good; in the other modes the number of the answer |
+| Ctrl+Z | take back the last card |
+| Esc | leave the round |
+| Ctrl+1 … Ctrl+5 | Home, Decks, Library, Statistics, Sync |
+| Ctrl+F | search |
+| Ctrl+, | settings |
+
+On a Mac it is ⌘ instead of Ctrl, also in the menu bar.
 
 ## Data
 
@@ -40,5 +71,4 @@ With several networks the code holds the address of the likeliest one; the menu 
 
 ## Not here yet
 
-The other study modes (quiz, typing, match, exam …), the Grove and focus timer, reading aloud, and marking in PDFs
-are only on the phones. Marks made there show in PDFs once a sync has written them. Recordings open in the computer's own player.
+The Grove and focus timer, Listen and Feed, reading aloud, and marking in PDFs are only on the phones. Marks made there show in PDFs once a sync has written them. Recordings open in the computer's own player.

@@ -9,3 +9,18 @@ keystore.properties
 .idea/
 *.iml
 .DS_Store
+
+# Keys and accounts, never in git
+credentials.json
+play-service-account.json
+*.p8
+*.p12
+.env
+
+# Left over from the Expo app (up to 2.x), and own files beside the project
+/android/
+/build-output/
+/release-builds/
+/expo-env.d.ts
+/*.csv
+*.aab

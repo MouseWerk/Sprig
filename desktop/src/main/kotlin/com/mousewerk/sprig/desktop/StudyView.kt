@@ -43,9 +43,7 @@ fun StudyView(place: Place.Study) {
   fun close() = app.go(place.back)
   fun grade(g: Int) {
     if (!round.flipped) { round.flipped = true; return }
-    val u = round.grade(g) ?: return
-    if (u.leveledUp) app.say(L("focusLevelUp", "level" to u.newLevel, "rank" to L(Levels.rankKey(u.newLevel))))
-    else if (u.freezeUsed) app.say(L("swipeFreezeUsed")) else if (u.freezeEarned) app.say(L("swipeFreezeEarned"))
+    app.celebrate(round.grade(g))
   }
   LaunchedEffect(round) { runCatching { focus.requestFocus() } }
 
