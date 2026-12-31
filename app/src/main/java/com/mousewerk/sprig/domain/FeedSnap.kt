@@ -11,7 +11,7 @@ object FeedSnap {
    * finger's way, [moved] in pages: phones that can't keep up report no speed at all, and their swipes count too.
    */
   fun target(page: Int, off: Float, aim: Int, moving: Boolean, velocity: Float, slow: Float, moved: Float): Int {
-    val forward = if (velocity >= slow) true else if (velocity <= -slow) false else if (moved > 0.05f) true else if (moved < -0.05f) false else null
+    val forward = if (velocity >= slow) true else if (velocity <= -slow) false else if (moved > 0.03f) true else if (moved < -0.03f) false else null
     return when (forward) {
       true -> (if (off < -0.02f) page else page + 1).let { if (moving) max(it, aim + 1) else it }
       false -> (if (off > 0.02f) page else page - 1).let { if (moving) min(it, aim - 1) else it }

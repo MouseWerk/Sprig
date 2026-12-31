@@ -22,7 +22,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
@@ -61,6 +60,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -386,9 +390,8 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
   Screen(deck.name, back = close, close = true, clear = true, subtitle = L("swipeProgress", "n" to pager.currentPage % cards.size + 1, "total" to cards.size), actions = { PlantToggle() }) { p ->
     val slow = with(LocalDensity.current) { 110.dp.toPx() }
     val fling = remember(pager, slow) { FeedFling(pager, slow) }
-    LaunchedEffect(fling) { fling.watch() }
     Box(Modifier.fillMaxSize()) {
-      VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, flingBehavior = fling) { n ->
+      VerticalPager(pager, Modifier.fillMaxSize().pointerInput(fling) { fling.watch(this) }, beyondViewportPageCount = 1, flingBehavior = fling) { n ->
         val c = cards[n % cards.size]
         val shown = !hide || n in open
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(tones[n % tones.size]))) {
@@ -419,28 +422,48 @@ fun FeedStudy(deck: Deck, close: () -> Unit) {
 private class FeedFling(val pager: PagerState, /** Slower than this, in px/s, only the way counts. */ val slow: Float) : TargetedFlingBehavior {
   private var aim = pager.currentPage
   private var moving = false
-  private var fromPage = 0
-  private var fromOff = 0f
+  private var down = false
+  private var start = 0f
+  private var y = 0f
+  private var speed = 0f
 
   /** The feed was put on [page] without a swipe. */
   fun at(page: Int) { aim = page; moving = false }
 
-  /** Where the finger took hold of a page still moving. */
-  suspend fun watch() = pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) { fromPage = pager.currentPage; fromOff = pager.currentPageOffsetFraction } }
+  /** Only looks on; the pager and the cards get every touch as before. */
+  suspend fun watch(input: PointerInputScope) = input.awaitPointerEventScope {
+    val tracker = VelocityTracker()
+    while (true) {
+      val change = awaitPointerEvent(PointerEventPass.Initial).changes.first()
+      if (change.pressed && !change.previousPressed) { start = change.position.y; tracker.resetTracking() }
+      tracker.addPointerInputChange(change)
+      y = change.position.y
+      if (down && !change.pressed) speed = -tracker.calculateVelocity().y
+      down = change.pressed
+    }
+  }
 
   override suspend fun ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
+    val size = pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing
+    var velocity = initialVelocity
+    // A page caught while it still snaps in is let go by the pager after the first move,
+    // with the finger still down: follow it from here until it really lifts
+    if (moving && down) {
+      var last = y
+      while (down) { withFrameNanos {}; scrollBy(last - y); last = y }
+      velocity = speed
+    }
     val page = pager.currentPage
     val off = pager.currentPageOffsetFraction
     // Not settledPage: that has already changed when the finger lets go past the middle
     val from = aim
-    val target = FeedSnap.target(page, off, from, moving, initialVelocity, slow, if (moving) page - fromPage + off - fromOff else page - from + off).coerceIn(0, pager.pageCount - 1)
+    val target = FeedSnap.target(page, off, from, moving, velocity, slow, if (moving) (start - y) / size else page - from + off).coerceIn(0, pager.pageCount - 1)
     aim = target
     // Stays true when the next touch ends this early
     moving = true
-    val way = (target - page - off) * (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing)
+    val way = (target - page - off) * size
     var gone = 0f
-    val anim = AnimationState(0f, initialVelocity)
-    anim.animateTo(way, spring(Spring.DampingRatioNoBouncy, 500f, 0.5f)) {
+    AnimationState(0f, velocity).animateTo(way, spring(Spring.DampingRatioNoBouncy, 500f, 0.5f)) {
       // A hard flick must not shoot past the page
       val to = if (way >= 0) min(value, way) else max(value, way)
       gone += scrollBy(to - gone)

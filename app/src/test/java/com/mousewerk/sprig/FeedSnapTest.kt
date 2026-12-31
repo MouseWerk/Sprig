@@ -14,7 +14,7 @@ class FeedSnapTest {
   }
 
   @Test fun withoutSpeedTheWayCounts() {
-    assertEquals(3, t(3, 0.03f, 3, 50f)); assertEquals(4, t(3, 0.2f, 3, 0f))
+    assertEquals(3, t(3, 0.02f, 3, 50f)); assertEquals(4, t(3, 0.2f, 3, 0f))
     assertEquals(4, t(4, -0.4f, 3, 0f)); assertEquals(2, t(3, -0.1f, 3, 0f))
   }
 

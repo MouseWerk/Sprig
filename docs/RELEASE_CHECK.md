@@ -1,11 +1,13 @@
-# Release check: Sprig for Android 3.4.0 (44)
+# Release check: Sprig for Android 3.4.1 (45)
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
 - **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those since 3.1.1 with the release key.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
-**The release candidate itself, 3.4.0** (signed with the release key like 3.3.0, SHA-256 `79f582dc1b5809343c8b146452dce404b2bfe9e8ed31af35e7e1b613df59bc22`, no crash). Installed over the published 3.3.0 with one deck of 124 cards, four of them studied: cards, schedules and tags the same afterwards. Seen in it, in English and dark: What's New, the search field, making a study plan, the card widget turned and answered while the app was not running, and that answer taken back in the app. Seen only in the debug build before: text found in a PDF, a plan's reading, covers drawn and made into cards, "In the PDF", weak topics, bringing back deleted cards from a backup, the reading mode. Tablets were not looked at for the new functions.
+**The release candidate itself, 3.4.1** (signed with the release key like 3.4.0, SHA-256 `76c413ad0c92aaf0250c06250f0a87be8875c897f95f517881d467fd2a8a103f`, no crash). Installed over the published 3.4.0 with one deck of 124 cards, four of them studied: cards, schedules and stats the same afterwards. Only the feed changed. Seen in it: a short flick, a long one and one back move exactly one card, a nudge none, 24 quick flicks (0.05 to 0.3 s apart) 24 cards; a card longer than the screen scrolls to its end first; the feed starts over after the last card. Seen only in the debug build before: hiding answers, marking words, shuffling, dark mode. How smooth it feels on a real phone was not tried.
+
+**3.4.0** (signed with the release key like 3.3.0, SHA-256 `79f582dc1b5809343c8b146452dce404b2bfe9e8ed31af35e7e1b613df59bc22`, no crash). Installed over the published 3.3.0 with one deck of 124 cards, four of them studied: cards, schedules and tags the same afterwards. Seen in it, in English and dark: What's New, the search field, making a study plan, the card widget turned and answered while the app was not running, and that answer taken back in the app. Seen only in the debug build before: text found in a PDF, a plan's reading, covers drawn and made into cards, "In the PDF", weak topics, bringing back deleted cards from a backup, the reading mode. Tablets were not looked at for the new functions.
 
 **3.3.0** (signed with the release key like 3.2.0, SHA-256 `2f1a3641d2aee95b0d6c89d7fc4a5990563df9608c631db22d4d94119747e766`, no crash). Seen in it, in English and light: sync with the iOS app in both directions, with a pause and tags changed on Android; switching to the classic plan and back, one card graded with each; pausing and resuming a selection; a backup restored into an emptied app (160 cards, 7 decks, 3 PDFs, 3 recordings, pauses and tags the same; due times lose their milliseconds); Home, Reading Aloud, Tags, a deck, Write, Listen and Feed at text size 1.8. An earlier build of the same day, which differs only in the check of sync codes, was installed over the published 3.2.0: database the same afterwards. The other new functions were seen only in the debug build before.
 
@@ -35,7 +37,7 @@ No physical phone or tablet was used. No other Android version than 16 was run; 
 | Study by swiping, undo | done | Emulator: full round with undo; the undone grade isn't counted; a grade is saved even when the app is killed while the card still flies |
 | Long cards open at the top, both sides | done | Emulator |
 | Quiz, type, gaps, exam, match | done | Emulator: a full round each to the result, with a planned mistake in all but the exam |
-| Listen, feed | done | Emulator: Listen also at large text (1.8); feed opened only |
+| Listen, feed | done | Emulator: Listen also at large text (1.8); feed swiped by hand, short, long and quick |
 | Import CSV | done | Unit and Emulator |
 | Import TSV | done | Unit and Emulator (web upload) |
 | Import .sprig, .apkg, .colpkg | done | Unit and Emulator: .sprig, an old and a new .apkg through the file picker, pictures there. .colpkg unit only |
