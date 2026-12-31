@@ -120,11 +120,14 @@ fun Empty(icon: ImageVector, title: String, text: String, actions: @Composable (
     actions()
   }
 
-/** One of a few choices, side by side. */
+/**
+ * One of a few choices, side by side. The texts don't wrap, or the row would be only as wide as
+ * the longest word needs. It is still a pixel or two short, so they may reach into the padding.
+ */
 @Composable
 fun <V> Segments(options: List<Pair<V, String>>, selected: V, modifier: Modifier = Modifier, choose: (V) -> Unit) =
   SingleChoiceSegmentedButtonRow(modifier) {
-    options.forEachIndexed { i, (v, name) -> SegmentedButton(v == selected, { choose(v) }, SegmentedButtonDefaults.itemShape(i, options.size), icon = {}) { Text(name, style = T.subBold, maxLines = 1) } }
+    options.forEachIndexed { i, (v, name) -> SegmentedButton(v == selected, { choose(v) }, SegmentedButtonDefaults.itemShape(i, options.size), icon = {}) { Text(name, Modifier.wrapContentWidth(unbounded = true), style = T.subBold, maxLines = 1, softWrap = false) } }
   }
 
 @Composable
