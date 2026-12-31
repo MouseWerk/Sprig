@@ -4,6 +4,8 @@ import com.mousewerk.sprig.domain.CardText
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -69,8 +71,24 @@ class FileStore(val root: File) {
       val part = File(target.parentFile, ".${UUID.randomUUID()}.part")
       try {
         input.use { i -> part.outputStream().use { o -> i.copyTo(o); o.fd.sync() } }
-        if (!part.renameTo(target)) throw IOException("Could not move ${target.name} into place")
+        move(part, target)
       } finally { part.delete() }
+    }
+
+    /**
+     * Puts a file in the place of another one, or fails and leaves both as they
+     * were. (File.renameTo doesn't replace anything on Windows.)
+     */
+    fun move(from: File, to: File) {
+      var tries = if (File.separatorChar == '\\') 6 else 1
+      while (true) try {
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        return
+      } catch (e: IOException) {
+        // On Windows a virus scanner may hold a new file for a moment
+        if (--tries == 0) throw e
+        Thread.sleep(50)
+      }
     }
 
     /** Replaces characters file systems reject; at most 120 characters. */

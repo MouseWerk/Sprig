@@ -5,7 +5,6 @@ import com.mousewerk.sprig.data.MarkStore
 import com.mousewerk.sprig.data.Stroke
 import com.mousewerk.sprig.domain.PdfMarks
 import java.io.File
-import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
@@ -64,7 +63,7 @@ open class PdfSync(private val marks: MarkStore, private val memory: SyncMemory)
         val new = PdfMarks.content(temp)
         if (new == null || !now.change(new).isEmpty) return
         temp.setLastModified(maxOf(System.currentTimeMillis(), pdf.lastModified() + 2000))
-        if (!temp.renameTo(pdf)) throw IOException("Could not move into place")
+        FileStore.move(temp, pdf)
       } finally { temp.delete() }
       marks.files.covers?.let { File(it, "$name.webp").delete() }
       marks.changed(name)
@@ -81,7 +80,7 @@ open class PdfSync(private val marks: MarkStore, private val memory: SyncMemory)
     val name = file.name
     val arrived = PdfMarks.content(temp)
     if (arrived == null) {
-      if (!temp.renameTo(target)) throw IOException("Could not move into place")
+      FileStore.move(temp, target)
       marks.changed(name)
       return
     }

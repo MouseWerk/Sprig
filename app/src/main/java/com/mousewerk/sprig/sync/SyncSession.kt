@@ -73,7 +73,7 @@ object SyncWire {
 }
 
 /** The device sync, both ends of it: the host shows a code and answers, the guest scans it and leads through the steps of the protocol. */
-class SyncSession(private val store: Store, private val memory: SyncMemory, private val deviceName: String, private val app: String, private val pdfs: PdfSync = PdfSync(MarkStore(store.files), memory), /** Runs database work where the store expects it. */ private val onStore: (() -> Unit) -> Unit = { it() }) {
+class SyncSession(private val store: Store, private val memory: SyncMemory, private val deviceName: String, private val app: String, private val pdfs: PdfSync = PdfSync(MarkStore(store.files), memory), private val platform: String = "android", /** Runs database work where the store expects it. */ private val onStore: (() -> Unit) -> Unit = { it() }) {
   sealed interface Phase {
     data object Idle : Phase
     data object Waiting : Phase
@@ -114,7 +114,7 @@ class SyncSession(private val store: Store, private val memory: SyncMemory, priv
   }
   private var run: Run? = null
 
-  private val device get() = DeviceSync.Device(memory.deviceId, deviceName, "android", app)
+  private val device get() = DeviceSync.Device(memory.deviceId, deviceName, platform, app)
 
   /** After everything was deleted: the next sync is a first one, from a new device. */
   fun forget() = memory.belongTo(store.installation)

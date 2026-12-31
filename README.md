@@ -49,6 +49,10 @@ installed over the published app.
 What was tested for each release, and what wasn't, is in
 [docs/RELEASE_CHECK.md](docs/RELEASE_CHECK.md).
 
+## Windows and Mac
+
+The desktop app is in [desktop/](desktop/README.md). It syncs with the phone apps by QR code.
+
 ## Bugs and ideas
 
 Please [open an issue](https://github.com/MouseWerk/Sprig/issues) or write to info@mousewerk.de.

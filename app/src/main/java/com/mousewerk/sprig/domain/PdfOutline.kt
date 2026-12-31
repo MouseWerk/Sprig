@@ -2,7 +2,6 @@ package com.mousewerk.sprig.domain
 
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.channels.FileChannel
 
 /** One line of a document's table of contents; [page] counts from 0, -1 when it leads nowhere. */
 data class OutlineEntry(val title: String, val page: Int, val depth: Int)
@@ -16,7 +15,7 @@ object PdfOutline {
   private const val MAX = 3000
 
   fun read(file: File): List<OutlineEntry> = try {
-    RandomAccessFile(file, "r").use { f -> PdfFile(f.channel.map(FileChannel.MapMode.READ_ONLY, 0, minOf(f.length(), Int.MAX_VALUE.toLong()))).outline() }
+    RandomAccessFile(file, "r").use { f -> PdfFile(pdfBytes(f, minOf(f.length(), Int.MAX_VALUE.toLong()))).outline() }
   } catch (_: Exception) { emptyList() } catch (_: StackOverflowError) { emptyList() } catch (_: OutOfMemoryError) { emptyList() }
 
   /** Pages after [page] before the next entry starts; null before the first entry or with fewer than two. */

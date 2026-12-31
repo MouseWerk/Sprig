@@ -3,7 +3,6 @@ package com.mousewerk.sprig.domain
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.channels.FileChannel
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -37,7 +36,7 @@ object PdfMarks {
   /** Opens the first [length] bytes, by default all. */
   private fun <T> open(file: File, length: Long = file.length(), work: (PdfFile) -> T): T = RandomAccessFile(file, "r").use { f ->
     check(length < Int.MAX_VALUE - 100_000_000L)
-    work(PdfFile(f.channel.map(FileChannel.MapMode.READ_ONLY, 0, length)))
+    work(PdfFile(pdfBytes(f, length)))
   }
 
   /** Writes marks into a copy. False when this file can't take marks (protected, damaged or unusual); [to] is not usable then. */
