@@ -1,11 +1,15 @@
-# Release check: Sprig for Android 3.4.1 (45)
+# Release check: Sprig for Android 3.5.0 (46)
 
 How it was tested:
 - **Unit**: automatic test on the Mac's JVM.
 - **Emulator**: used by hand (scripted taps, screenshots read) on Android 16 (API 36), release build with R8, unless noted. Test builds of 3.1.0 were signed with the debug key, those since 3.1.1 with the release key.
 - **Not tried**: written and compiled, but nobody has seen it run.
 
-**The release candidate itself, 3.4.1** (signed with the release key like 3.4.0, SHA-256 `76c413ad0c92aaf0250c06250f0a87be8875c897f95f517881d467fd2a8a103f`, no crash). Installed over the published 3.4.0 with one deck of 124 cards, four of them studied: cards, schedules and stats the same afterwards. Only the feed changed. Seen in it: a short flick, a long one and one back move exactly one card, a nudge none, 24 quick flicks (0.05 to 0.3 s apart) 24 cards; a card longer than the screen scrolls to its end first; the feed starts over after the last card. Seen only in the debug build before: hiding answers, marking words, shuffling, dark mode. How smooth it feels on a real phone was not tried.
+**The release candidate itself, 3.5.0**: not checked yet. Still to do with the signed build: install it over the published 3.4.1 and compare cards, schedules and stats; look at What's New, a card with a formula, a list and a covered picture (their drawing moved to `RichText.kt`), printing cards, marks in a PDF; sync with the desktop app; add the SHA-256 here. Done so far: the unit tests, and a build with R8 signed with a debug key, both on GitHub.
+
+**Sprig for Windows and Mac 3.5.0**: its own and the shared unit tests on Windows and on both kinds of Mac. On Windows also, in builds before the version number changed: the packaged app started, synced with a simulated phone, imported a file handed over by a second start. Not tried: a real phone, the installers, the Mac app by hand.
+
+**3.4.1** (signed with the release key like 3.4.0, SHA-256 `76c413ad0c92aaf0250c06250f0a87be8875c897f95f517881d467fd2a8a103f`, no crash). Installed over the published 3.4.0 with one deck of 124 cards, four of them studied: cards, schedules and stats the same afterwards. Only the feed changed. Seen in it: a short flick, a long one and one back move exactly one card, a nudge none, 24 quick flicks (0.05 to 0.3 s apart) 24 cards; a card longer than the screen scrolls to its end first; the feed starts over after the last card. Seen only in the debug build before: hiding answers, marking words, shuffling, dark mode. How smooth it feels on a real phone was not tried.
 
 **3.4.0** (signed with the release key like 3.3.0, SHA-256 `79f582dc1b5809343c8b146452dce404b2bfe9e8ed31af35e7e1b613df59bc22`, no crash). Installed over the published 3.3.0 with one deck of 124 cards, four of them studied: cards, schedules and tags the same afterwards. Seen in it, in English and dark: What's New, the search field, making a study plan, the card widget turned and answered while the app was not running, and that answer taken back in the app. Seen only in the debug build before: text found in a PDF, a plan's reading, covers drawn and made into cards, "In the PDF", weak topics, bringing back deleted cards from a backup, the reading mode. Tablets were not looked at for the new functions.
 

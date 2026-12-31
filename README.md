@@ -9,7 +9,7 @@
 A calm study app that works offline. Import your cards, study them with spaced
 repetition, and grow a plant while you focus.
 
-**[Download the latest APK](https://github.com/MouseWerk/Sprig/releases/latest)** · Android 8 or newer
+**[Download the latest version](https://github.com/MouseWerk/Sprig/releases/latest)** · Android 8 or newer, Windows, Mac
 
 <br>
 
@@ -54,7 +54,7 @@ What was tested for each release, and what wasn't, is in
 There is a desktop app too: your decks on a large screen, studied with the keyboard, with quiz,
 typing, gaps, matching and practice exams. It shows a QR code, the phone scans it, and both have
 the same decks over your own Wi-Fi. How to build it is in [desktop/README.md](desktop/README.md).
-Releases that include it have the installers beside the APK.
+From 3.5.0 on, each release has the installers beside the APK.
 
 ## Bugs and ideas
 
