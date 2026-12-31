@@ -320,7 +320,7 @@ object DeviceSync {
     try {
       if (sha256(temp) != file.sha256) throw IOException("Checksum")
       temp.setLastModified(file.modifiedAt.toEpochMilli())
-      if (place != null) place(temp, target) else if (!temp.renameTo(target)) throw IOException("Could not move into place")
+      if (place != null) place(temp, target) else FileStore.move(temp, target)
     } finally { temp.delete() }
   }
 

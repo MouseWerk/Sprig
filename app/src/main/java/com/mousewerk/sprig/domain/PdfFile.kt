@@ -2,13 +2,24 @@ package com.mousewerk.sprig.domain
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.zip.InflaterInputStream
 
 /*
  * The parts of a PDF Android's own classes don't show: just enough to follow
  * the cross references from object to object. Whatever is odd throws.
  */
+
+/**
+ * The first [length] bytes of a file, mapped rather than read. Windows doesn't
+ * let a mapped file be replaced or deleted, so there they are read.
+ */
+internal fun pdfBytes(f: RandomAccessFile, length: Long): ByteBuffer =
+  if (File.separatorChar != '\\') f.channel.map(FileChannel.MapMode.READ_ONLY, 0, length)
+  else ByteBuffer.wrap(ByteArray(length.toInt()).also { f.seek(0); f.readFully(it) })
 
 internal data class PdfRef(val number: Int) { var generation = 0 }
 internal data class PdfName(val value: String)

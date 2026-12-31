@@ -6,14 +6,13 @@ import com.mousewerk.sprig.sync.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
-import java.io.IOException
 import java.time.Instant
 
 /** What the iOS app 3.1.0 does with PDFs: the later file wins, and nothing is joined. */
 internal class PlainPdfs(marks: MarkStore, memory: SyncMemory) : PdfSync(marks, memory) {
   override fun prepare(names: Collection<String>) {}
   override fun pending(names: Collection<String>) = 0
-  override fun receive(peer: String, file: DeviceSync.SFile, temp: File, target: File) { if (!temp.renameTo(target)) throw IOException("Could not move into place") }
+  override fun receive(peer: String, file: DeviceSync.SFile, temp: File, target: File) = FileStore.move(temp, target)
   override fun agreed(peer: String, files: Collection<DeviceSync.SFile>) {}
   override fun asHost(peer: String, mine: List<DeviceSync.SFile>, guest: List<DeviceSync.SFile>) = mine
   override fun asGuest(peer: String, mine: List<DeviceSync.SFile>) = mine
@@ -173,7 +172,8 @@ class MarksSyncTest {
     val a = Device("A", pdf()); a.add(line(0.1f)); val b = Device("B"); sync(a, b)
     a.add(line(0.2f)); b.add(line(0.3f))
     // Stands for a storage without room: nothing new can be made in the folder
-    assertTrue(a.files.library.setWritable(false))
+    // Windows knows no folders like that
+    org.junit.Assume.assumeTrue(a.files.library.setWritable(false))
     try {
       val before = a.sha()
       a.marks.update(NAME) { it.edit(0, it.pages[0]!!, it.pages[0]!! + line(0.6f)) }

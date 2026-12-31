@@ -22,8 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.mousewerk.sprig.domain.L
 
 private val items = listOf(
-  Icons.Rounded.FormatSize to "news34Reading", Icons.Rounded.VisibilityOff to "news34Cover", Icons.Rounded.FindInPage to "news34Place", Icons.Rounded.EditCalendar to "news34Exam",
-  Icons.Rounded.Search to "news34Search", Icons.Rounded.BarChart to "news34Topics", Icons.Rounded.Widgets to "news34Widget", Icons.Rounded.Park to "news34Garden",
+  Icons.Rounded.Computer to "news35Desktop", Icons.Rounded.QrCode to "news35Sync", Icons.Rounded.SwipeVertical to "news35Feed",
 )
 
 /** What an update brought, shown once to people who already used Sprig, and again from Settings. */

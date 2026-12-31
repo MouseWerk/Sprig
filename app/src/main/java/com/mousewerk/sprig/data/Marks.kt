@@ -238,7 +238,7 @@ class MarkStore(val files: FileStore) {
         synchronized(entries) {
           // Something was drawn in this very moment: once more with it
           if (get(name) == before) {
-            if (!temp.renameTo(pdf(name))) { next(name).delete(); throw IOException("Could not move into place") }
+            try { FileStore.move(temp, pdf(name)) } catch (e: IOException) { next(name).delete(); throw e }
             entries.remove(name)
             settle(name, true)
             done = after
@@ -256,6 +256,6 @@ class MarkStore(val files: FileStore) {
     val marks = runCatching { read(next) }.getOrNull()
     if (marks == null || !sure && runCatching { FileStore.sha256(pdf(name)) }.getOrNull() != marks.of) next.delete()
     else if (marks.isEmpty) { file(name).delete(); next.delete() }
-    else if (!next.renameTo(file(name))) throw IOException("Could not move the marks into place")
+    else FileStore.move(next, file(name))
   }
 }

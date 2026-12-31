@@ -466,5 +466,29 @@
   "speechEnhanced": {
     "en": "High quality",
     "de": "Hohe Qualität"
+  },
+  "news35Desktop": {
+    "en": "Sprig for Windows and Mac",
+    "de": "Sprig für Windows und Mac"
+  },
+  "news35DesktopText": {
+    "en": "Study your decks on a computer too. The installers are on Sprig’s GitHub page.",
+    "de": "Lerne deine Decks auch am Computer. Die Installer findest du auf der GitHub-Seite von Sprig."
+  },
+  "news35Feed": {
+    "en": "A New Feed",
+    "de": "Ein neuer Feed"
+  },
+  "news35FeedText": {
+    "en": "One card fills the screen, and a short swipe brings the next.",
+    "de": "Eine Karte füllt den Bildschirm, ein kurzer Wisch bringt die nächste."
+  },
+  "news35Sync": {
+    "en": "Phone and Computer in Sync",
+    "de": "Handy und Computer im Abgleich"
+  },
+  "news35SyncText": {
+    "en": "Scan the code on the computer’s screen. Both need the same Wi-Fi.",
+    "de": "Scanne den Code auf dem Bildschirm des Computers. Beide brauchen dasselbe WLAN."
   }
 }
